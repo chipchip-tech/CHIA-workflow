@@ -533,7 +533,7 @@ async function simDeck() {
     cmds: ["python flow/run.py projects/demo-alu/NoCG baseline --stages sim"],
     does: ["Submits one CHIA job: lint and build on chipyard, run on verilator, then the gate.",
       "Opens the status page in the browser; it refreshes by itself. Drop --stages to run Sim, FPGA and ASIC."],
-    done: { say: "In about 1 min the job log shows:", log: ["RESULT: PASS dut=NoCG_alu ... errors=0", "FCOV: hit=51 total=55", "KẾT QUẢ: OK"] },
+    done: { say: "In under 1 min the job log shows:", log: ["lint (...): sạch, 0 cảnh báo", "RESULT: PASS dut=NoCG_alu ... errors=0", "coverage: functional 51/55 bin, ...", "KẾT QUẢ: OK"] },
     out: ["baseline-<time>/sim/build/", "  sim.log  wave.vcd  coverage.dat", "baseline-<time>/results/baseline.json"],
     fails: [["no resource 'chipyard', job waits", "cluster is not up: Setup, step 8"],
       ["Sim FAIL but the testbench printed PASS", "sim.pass_patterns in project.py does not match the log line"]] });
@@ -544,7 +544,7 @@ async function simDeck() {
     const iw = 7.0, ih = iw * 1440 / 2560;
     s.addImage({ path: IMG + "status_nocg_baseline.png", x: 0.85, y: 1.45, w: iw, h: ih });
     s.addShape(H.pres.shapes.RECTANGLE, { x: 0.85, y: 1.45, w: iw, h: ih, fill: { type: "none" }, line: { color: K.line, width: 0.75 } });
-    H.caption(s, "status.html of the NoCG baseline (25/11/2026, page labels were still Vietnamese).", 0.85, 1.55 + ih, iw);
+    H.caption(s, "status.html of the NoCG Sim-only baseline (29/11/2026); FPGA and ASIC show disabled.", 0.85, 1.55 + ih, iw);
     H.head(s, "Where each number lives", 8.25, 1.45, 4.25);
     H.table(s, [["Pass / fail", "sim/build/sim.log"], ["Functional bins", "FCOV lines in sim.log"],
       ["Line, toggle, branch", "sim/build/coverage.dat"], ["Waveform", "sim/build/wave.vcd"], ["All numbers", "results/baseline.json"]],
