@@ -740,30 +740,18 @@ async function fpgaDeck() {
     H.caption(s, "Same numbers as the 25/11 run: the build is deterministic.", 8.25, 5.4, 4.25, 0.6);
   }
 
-  {
-    const s = H.slide("Three Ways to Build a Gated Clock on FPGA");
-    H.table(s, [["Variant", "How the CG design is built", "Effect on FPGA"],
-      ["latch", "ICG model as written: latch + AND, mapped to a LUT on the clock path", "clock skew; hold fails first"],
-      ["bufgce", "each ICG becomes a BUFGCE, a global clock buffer with enable", "clean clock net; 1 BUFG per gate (3 here)"],
-      ["ce", "Vivado turns the gating into clock enables on the flip-flops", "no gated clock at all; what FPGAs are built for"]],
-      { x: 0.85, y: 1.4, w: 11.65, colW: [1.4, 6.0, 4.25], boldFirstCol: true, monoCols: [0], fs: 13 });
-    H.para(s, "The variant is set in projects/demo-alu/CG/project.py (fpga.variants) and chosen with --fpga-variant <name>.",
-      { x: 0.85, y: 3.75, w: 11.65, h: 0.4, fs: 13, color: K.mute });
-    H.msg(s, "Same RTL, three netlists: only the FPGA step changes; Sim and ASIC keep the ICG.");
-  }
-
-  H.step({ n: 4, total: TOTAL, title: "Step 4 · Sweep Fmax of the Variants",
-    where: "host terminal, inside chia_env; vivado block up",
-    cmds: ["python flow/run.py projects/demo-alu/CG sweep fmax"],
-    does: ["Builds each variant at 10 ns, then narrows the period (0.1 ns steps, max 7 builds each).",
-      "About 20 min for 19 builds; one line per build, a table at the end."],
-    done: { say: "The job ends with:", log: ["[fmax CG] ce  T= 4.300 ns ... ĐẠT", "results/sweep.md", "KẾT QUẢ: OK"] },
-    alt: [["Variant", "Fmax · first fail"], ["latch", "128.2 MHz · 7.7 ns (hold)"], ["bufgce", "196.1 MHz · 5.0 ns"], ["ce", "232.6 MHz · 4.2 ns"]],
-    altLabel: "Result, 29/11/2026",
-    fails: [["one variant fails at 10 ns", "the variant itself is broken: build it alone with --fpga-variant"]] });
+  H.step({ n: 4, total: TOTAL, title: "Step 4 · Run the Agent",
+    where: "host terminal, inside chia_env; a baseline with KẾT QUẢ: OK must exist (run Step 2 with CG first)",
+    cmds: ["python flow/run.py projects/demo-alu/CG agent --rounds 2"],
+    does: ["Runs all three steps (about 15-20 min); this part covers rounds fpga-r1 and fpga-r2.",
+      "In FPGA, Claude may edit only build.tcl and FPGA-only files; CHIA undoes any other edit, then rebuilds."],
+    done: { say: "The job ends with:", log: ["... so sánh: .../results/compare.md", "KẾT QUẢ: OK"] },
+    out: ["agent-<time>/fpga-r1/  fpga-r2/ ...", "agent-<time>/results/compare.md"],
+    fails: [["agent refuses the baseline", "the baseline must come from flow/run.py; pass --baseline <run_dir>"],
+      ["round rejected, WNS < 0", "expected outcome: the gate keeps the previous best"]] });
 
   H.step({ n: 5, total: TOTAL, title: "Step 5 · Read an FPGA Agent Round",
-    where: "after the agent run of Part 1, Step 4 (it runs Sim, FPGA and ASIC)",
+    where: "any terminal or file browser on the host",
     cmds: ["cd ~/chia_demo/demo-alu/CG/agent-<date>-<time>", "ls fpga-r1/agent        # TASK.md  context/  stream.log  summary.md  changes.diff",
       "cat fpga-r1/agent/summary.md; cat results/compare.md"],
     does: ["context/ holds the Vivado reports the agent read; changes.diff is its edit to build.tcl or FPGA-only files.",
@@ -789,21 +777,13 @@ async function fpgaDeck() {
       H.bars(s, [{ name: "NoCG", labels: [""], values: [v[0]] }, { name: "CG", labels: [""], values: [v[1]] }],
         { x: 0.85 + i * (cw + 0.05), y: 1.75, w: cw, h: 4.2, title: t, min: 0, max: mx, noCat: true });
     });
-    H.head(s, "Why CG is worse here", 7.75, 1.35, 4.75);
-    H.bullets(s, ["At 188.7 MHz, 30 % activity, latch variant.", "WNS 0 only by borrowing time through the latch.",
-      "Methodology: 2 critical (TIMING-14, LUT on the clock tree), so CG fails sign-off.", "Fmax: NoCG 227.3, CG latch 128.2 MHz."], { x: 7.75, y: 1.75, w: 4.75, h: 4.3 });
-    H.msg(s, "Clock gating hurts on FPGA: zero slack, +18 % power, and it fails the methodology check.");
-  }
-
-  {
-    const s = H.slide("Result · Power of the Three Variants");
-    H.bars(s, [{ name: "power", labels: ["NoCG", "CG latch", "CG BUFGCE", "CG CE"], values: [5.58, 6.60, 9.36, 5.19] }],
-      { x: 0.85, y: 1.35, w: 6.3, h: 4.2, title: "Dynamic power, SAIF, 30 % activity (mW)", min: 0, max: 11, colors: [K.bar] });
-    H.table(s, [["", "Fmax (MHz)"], ["NoCG", "227.3"], ["CG latch", "128.2"], ["CG BUFGCE", "196.1"], ["CG CE", "232.6"]],
-      { x: 7.55, y: 1.35, w: 4.95, colW: [2.5, 2.45], boldFirstCol: true });
-    H.bullets(s, ["BUFGCE: +3.6 mW, almost all in the clock network.", "CE is close to NoCG: it is the same idea, a flip-flop enable."], { x: 7.55, y: 3.65, w: 4.95, h: 1.9 });
-    H.caption(s, "Power from the 25/11 sweep; CG Fmax re-measured 29/11, NoCG Fmax from 25/11.", 0.85, 5.65, 11.65);
-    H.msg(s, "On FPGA no gating style beats NoCG clearly; on ASIC CG saves power (Part 3).");
+    H.head(s, "Why CG is worse here (AMD UG949)", 7.75, 1.35, 4.75);
+    H.bullets(s, ["The ICG becomes a latch + AND in a LUT: the gated clock leaves the dedicated clock network and runs on general routing.",
+      "That adds clock skew: WNS is 0 only by borrowing time through the latch; Fmax drops from 227 to 128 MHz.",
+      "Vivado flags it: TIMING-14, LUT on the clock tree, 2 critical, so CG fails sign-off.",
+      "The gated clock still toggles in fabric routing: +18 % power, no saving.",
+      "AMD's advice: gate with flip-flop clock enables, not logic on the clock."], { x: 7.75, y: 1.75, w: 4.75, h: 4.3, fs: 13 });
+    H.msg(s, "On FPGA, a clock gated in logic costs slack and power; the FPGA already has enables in every flip-flop.");
   }
 
   {
@@ -811,11 +791,11 @@ async function fpgaDeck() {
     H.table(s, [["Round", "What the agent did", "Measured", "Result"],
       ["NoCG r1", "Vivado options in build.tcl", "almost no change", "rejected"],
       ["NoCG r2", "FPGA-only ALU file", "LUT+FF −7; WNS 0.588 → 0.456 ns", "rejected"],
-      ["CG r1", "Clock gating -> clock enable (CE variant, gated_clock_conversion)", "critical 2 → 0; WNS 0 → 0.524 ns; power −21.3 %; LUT+FF +1.4 %", "accepted"],
+      ["CG r1", "Gated clocks -> flip-flop clock enables (Vivado gated_clock_conversion)", "critical 2 → 0; WNS 0 → 0.524 ns; power −21.3 %; LUT+FF +1.4 %", "accepted"],
       ["CG r2", "build.tcl", "WNS up, power +12 %", "rejected"]],
       { x: 0.85, y: 1.35, w: 11.65, colW: [1.35, 4.4, 4.55, 1.35], boldFirstCol: true });
     H.evidence(s, "the agent's summary, CG fpga-r1 (before any build)", ["\"WNS is exactly 0.000 ns only because the latch borrows time.\""], 0.85, 4.7, 11.65);
-    H.msg(s, "The agent found the CE variant on its own: sign-off clean and power −21 %.");
+    H.msg(s, "The agent applied AMD's advice on its own: sign-off clean and power −21 %.");
   }
 
   {
