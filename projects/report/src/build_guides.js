@@ -666,6 +666,7 @@ async function simDeck() {
 // ====================================================================================
 async function fpgaDeck() {
   const H = deck("Part 2 · FPGA", "Part 2: FPGA with Vivado");
+  const TOTAL = 5;
   H.cover("PART 2 · FPGA", "Step 2 of the Flow:", "FPGA with Vivado 2025.1",
     "Self-checking wrapper, sign-off checks on the vivado worker, SAIF power, then agent rounds");
 
@@ -682,40 +683,106 @@ async function fpgaDeck() {
     H.arrow(s, 9.45, y + 0.5, 10.05, y + 0.5);
     H.box(s, "4 LEDs", "PASS · FAIL · done", 10.05, y, 2.45, 1.0);
     H.bullets(s, ["Arty A7-100T at 188.7 MHz (5.3 ns); ends at the bitstream (no board yet).",
-      "Gate: WNS ≥ 0, methodology 0 critical, gate-level sim PASS on the routed netlist."],
+      "Gate: WNS and WHS ≥ 0, methodology 0 critical, gate-level sim PASS on the routed netlist."],
       { x: 0.85, y: 4.35, w: 11.65, h: 1.6 });
     H.msg(s, "The wrapper makes the ALU testable on a board with only clock, reset and 4 LEDs.");
   }
 
   {
-    const s = H.slide("Running the FPGA Build on CHIA");
-    H.hflow(s, [["read", "sources, pins"], ["synth", null], ["opt", null], ["place", null], ["route", null], ["reports", "timing, util, power"], ["bitstream", null]],
+    const s = H.slide("What Runs Inside an FPGA Step");
+    H.hflow(s, [["read", "sources, pins"], ["synth", null], ["opt", null], ["place", null], ["route", null], ["reports", "timing, util"], ["bitstream", null]],
       1.4, 0.95, { g: 0.25, dark: [6] });
-    H.caption(s, "build.tcl, run by one task on the vivado worker; then netlist sim writes SAIF for power", 0.85, 2.45, 11.65);
-    H.head(s, "Locked vs editable by the agent", 0.85, 2.95, 6.2);
-    H.table(s, [["Part", "Agent"], ["ALU RTL, wrapper, pins, clock, checker", "locked"], ["build.tcl (Vivado options)", "may edit"],
-      ["Source list, new FPGA-only .v files", "may edit"]], { x: 0.85, y: 3.35, w: 6.2, colW: [4.6, 1.6] });
-    H.head(s, "Measured from the reports", 7.45, 2.95, 5.05);
-    H.bullets(s, ["WNS and methodology (gate)", "LUT + FF", "Dynamic power from SAIF (real activity)", "Gate-level sim (gate)"], { x: 7.45, y: 3.35, w: 5.05, h: 1.9 });
-    H.cmd(s, "python flow/run.py projects/demo-alu/CG baseline", 0.85, 5.45, 7.4);
-    H.msg(s, "Power is measured from simulated activity (SAIF), not Vivado's vector-less guess.");
+    H.caption(s, "build.tcl, one CHIA task on the vivado worker (66 s for the ALU); then xsim on the routed netlist", 0.85, 2.45, 11.65);
+    H.head(s, "After route, in the same task", 0.85, 2.95, 6.2);
+    H.table(s, [["Methodology", "Vivado design-rule check; any critical fails the gate"], ["Power, SAIF", "xsim records real switching, Vivado reads it"],
+      ["Gate-level sim", "tb_gls.v on the routed netlist: RESULT: PASS gls"]],
+      { x: 0.85, y: 3.35, w: 6.2, colW: [1.9, 4.3], noHeader: true, boldFirstCol: true, fs: 13 });
+    H.head(s, "Terms", 7.45, 2.95, 5.05);
+    H.table(s, [["WNS", "worst setup slack; ≥ 0 means the clock is met"], ["WHS", "worst hold slack; ≥ 0 needed too"],
+      ["LUT, FF", "logic cells and flip-flops used"], ["SAIF", "file of how often each net toggles"]],
+      { x: 7.45, y: 3.35, w: 5.05, colW: [1.1, 3.95], noHeader: true, boldFirstCol: true, monoCols: [0], fs: 13 });
+    H.msg(s, "Power comes from simulated activity (SAIF), not Vivado's vector-less guess.");
+  }
+
+  H.step({ n: 1, total: TOTAL, title: "Step 1 · Before You Start",
+    where: "host terminal",
+    cmds: ["conda activate chia_env && cd ~/CHIA-workflow", "python scripts/chia-up-blocks.py --fpga --asic      # Setup, step 8", "ls ~/tools/Xilinx/2025.1/Vivado"],
+    does: ["--fpga starts the vivado block; it mounts Vivado from the host at its real path.",
+      "Vivado 2025.1 and the Digilent board files must be installed on the host (Setup, Prerequisites)."],
+    done: { say: "ls shows settings64.sh and bin/ of Vivado 2025.1.", log: [] },
+    fails: [["no resource 'vivado', job waits", "cluster started without --fpga"],
+      ["block shows Vivado v2024.2", "old image PATH: update the repo and start the cluster again"]] });
+
+  H.step({ n: 2, total: TOTAL, title: "Step 2 · Run the Baseline FPGA",
+    where: "host terminal, in ~/CHIA-workflow, inside chia_env",
+    cmds: ["python flow/run.py projects/demo-alu/NoCG baseline --stages fpga --fpga-period 5.3"],
+    does: ["One CHIA task on vivado: build to bitstream, methodology, SAIF power, gate-level sim.",
+      "--fpga-period 5.3 sets the clock to 188.7 MHz; without it the project clock (10 ns) is used."],
+    done: { say: "In about 2 min the job log shows:", log: ["fpga  OK  66.06s  @ Dingus", "... WNS=0.588 WHS=0.028 ns ...", "... RESULT: PASS gls", "KẾT QUẢ: OK"] },
+    out: ["baseline-<time>/fpga/out/fpga_top.bit", "baseline-<time>/fpga/reports/", "baseline-<time>/results/baseline.json"],
+    fails: [["Vivado crashes after Routing Is Done", "container without --net=host (CHIA always adds it)"],
+      ["SAIF power empty, no error", "testbench scope renamed: see docs/demo-task.md"]] });
+
+  {
+    const s = H.slide("Step 3 · Read the Results");
+    H.progress(s, 3, TOTAL);
+    const iw = 7.0, ih = iw * 1440 / 2560;
+    s.addImage({ path: IMG + "status_nocg_fpga.png", x: 0.85, y: 1.45, w: iw, h: ih });
+    s.addShape(H.pres.shapes.RECTANGLE, { x: 0.85, y: 1.45, w: iw, h: ih, fill: { type: "none" }, line: { color: K.line, width: 0.75 } });
+    H.caption(s, "status.html of the NoCG FPGA-only baseline (29/11/2026).", 0.85, 1.55 + ih, iw);
+    H.head(s, "NoCG at 188.7 MHz", 8.25, 1.45, 4.25);
+    H.table(s, [["WNS / WHS", "0.588 / 0.028 ns"], ["Fmax estimate", "212.2 MHz"], ["LUT / FF / BUFG", "141 / 139 / 1"],
+      ["Dynamic power, SAIF", "5.575 mW"], ["Methodology critical", "0"]],
+      { x: 8.25, y: 1.8, w: 4.25, colW: [2.15, 2.1], noHeader: true, boldFirstCol: true, fs: 12 });
+    H.head(s, "Where the files are", 8.25, 3.9, 4.25);
+    H.table(s, [["Reports", "fpga/reports/"], ["GLS log", "fpga/xsim_gls.log"], ["All numbers", "results/baseline.json"]],
+      { x: 8.25, y: 4.25, w: 4.25, colW: [1.4, 2.85], noHeader: true, boldFirstCol: true, monoCols: [1], fs: 12 });
+    H.caption(s, "Same numbers as the 25/11 run: the build is deterministic.", 8.25, 5.4, 4.25, 0.6);
   }
 
   {
-    const s = H.slide("Agent: Tune the FPGA Build");
-    H.loop(s, 1.4, "build.tcl, FPGA-only files", "LUT+FF ≤ 3 % worse");
-    H.head(s, "Why these files only", 0.85, 2.85, 5.6);
-    H.bullets(s, ["The RTL is shared with ASIC; FPGA tricks stay in FPGA-only files.", "A functional check in xsim runs before the build."],
-      { x: 0.85, y: 3.25, w: 5.6, h: 2.1 });
-    H.head(s, "Gate and rule", 6.85, 2.85, 5.65);
-    H.table(s, [["", "FPGA"], ["Gate", "WNS ≥ 0, methodology, GLS PASS"], ["Accept", "WNS, SAIF power no worse; LUT+FF ≤ 3 % worse"], ["Rounds", "up to 2"]],
-      { x: 6.85, y: 3.25, w: 5.65, colW: [1.3, 4.35], boldFirstCol: true });
-    H.cmd(s, "python flow/run.py projects/demo-alu/NoCG agent --rounds 2", 0.85, 5.45, 8.4);
-    H.msg(s, "Rule fixed before the run; if the best so far fails sign-off, a round that passes wins.");
+    const s = H.slide("Three Ways to Build a Gated Clock on FPGA");
+    H.table(s, [["Variant", "How the CG design is built", "Effect on FPGA"],
+      ["latch", "ICG model as written: latch + AND, mapped to a LUT on the clock path", "clock skew; hold fails first"],
+      ["bufgce", "each ICG becomes a BUFGCE, a global clock buffer with enable", "clean clock net; 1 BUFG per gate (3 here)"],
+      ["ce", "Vivado turns the gating into clock enables on the flip-flops", "no gated clock at all; what FPGAs are built for"]],
+      { x: 0.85, y: 1.4, w: 11.65, colW: [1.4, 6.0, 4.25], boldFirstCol: true, monoCols: [0], fs: 13 });
+    H.para(s, "The variant is set in projects/demo-alu/CG/project.py (fpga.variants) and chosen with --fpga-variant <name>.",
+      { x: 0.85, y: 3.75, w: 11.65, h: 0.4, fs: 13, color: K.mute });
+    H.msg(s, "Same RTL, three netlists: only the FPGA step changes; Sim and ASIC keep the ICG.");
+  }
+
+  H.step({ n: 4, total: TOTAL, title: "Step 4 · Sweep Fmax of the Variants",
+    where: "host terminal, inside chia_env; vivado block up",
+    cmds: ["python flow/run.py projects/demo-alu/CG sweep fmax"],
+    does: ["Builds each variant at 10 ns, then narrows the period (0.1 ns steps, max 7 builds each).",
+      "About 20 min for 19 builds; one line per build, a table at the end."],
+    done: { say: "The job ends with:", log: ["[fmax CG] ce  T= 4.300 ns ... ĐẠT", "results/sweep.md", "KẾT QUẢ: OK"] },
+    alt: [["Variant", "Fmax · first fail"], ["latch", "128.2 MHz · 7.7 ns (hold)"], ["bufgce", "196.1 MHz · 5.0 ns"], ["ce", "232.6 MHz · 4.2 ns"]],
+    altLabel: "Result, 29/11/2026",
+    fails: [["one variant fails at 10 ns", "the variant itself is broken: build it alone with --fpga-variant"]] });
+
+  H.step({ n: 5, total: TOTAL, title: "Step 5 · Read an FPGA Agent Round",
+    where: "after the agent run of Part 1, Step 4 (it runs Sim, FPGA and ASIC)",
+    cmds: ["cd ~/chia_demo/demo-alu/CG/agent-<date>-<time>", "ls fpga-r1/agent        # TASK.md  context/  stream.log  summary.md  changes.diff",
+      "cat fpga-r1/agent/summary.md; cat results/compare.md"],
+    does: ["context/ holds the Vivado reports the agent read; changes.diff is its edit to build.tcl or FPGA-only files.",
+      "compare.md shows WNS, LUT+FF, SAIF power and the methodology count against the base."],
+    done: { say: "compare.md lists fpga-r1 and fpga-r2 as accepted or rejected.", log: [] },
+    out: ["fpga-r1/fpga/  copy with the edit", "fpga-r1/agent/  prompt, diff"] });
+
+  {
+    const s = H.slide("Gate and Accept Rule for FPGA");
+    H.loop(s, 1.5, "build.tcl, FPGA-only files", "LUT+FF ≤ 3 % worse");
+    H.table(s, [["", "FPGA"], ["Agent may edit", "build.tcl and new FPGA-only .v files; RTL, wrapper, pins, clock are locked"],
+      ["Gate", "WNS, WHS ≥ 0 · methodology 0 critical · gate-level sim PASS"],
+      ["Accept", "WNS and SAIF power no worse; LUT+FF at most 3 % worse; one must improve"], ["Rounds", "up to 2"]],
+      { x: 0.85, y: 3.05, w: 11.65, colW: [2.2, 9.45], boldFirstCol: true });
+    H.msg(s, "The RTL is shared with ASIC, so FPGA tricks stay in FPGA-only files.");
   }
 
   {
-    const s = H.slide("Example · Baseline: Clock Gating Hurts on FPGA");
+    const s = H.slide("Result · Baseline: Clock Gating Hurts on FPGA");
     H.legend(s, 0.85, 1.3);
     const cw = 2.15;
     [["WNS (ns)", [0.588, 0], 0.8], ["SAIF power (mW)", [5.575, 6.602], 8], ["LUT + FF", [280, 283], 340]].forEach(([t, v, mx], i) => {
@@ -723,45 +790,45 @@ async function fpgaDeck() {
         { x: 0.85 + i * (cw + 0.05), y: 1.75, w: cw, h: 4.2, title: t, min: 0, max: mx, noCat: true });
     });
     H.head(s, "Why CG is worse here", 7.75, 1.35, 4.75);
-    H.bullets(s, ["At 188.7 MHz, all at 30 % activity.", "The latch + LUT on the clock: WNS 0 only by borrowing through the latch.",
-      "Methodology: 2 critical (TIMING-14, LUT on the clock tree), so CG fails sign-off.", "Fmax: NoCG 227 MHz, CG latch 128 MHz."], { x: 7.75, y: 1.75, w: 4.75, h: 4.3 });
+    H.bullets(s, ["At 188.7 MHz, 30 % activity, latch variant.", "WNS 0 only by borrowing time through the latch.",
+      "Methodology: 2 critical (TIMING-14, LUT on the clock tree), so CG fails sign-off.", "Fmax: NoCG 227.3, CG latch 128.2 MHz."], { x: 7.75, y: 1.75, w: 4.75, h: 4.3 });
     H.msg(s, "Clock gating hurts on FPGA: zero slack, +18 % power, and it fails the methodology check.");
   }
 
   {
-    const s = H.slide("Example · Three Ways to Gate a Clock on FPGA");
+    const s = H.slide("Result · Power of the Three Variants");
     H.bars(s, [{ name: "power", labels: ["NoCG", "CG latch", "CG BUFGCE", "CG CE"], values: [5.58, 6.60, 9.36, 5.19] }],
       { x: 0.85, y: 1.35, w: 6.3, h: 4.2, title: "Dynamic power, SAIF, 30 % activity (mW)", min: 0, max: 11, colors: [K.bar] });
     H.table(s, [["", "Fmax (MHz)"], ["NoCG", "227.3"], ["CG latch", "128.2"], ["CG BUFGCE", "196.1"], ["CG CE", "232.6"]],
       { x: 7.55, y: 1.35, w: 4.95, colW: [2.5, 2.45], boldFirstCol: true });
-    H.bullets(s, ["BUFGCE: +3.6 mW, all in the clock network (96 %).", "All 139 flops use only 0.115 mW."], { x: 7.55, y: 3.65, w: 4.95, h: 1.9 });
-    H.msg(s, "On FPGA no gating style beats NoCG, even at 10 % activity; on ASIC CG saves 12 %.");
+    H.bullets(s, ["BUFGCE: +3.6 mW, almost all in the clock network.", "CE is close to NoCG: it is the same idea, a flip-flop enable."], { x: 7.55, y: 3.65, w: 4.95, h: 1.9 });
+    H.caption(s, "Power from the 25/11 sweep; CG Fmax re-measured 29/11, NoCG Fmax from 25/11.", 0.85, 5.65, 11.65);
+    H.msg(s, "On FPGA no gating style beats NoCG clearly; on ASIC CG saves power (Part 3).");
   }
 
   {
-    const s = H.slide("Example · Agent Rounds: CG r1 Accepted");
+    const s = H.slide("Result · Agent Rounds: CG r1 Accepted");
     H.table(s, [["Round", "What the agent did", "Measured", "Result"],
       ["NoCG r1", "Vivado options in build.tcl", "almost no change", "rejected"],
       ["NoCG r2", "FPGA-only ALU file", "LUT+FF −7; WNS 0.588 → 0.456 ns", "rejected"],
-      ["CG r1", "Clock gating → clock enable (CE variant, gated_clock_conversion)", "critical 2 → 0; WNS 0 → 0.524 ns; power −21.3 %; LUT+FF +1.4 %", "accepted"],
+      ["CG r1", "Clock gating -> clock enable (CE variant, gated_clock_conversion)", "critical 2 → 0; WNS 0 → 0.524 ns; power −21.3 %; LUT+FF +1.4 %", "accepted"],
       ["CG r2", "build.tcl", "WNS up, power +12 %", "rejected"]],
       { x: 0.85, y: 1.35, w: 11.65, colW: [1.35, 4.4, 4.55, 1.35], boldFirstCol: true });
-    H.evidence(s, "the agent's summary, CG r1 (before any build)", ["\"WNS is exactly 0.000 ns only because the latch borrows time.\""], 0.85, 4.7, 11.65);
-    H.caption(s, "The same change was rejected under the old strict rule on 21/11 (+3 LUT+FF); the rule was changed before this run.", 0.85, 5.5, 11.65);
-    H.msg(s, "The agent fixed the real FPGA problem of clock gating: sign-off clean and power −21 %.");
+    H.evidence(s, "the agent's summary, CG fpga-r1 (before any build)", ["\"WNS is exactly 0.000 ns only because the latch borrows time.\""], 0.85, 4.7, 11.65);
+    H.msg(s, "The agent found the CE variant on its own: sign-off clean and power −21 %.");
   }
-
 
   {
     const s = H.slide("Takeaways and Limits");
-    H.head(s, "What this step shows", 0.85, 1.3, 5.6);
+    H.head(s, "What this step shows", 0.85, 1.45, 5.6);
     H.bullets(s, ["Same RTL, real sign-off checks: methodology, gate-level sim, SAIF power.",
-      "The agent reads real Vivado reports; CG r1 fixed clock gating on FPGA."], { x: 0.85, y: 1.7, w: 5.6, h: 4.2 });
-    H.head(s, "Limits", 6.85, 1.3, 5.65);
-    H.bullets(s, ["Gate-level sim without SDF (zero delay).", "No board yet; > 100 MHz needs an MMCM.", "Fmax has ≈ 0.1-0.2 ns noise."],
-      { x: 6.85, y: 1.7, w: 5.65, h: 4.2 });
+      "The agent reads real Vivado reports; CG r1 fixed clock gating on FPGA."], { x: 0.85, y: 1.8, w: 5.6, h: 4.0 });
+    H.head(s, "Limits", 6.85, 1.45, 5.65);
+    H.bullets(s, ["Gate-level sim without SDF (zero delay).", "No board yet; > 100 MHz on a board needs an MMCM.", "Fmax has about 0.1-0.2 ns noise."],
+      { x: 6.85, y: 1.8, w: 5.65, h: 4.0 });
     H.msg(s, "Next, Part 3: the same RTL goes to a sky130 GDS, where clock gating pays off.");
   }
+
   {
     const s = H.slide("Second Design · ASCON, Out-of-Context");
     H.table(s, [["ASCON baseline", "Artix-7 100T, 100 MHz"], ["LUT / FF", "1 592 / 473"], ["WNS / WHS (ns)", "1.292 / 0.217 (≈ 114.8 MHz)"],
