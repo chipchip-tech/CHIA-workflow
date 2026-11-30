@@ -945,26 +945,25 @@ async function asicDeck() {
   {
     const s = H.slide("Result · What the Agent Changed");
     H.legend(s, 0.85, 1.3);
-    H.bars(s, [{ name: "NoCG", labels: ["Die area", "Cell area", "Power"], values: [-27.5, -1.1, -1.4] },
+    H.bars(s, [{ name: "NoCG", labels: ["Die area", "Cell area", "Power"], values: [-38.4, -1.8, -1.3] },
       { name: "CG", labels: ["Die area", "Cell area", "Power"], values: [-20.5, -3.7, -20.4] }],
-      { x: 0.85, y: 1.75, w: 6.3, h: 4.3, title: "Accepted (r1) vs baseline (%)", fmt: '0.0"%"', min: -32, max: 0 });
-    H.head(s, "Rejected rounds", 7.55, 1.35, 4.95);
-    H.bullets(s, ["NoCG r2: die −15 %, power +1.5 %.", "CG r2: die −16 %, power +2.7 %.",
-      "Every round passed all sign-off gates; rejects were only \"worse\"."], { x: 7.55, y: 1.75, w: 4.95, h: 4.3 });
-    H.msg(s, "Same RTL, tighter packing: die −28 % (NoCG), −21 % (CG); CG power −20 %.");
+      { x: 0.85, y: 1.75, w: 6.3, h: 4.3, title: "Best accepted round vs baseline (%)", fmt: '0.0"%"', min: -42, max: 0 });
+    H.head(s, "The rounds", 7.55, 1.35, 4.95);
+    H.bullets(s, ["NoCG r1 (30/11): ABC_AREA on, utilization 40 → 55: die −27.5 %.", "NoCG r2: utilization 55 → 65, density 0.80: die −38.4 %, accepted.",
+      "CG r1 (26/11) accepted; CG r2 rejected (power +2.7 %).", "Every round passed all sign-off gates."], { x: 7.55, y: 1.75, w: 4.95, h: 4.3 });
+    H.msg(s, "Same RTL, tighter packing: die −38 % (NoCG), −21 % (CG); CG power −20 %.");
   }
 
   {
     const s = H.slide("Result · Layouts, Same Scale");
-    const S = 2.9;
-    [["NoCG_baseline", 0.85, 1, "NoCG baseline"], ["CG_baseline", 4.85, Math.sqrt(6925.57 / 7534.24), "CG baseline"],
-     ["CG_agent", 8.85, Math.sqrt(5504.90 / 7534.24), "CG agent"]].forEach(([f, x, k, t]) => {
-      const d = S * k, y = 1.35;
+    const S = 2.6, W = 2.95;
+    [["NoCG_baseline", 7534.24, "NoCG baseline", "7 534 µm²"], ["NoCG_agent", 4641.7, "NoCG agent", "4 642 µm²"],
+     ["CG_baseline", 6925.57, "CG baseline", "6 926 µm²"], ["CG_agent", 5504.90, "CG agent", "5 505 µm²"]].forEach(([f, a, t, n], i) => {
+      const x = 0.85 + i * W, d = S * Math.sqrt(a / 7534.24), y = 1.5;
       s.addImage({ path: IMG + f + "_layout.png", x: x + (S - d) / 2, y: y + S - d, w: d, h: d });
       s.addText(t, { x: x - 0.1, y: y + S + 0.12, w: S + 0.2, h: 0.35, fontFace: F, fontSize: 15, bold: true, color: K.ink, align: "center", margin: 0, isTextBox: true });
+      s.addText(n, { x: x - 0.1, y: y + S + 0.5, w: S + 0.2, h: 0.32, fontFace: F, fontSize: 14, color: K.ink, align: "center", margin: 0, isTextBox: true });
     });
-    [["7 534 µm²", 0.85], ["6 926 µm²", 4.85], ["5 505 µm²", 8.85]].forEach(([t, x]) =>
-      s.addText(t, { x: x - 0.1, y: 4.75, w: S + 0.2, h: 0.32, fontFace: F, fontSize: 14, color: K.ink, align: "center", margin: 0, isTextBox: true }));
     H.caption(s, "Picture side ∝ √(die area), relative to the NoCG baseline.", 0.85, 5.35, 11.65);
     H.msg(s, "The agent shrank the die by packing the same cells tighter, not by changing the design.");
   }
@@ -974,7 +973,7 @@ async function asicDeck() {
     const s = H.slide("Takeaways and Limits");
     H.head(s, "What this step shows", 0.85, 1.3, 5.6);
     H.bullets(s, ["RTL → GDS for both ALU variants with basic sign-off: DRC, antenna, LVS, STA with SPEF, GLS.",
-      "Tuning only config.mk, the agent cut die 20-28 %, CG power 20 %; all gates still pass."], { x: 0.85, y: 1.7, w: 5.6, h: 4.2 });
+      "Tuning only config.mk, the agent cut die 21-38 %, CG power 20 %; all gates still pass."], { x: 0.85, y: 1.7, w: 5.6, h: 4.2 });
     H.head(s, "Limits", 6.85, 1.3, 5.65);
     H.bullets(s, ["Not tape-out sign-off: STA one corner (tt + OCV), GLS without SDF, no LEC.", "ASIC power without real activity; one clock.",
       "Small ALU (≈ 300 cells); agent not deterministic."],
