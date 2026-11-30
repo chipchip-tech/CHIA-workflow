@@ -828,6 +828,7 @@ async function fpgaDeck() {
 // ====================================================================================
 async function asicDeck() {
   const H = deck("Part 3 · ASIC", "Part 3: ASIC with Yosys and OpenROAD");
+  const TOTAL = 5;
   H.cover("PART 3 · ASIC", "Step 3 of the Flow:", "RTL to GDS with Yosys + OpenROAD",
     "OpenROAD-flow-scripts on sky130hd, sign-off checks in parallel, then the agent tunes config.mk");
 
@@ -847,33 +848,88 @@ async function asicDeck() {
   }
 
   {
-    const s = H.slide("Running the ASIC Flow on CHIA");
-    H.head(s, "How it runs", 0.85, 1.3, 5.3);
-    H.bullets(s, ["Each stage is one ORFS make call on the asic worker.", "All results stay in the run folder, not in ORFS.",
-      "Reads slack, cell and die area, power, DRC, LVS."], { x: 0.85, y: 1.7, w: 5.3, h: 3.4 });
-    H.head(s, "Baseline config.mk", 6.55, 1.3, 5.95);
-    H.table(s, [["Variable", "NoCG", "CG"], ["DESIGN_NAME", "NoCG_alu", "CG_alu"], ["Extra file", "-", "sky130 ICG cell"],
-      ["CORE_UTILIZATION", "40", "40"], ["PLACE_DENSITY", "0.65", "0.65"]],
-      { x: 6.55, y: 1.7, w: 5.95, colW: [2.55, 1.6, 1.8], monoCols: [0] });
-    H.cmd(s, "python flow/run.py projects/demo-alu/NoCG baseline", 0.85, 4.0, 7.0);
-    H.msg(s, "config.mk says how to build; the RTL, PDK and clock stay fixed.");
+    const s = H.slide("What Runs Inside an ASIC Step");
+    H.hflow(s, [["synth", "Yosys"], ["floorplan", null], ["place", null], ["cts", null], ["route", null], ["finish", "GDS"], ["checks", "in parallel"]],
+      1.4, 0.95, { g: 0.25, dark: [5] });
+    H.caption(s, "11 CHIA tasks on the asic and chipyard workers; NoCG takes about 1 min, route is most of it", 0.85, 2.45, 11.65);
+    H.head(s, "After finish, in parallel", 0.85, 2.95, 6.2);
+    H.table(s, [["DRC", "KLayout sign-off deck: 0 violations"], ["LVS", "layout vs netlist: \"Netlists match\""],
+      ["STA", "OpenSTA with SPEF: tt and tt + OCV ±10 %"], ["GLS", "testbench of Sim on 6_final.v"]],
+      { x: 0.85, y: 3.35, w: 6.2, colW: [1.3, 4.9], noHeader: true, boldFirstCol: true, fs: 13 });
+    H.head(s, "Terms", 7.45, 2.95, 5.05);
+    H.table(s, [["Die", "chip outline area"], ["Util", "cell area / core area"], ["WS", "worst slack, setup or hold"],
+      ["Antenna", "long wire that can damage a gate"], ["ICG", "integrated clock-gating cell"]],
+      { x: 7.45, y: 3.35, w: 5.05, colW: [1.2, 3.85], noHeader: true, boldFirstCol: true, monoCols: [0], fs: 13 });
+    H.msg(s, "One task per stage: the timeline shows each stage, and a failure stops where it happened.");
   }
 
+  H.step({ n: 1, total: TOTAL, title: "Step 1 · Before You Start",
+    where: "host terminal",
+    cmds: ["conda activate chia_env && cd ~/CHIA-workflow", "python scripts/chia-up-blocks.py --fpga --asic      # Setup, step 8", "ls ~/tools/OpenROAD-flow-scripts/flow"],
+    does: ["--asic starts the asic block (ORFS image with Yosys, OpenROAD, KLayout).",
+      "GLS runs on the chipyard block, which is always started."],
+    done: { say: "ls shows Makefile and platforms/ of ORFS.", log: [] },
+    fails: [["no resource 'asic', job waits", "cluster started without --asic"],
+      ["chia down leaves the asic container", "old image without psutil: rebuild orfs-ray"]] });
+
+  H.step({ n: 2, total: TOTAL, title: "Step 2 · Run the Baseline ASIC",
+    where: "host terminal, in ~/CHIA-workflow, inside chia_env",
+    cmds: ["python flow/run.py projects/demo-alu/NoCG baseline --stages asic"],
+    does: ["Six ORFS stages, then DRC ‖ LVS ‖ STA tt ‖ STA OCV ‖ GLS at the same time.",
+      "The flow writes config.mk and the SDC from project.py into the run folder."],
+    done: { say: "In about 1 min the job log shows:", log: ["asic_route  OK  35.30s  @ Dingus", "drc (KLayout): clean 0 vi phạm", "lvs: match", "KẾT QUẢ: OK"] },
+    out: ["baseline-<time>/asic/orfs/results/.../6_final.gds", "baseline-<time>/asic/layout.png", "baseline-<time>/asic/make/*.log"],
+    fails: [["LVS not supported", "KLayout LVS deck missing in the ORFS platform"],
+      ["route very slow", "normal for CG (112 s); ASCON takes 10 min"]] });
+
   {
-    const s = H.slide("Agent: Tune config.mk");
-    H.loop(s, 1.4, "config.mk only", "1 % rule");
-    H.head(s, "Why config.mk only", 0.85, 2.85, 5.6);
-    H.bullets(s, ["Design, sources and clock are what is measured, so they are locked.", "Locked variables are checked before the six stages run."],
-      { x: 0.85, y: 3.25, w: 5.6, h: 2.1 });
-    H.head(s, "Gate and rule", 6.85, 2.85, 5.65);
-    H.table(s, [["", "ASIC"], ["Gate", "slack ≥ 0, DRC, antenna, LVS, GLS"], ["Accept", "area, die, power ≤ 1 % worse; one > 1 % better"], ["Rounds", "up to 2"]],
-      { x: 6.85, y: 3.25, w: 5.65, colW: [1.3, 4.35], boldFirstCol: true });
-    H.cmd(s, "python flow/run.py projects/demo-alu/NoCG agent --rounds 2", 0.85, 5.45, 8.4);
+    const s = H.slide("Step 3 · Read the Results");
+    H.progress(s, 3, TOTAL);
+    const iw = 7.0, ih = iw * 1440 / 2560;
+    s.addImage({ path: IMG + "status_nocg_asic.png", x: 0.85, y: 1.45, w: iw, h: ih });
+    s.addShape(H.pres.shapes.RECTANGLE, { x: 0.85, y: 1.45, w: iw, h: ih, fill: { type: "none" }, line: { color: K.line, width: 0.75 } });
+    H.caption(s, "status.html of the NoCG ASIC-only baseline (30/11/2026).", 0.85, 1.55 + ih, iw);
+    H.head(s, "NoCG at 10 ns", 8.25, 1.45, 4.25);
+    H.table(s, [["Cell / die area", "3 078 / 7 534 µm²"], ["Cells · util", "356 · 44.8 %"], ["Setup WS tt / OCV", "6.815 / 6.477 ns"],
+      ["Hold WS tt", "0.493 ns"], ["Power", "0.368 mW"]],
+      { x: 8.25, y: 1.8, w: 4.25, colW: [2.0, 2.25], noHeader: true, boldFirstCol: true, fs: 12 });
+    H.head(s, "Where the files are", 8.25, 3.9, 4.25);
+    H.table(s, [["Stage logs", "asic/make/*.log"], ["ORFS reports", "asic/orfs/reports/"], ["All numbers", "results/baseline.json"]],
+      { x: 8.25, y: 4.25, w: 4.25, colW: [1.5, 2.75], noHeader: true, boldFirstCol: true, monoCols: [1], fs: 12 });
+    H.caption(s, "Same numbers as the 21/11 and 25/11 runs: the flow is deterministic.", 8.25, 5.4, 4.25, 0.6);
+  }
+
+  H.step({ n: 4, total: TOTAL, title: "Step 4 · Run the Agent",
+    where: "host terminal, inside chia_env; a baseline with KẾT QUẢ: OK must exist",
+    cmds: ["python flow/run.py projects/demo-alu/CG agent --rounds 2"],
+    does: ["Runs all three steps (about 15-20 min); this part covers rounds asic-r1 and asic-r2.",
+      "In ASIC, Claude may edit only config.mk; DESIGN_NAME, sources, PDK and clock are locked and checked first."],
+    done: { say: "The job ends with:", log: ["... so sánh: .../results/compare.md", "KẾT QUẢ: OK; vòng được nhận: ..."] },
+    out: ["agent-<time>/asic-r1/  asic-r2/ ...", "agent-<time>/results/compare.md"],
+    fails: [["agent FAIL in 1 s, claude lỗi", "claude block not logged in: see stream.log"],
+      ["round rejected", "expected outcome: the gate keeps the previous best"]] });
+
+  H.step({ n: 5, total: TOTAL, title: "Step 5 · Read an ASIC Agent Round",
+    where: "any terminal or file browser on the host",
+    cmds: ["cd ~/chia_demo/demo-alu/CG/agent-<date>-<time>", "ls asic-r1/agent        # TASK.md  context/  stream.log  summary.md  changes.diff",
+      "cat asic-r1/agent/changes.diff; cat results/compare.md"],
+    does: ["changes.diff is the agent's edit to config.mk (utilization, density and similar knobs).",
+      "compare.md shows cell area, die area, power and slack against the base."],
+    done: { say: "compare.md lists asic-r1 and asic-r2 as accepted or rejected.", log: [] },
+    out: ["asic-r1/asic/  run with the edit", "asic-r1/agent/  prompt, diff"] });
+
+  {
+    const s = H.slide("Gate and Accept Rule for ASIC");
+    H.loop(s, 1.5, "config.mk only", "1 % rule");
+    H.table(s, [["", "ASIC"], ["Agent may edit", "config.mk; design name, sources, PDK and clock are locked"],
+      ["Gate", "GDS · setup and hold WS ≥ 0 (tt, OCV) · DRC, antenna 0 · LVS match · GLS PASS"],
+      ["Accept", "cell area, die area, power at most 1 % worse; one more than 1 % better"], ["Rounds", "up to 2"]],
+      { x: 0.85, y: 3.05, w: 11.65, colW: [2.2, 9.45], boldFirstCol: true });
     H.msg(s, "The agent only changes how ORFS builds the same design.");
   }
 
   {
-    const s = H.slide("Example · Baseline: Clock Gating Pays Off on ASIC");
+    const s = H.slide("Result · Baseline: Clock Gating Pays Off on ASIC");
     H.table(s, [["Baseline, 10 ns", "NoCG", "CG"], ["Cell area (µm²)", "3 078", "2 975"], ["Die area (µm²)", "7 534", "6 926"],
       ["Cells (ICG, clock buffers)", "356 (0, 9)", "306 (2, 18)"], ["Setup slack tt / OCV (ns)", "6.82 / 6.48", "6.96 / 6.79"], ["Power (mW)", "0.368", "0.324"],
       ["DRC · antenna · LVS · GLS", "0 · 0 · ok · PASS", "0 · 0 · ok · PASS"]],
@@ -887,7 +943,7 @@ async function asicDeck() {
   }
 
   {
-    const s = H.slide("Example · What the Agent Changed");
+    const s = H.slide("Result · What the Agent Changed");
     H.legend(s, 0.85, 1.3);
     H.bars(s, [{ name: "NoCG", labels: ["Die area", "Cell area", "Power"], values: [-27.5, -1.1, -1.4] },
       { name: "CG", labels: ["Die area", "Cell area", "Power"], values: [-20.5, -3.7, -20.4] }],
@@ -899,7 +955,7 @@ async function asicDeck() {
   }
 
   {
-    const s = H.slide("Example · Layouts, Same Scale");
+    const s = H.slide("Result · Layouts, Same Scale");
     const S = 2.9;
     [["NoCG_baseline", 0.85, 1, "NoCG baseline"], ["CG_baseline", 4.85, Math.sqrt(6925.57 / 7534.24), "CG baseline"],
      ["CG_agent", 8.85, Math.sqrt(5504.90 / 7534.24), "CG agent"]].forEach(([f, x, k, t]) => {
