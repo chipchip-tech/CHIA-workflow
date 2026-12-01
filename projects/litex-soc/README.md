@@ -52,3 +52,9 @@ soc:
 - 01/12/2026: thử trong sandbox (Ray cục bộ, LiteX 2026.08, Verilator 5.020, GCC RISC-V 13.2), `KẾT QUẢ: OK`: gen 3,7 s
   (BIOS 23 292 byte), sim_build 15 s, sim_run 47 s (BIOS CRC passed, `litex>` sau 30 906 370 chu kỳ, 824 ký tự UART;
   line 850/965, branch 1027/1190). Chưa chạy trên cluster.
+- 01/12/2026 14:48, cluster thật, cấu hình mặc định đủ 4 bước: `DỪNG ở fpga`. gen 2,6 s (BIOS 24 428 byte, GCC RISC-V
+  10.2 của apt), sim_build 7,8 s, sim_run 25 s PASS (Verilator 5.022: line 634/965, branch 953/1190). FPGA OOC
+  `xc7a100tcsg324-1` 100 MHz: LUT 2 158, FF 1 704, WNS 1,163 / WHS 0,027 ns (Fmax ước lượng 113 MHz), methodology chỉ
+  Warning (SYNTH-6, TIMING-18), công suất vector-less động 63 mW. GLS + SAIF trên netlist quá 600 s (mới in khoảng 60
+  ký tự banner), nên FAIL. Đã tăng `sim.gls_timeout_s` lên 12 giờ (timeout của Vivado/Verilator trong task theo đó).
+  ASIC chưa chạy.

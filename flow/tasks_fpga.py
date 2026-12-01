@@ -118,8 +118,11 @@ def fpga_build(run_dir: str, cfg: dict, timeout_s: int = 3600, power_cycles: int
     tail = out[-3000:]
     power_ok = power_cycles <= 0
     if res["routed"] and power_cycles > 0:
+        # Mô phỏng netlist trong power_saif.tcl tự dừng sau sim.gls_timeout_s; chừa thêm 15 phút cho mở checkpoint,
+        # biên dịch xsim và report_power.
+        ptime = max(timeout_s, int(cfg["sim"].get("gls_timeout_s", 600)) + 900)
         prc, pout, psec = sh(f"vivado -mode batch -nojournal -log out/power.log -source power_saif.tcl "
-                             f"-tclargs {period} {power_cycles}", fpga, timeout=timeout_s)
+                             f"-tclargs {period} {power_cycles}", fpga, timeout=ptime)
         p = power(rep("power_saif.rpt"), f.get("power_instance"))
         res.update({"power_seconds": psec, "power_cycles": power_cycles, "power_total_w": p["total_w"],
                     "power_dynamic_w": p["dynamic_w"], "power_static_w": p["static_w"], "power_inst_w": p["inst_w"],

@@ -108,8 +108,9 @@ soc:
 - **fpga, asic** (01/12/2026, chưa chạy): project SoC bật bằng `steps: [gen, sim, fpga, asic]`. FPGA chỉ chế độ `ooc`
   (chưa có vỏ board); `clock.xdc`/`sources.f` ghi sau gen; `build.tcl` chép `rtl/*.init` vào `fpga/` cho `$readmemh`.
   ASIC dùng `config.mk` tự sinh; bộ nhớ lớn cần `SYNTH_MEMORY_MAX_BITS` (ORFS mặc định 4096 bit) trong
-  `asic.config_extra`. GLS FPGA/ASIC chạy testbench UART trên netlist: với BIOS (30,9 triệu chu kỳ) có thể quá
-  `sim.gls_timeout_s`.
+  `asic.config_extra`. GLS FPGA/ASIC chạy testbench UART trên netlist: với BIOS (30,9 triệu chu kỳ) xsim trên netlist FPGA
+  ước lượng khoảng 10 giờ (chạy thật 01/12/2026: 600 s mới tới banner), nên litex-soc đặt `sim.gls_timeout_s` 12 giờ;
+  timeout của lệnh Vivado (power_saif.tcl) và GLS ASIC tự nới theo khoá này.
 - Chưa có: vỏ board cho SoC, agent và sweep (từ chối project SoC), `soc.framework: chipyard`.
 
 ### Khi bị chặn

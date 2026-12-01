@@ -7,6 +7,10 @@ title: LiteX SoC, default configuration (VexRiscv, BIOS boot to the litex> promp
 steps: [gen, sim, fpga, asic]
 soc:
   framework: litex
+sim:
+  # GLS chạy testbench UART tới litex> trên netlist. xsim trên netlist FPGA (01/12/2026): 600 s mới in khoảng 60 ký tự
+  # banner, ước lượng thô cả 30,9 triệu chu kỳ mất khoảng 10 giờ; đặt 12 giờ.
+  gls_timeout_s: 43200
 fpga:
   part: xc7a100tcsg324-1
   board: Arty A7-100T (out-of-context)

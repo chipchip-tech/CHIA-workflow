@@ -265,7 +265,7 @@ def asic_gls(run_dir: str, cfg: dict, plusargs: list[str], timeout_s: int = 1800
                       f"--top-module {top} -Mdir obj -o Vgls {tb} 6_final.v cells.v ../cells_extra.v > build.log 2>&1 && "
                       f"timeout {cfg['sim'].get('gls_timeout_s', 600)} ./obj/Vgls {' '.join(plusargs)} | tee sim.log; "
                       "rc=${PIPESTATUS[0]}; [ $rc = 124 ] && echo 'GLS_TIMEOUT: mô phỏng netlist quá giờ (testbench treo?)'; "
-                      "exit $rc", b, timeout=timeout_s)
+                      "exit $rc", b, timeout=max(timeout_s, int(cfg["sim"].get("gls_timeout_s", 600)) + 1200))
     passed, result, fields = judge_log(out, cfg)
     res = {"ok": rc == 0 and passed, "rc": rc, "seconds": sec, "gls_result": result,
            "gls_checked": fields.get("checked"),
