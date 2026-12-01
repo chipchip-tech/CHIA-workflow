@@ -111,6 +111,12 @@ soc:
   `asic.config_extra`. GLS FPGA/ASIC chạy testbench UART trên netlist: với BIOS (30,9 triệu chu kỳ) xsim trên netlist FPGA
   ước lượng khoảng 10 giờ (chạy thật 01/12/2026: 600 s mới tới banner), nên litex-soc đặt `sim.gls_timeout_s` 12 giờ;
   timeout của lệnh Vivado (power_saif.tcl) và GLS ASIC tự nới theo khoá này.
+- **Firmware thay BIOS** (`soc.firmware: fw`): ROM chứa chương trình của project (`soc/fw/`, kit có bản mẫu
+  `flow/kit/soc/fw/`: `main.c` phép kiểm cpu/sram/timer, `Makefile` theo mẫu `software/demo` của LiteX, `linker.ld`
+  chạy thẳng trong ROM). `litex_gen.py` cho ROM giá trị tạm để Builder không biên dịch BIOS, biên dịch thư viện LiteX,
+  rồi hook `init_mems` make firmware và nạp `fw.bin` vào ROM. Gate mặc định khi có firmware: `RESULT: PASS`; project đặt
+  thêm dòng kiểm trong `sim.pass_patterns`. `soc.identifier: false` bỏ khối identifier. Project mẫu
+  `projects/litex-soc-mini/`.
 - Chưa có: vỏ board cho SoC, agent và sweep (từ chối project SoC), `soc.framework: chipyard`.
 
 ### Khi bị chặn

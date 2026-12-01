@@ -46,6 +46,9 @@ DEFAULTS = {
         "uart_baud": 115200,
         "max_cycles": 50000000,         # testbench UART dừng (FAIL) sau ngần này chu kỳ nếu chưa thấy `done`
         "done": "litex>",               # chuỗi UART báo xong (dấu nhắc BIOS), tối đa 16 ký tự
+        "firmware": None,               # None: ROM chứa BIOS LiteX; "fw": firmware trong soc/fw/ (kit có bản mẫu nếu
+                                        # project không có) chạy thẳng trong ROM, không BIOS
+        "identifier": True,             # khối identifier của LiteX (ROM chuỗi tên SoC); false: bỏ
     },
     "sim": {
         "kind": "verilator",            # "verilator": testbench Verilog/SV tự kiểm; "chipyard": chưa làm
@@ -112,6 +115,9 @@ KIT_FILES = {
     "asic/render_gds.py": "asic/render_gds.py",
     "asic/gls/cells_extra.v": "platforms/{platform}/cells_extra.v",
     "soc/litex_gen.py": "soc/litex_gen.py",
+    "soc/fw/main.c": "soc/fw/main.c",
+    "soc/fw/Makefile": "soc/fw/Makefile",
+    "soc/fw/linker.ld": "soc/fw/linker.ld",
 }
 
 
@@ -209,7 +215,8 @@ class Project:
         if soc:                                          # RTL do bước gen sinh vào <run_dir>/rtl (after_gen điền)
             c["rtl"], c["include_dirs"] = [], []
             if s["pass_patterns"] is None:
-                s["pass_patterns"] = ["BIOS CRC passed", "^RESULT: PASS"]
+                s["pass_patterns"] = ["^RESULT: PASS"] if c["soc"]["firmware"] else ["BIOS CRC passed", "^RESULT: PASS"]
+            if "^RESULT: FAIL" not in s["fail_patterns"]:
                 s["fail_patterns"] = list(s["fail_patterns"]) + ["^RESULT: FAIL"]
             s["plusargs"] = {"max_cycles": c["soc"]["max_cycles"], **s["plusargs"]}
         if s["coverage_toggle"] is None:
@@ -261,6 +268,11 @@ class Project:
         elif soc:
             if "gen" not in c["steps"]:
                 err.append("project SoC (soc.framework) phải có bước gen trong steps")
+            fw = c["soc"]["firmware"]
+            if fw is not None and (not isinstance(fw, str) or not re.fullmatch(r"[\w.-]+", fw) or
+                                   (fw != "fw" and not (self.dir / "soc" / fw / "Makefile").is_file())):
+                err.append(f"soc.firmware phải là \"fw\" (bản mẫu của kit) hoặc thư mục soc/<tên>/ có Makefile "
+                           f"(đang là {fw!r})")
             if not re.fullmatch(r'[ -!#-\[\]-~]{1,16}', str(c["soc"]["done"])):
                 err.append("soc.done phải dài 1-16 ký tự in được, không có \" hay \\")
             if "fpga" in c["steps"] and c["fpga"]["mode"] != "ooc":
@@ -332,7 +344,8 @@ class Project:
             top = rel.split("/")[0]
             if top not in self.cfg["src_dirs"] or (top not in ("sim", "soc") and top not in self.cfg["steps"]):
                 continue
-            if top == "soc" and not rel.startswith(f"soc/{self.cfg['soc']['framework']}_"):
+            if top == "soc" and not (rel.startswith(f"soc/{self.cfg['soc']['framework']}_") or
+                                     (rel.startswith("soc/fw/") and self.cfg["soc"]["firmware"] == "fw")):
                 continue
             target = dst / rel
             k = KIT / kit_rel.format(platform=self.cfg["asic"]["platform"], ooc=ooc)

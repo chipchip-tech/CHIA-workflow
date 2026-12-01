@@ -1,0 +1,114 @@
+// main.c - firmware mẫu của flow cho SoC LiteX (chạy thẳng trong ROM, không BIOS).
+//
+// Mỗi phép kiểm in một dòng "<tên> test: ok" (hoặc "<tên> test: FAIL ..."). Project khai báo các dòng bắt buộc trong
+// sim.pass_patterns; testbench UART của flow in RESULT: PASS khi thấy soc.done ("CHIA FW DONE").
+// Agent (bước Sim) được thêm phép kiểm để tăng coverage của SoC, không được bỏ các dòng bắt buộc.
+// Chỉ dùng CSR do LiteX sinh (generated/csr.h): UART thăm dò cờ txfull, không dùng ngắt.
+#include <stdint.h>
+#include <generated/csr.h>
+#include <generated/soc.h>
+
+// isr (crt0 gọi khi có trap) lấy từ libbase của LiteX; firmware không bật ngắt.
+
+static void putch(char c)
+{
+    while (uart_txfull_read())
+        ;
+    uart_rxtx_write(c);
+}
+
+static void puts_(const char *s)
+{
+    while (*s)
+        putch(*s++);
+}
+
+static void puthex(uint32_t v)
+{
+    for (int i = 28; i >= 0; i -= 4)
+        putch("0123456789abcdef"[(v >> i) & 15]);
+}
+
+static int report(const char *name, int ok, uint32_t info)
+{
+    puts_(name);
+    if (ok) {
+        puts_(" test: ok\n");
+    } else {
+        puts_(" test: FAIL 0x");
+        puthex(info);
+        putch('\n');
+    }
+    return ok;
+}
+
+// CPU: xorshift32 1000 bước (dịch, XOR, nhánh; không cần MUL/DIV). Giá trị đúng tính sẵn bằng Python.
+static int cpu_test(uint32_t *out)
+{
+    uint32_t x = 0x12345678u;
+    for (int i = 0; i < 1000; i++) {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+    }
+    *out = x;
+    return x == 0xe1d909c5u;
+}
+
+// SRAM: ghi rồi đọc lại một mảng (word, rồi byte) trong .bss.
+static volatile uint32_t buf[64];
+
+static int sram_test(uint32_t *bad)
+{
+    for (uint32_t i = 0; i < 64; i++)
+        buf[i] = 0xa5a50000u ^ (i << 8) ^ i;
+    for (uint32_t i = 0; i < 64; i++)
+        if (buf[i] != (0xa5a50000u ^ (i << 8) ^ i)) {
+            *bad = i;
+            return 0;
+        }
+    volatile uint8_t *b = (volatile uint8_t *)buf;
+    for (uint32_t i = 0; i < 64; i++)
+        b[i] = (uint8_t)(i * 3u + 1u);
+    for (uint32_t i = 0; i < 64; i++)
+        if (b[i] != (uint8_t)(i * 3u + 1u)) {
+            *bad = 0x100u + i;
+            return 0;
+        }
+    return 1;
+}
+
+// Timer: đếm lùi từ 200 (one-shot); giá trị phải giảm, rồi cờ sự kiện zero phải bật.
+static int timer_test(uint32_t *info)
+{
+    timer0_en_write(0);
+    timer0_reload_write(0);
+    timer0_load_write(200);
+    timer0_ev_pending_write(timer0_ev_pending_read());
+    timer0_en_write(1);
+    timer0_update_value_write(1);
+    uint32_t v1 = timer0_value_read();
+    for (volatile int i = 0; i < 10; i++)
+        ;
+    timer0_update_value_write(1);
+    uint32_t v2 = timer0_value_read();
+    int n = 0;
+    while (!(timer0_ev_pending_read() & 1) && n < 10000)
+        n++;
+    timer0_en_write(0);
+    *info = (v1 << 16) | (v2 & 0xffffu);
+    return v2 < v1 && n < 10000;
+}
+
+int main(void)
+{
+    uint32_t info = 0;
+    puts_("\nCHIA firmware\n");
+    report("cpu", cpu_test(&info), info);
+    report("sram", sram_test(&info), info);
+    report("timer", timer_test(&info), info);
+    puts_("CHIA FW DONE\n");
+    for (;;)
+        ;
+    return 0;
+}

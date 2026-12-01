@@ -262,7 +262,10 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   BIOS tới `litex>`. Project mẫu `projects/litex-soc/` (cấu hình mặc định: VexRiscv, ROM 128 KiB, SRAM 8 KiB): sandbox
   `KẾT QUẢ: OK`, boot 30,9 triệu chu kỳ, sim 47 s. Toggle coverage tắt cho SoC (chậm 19 lần). FPGA (ooc)/ASIC cho SoC
   bật bằng `steps` (litex-soc khai báo đủ 4 bước). Chạy thật 01/12/2026: gen, Sim PASS, FPGA OOC 100 MHz WNS 1,163 ns nhưng GLS xsim
-  quá 600 s (BIOS 30,9 triệu chu kỳ, ước lượng 10 giờ); `gls_timeout_s` nâng lên 12 giờ, ASIC chưa chạy. Chưa: vỏ board, agent cho SoC, `chipyard`.
+  quá 600 s (BIOS 30,9 triệu chu kỳ, ước lượng 10 giờ); `gls_timeout_s` nâng lên 12 giờ, ASIC chưa chạy.
+  `projects/litex-soc-mini/` (01/12/2026): VexRiscv minimal, ROM 8 KiB chứa firmware (`soc.firmware: fw`, kit
+  `flow/kit/soc/fw/`, không BIOS), SRAM 1 KiB, UART 1 Mbaud, không identifier; sandbox gen + Sim PASS sau 121 111 chu kỳ;
+  FPGA/ASIC chưa chạy. Hướng agent SoC đã chốt: Sim sửa firmware (dòng kiểm bắt buộc), FPGA/ASIC sửa cấu hình SoC. Chưa: vỏ board, agent cho SoC, `chipyard`.
   **Khối litex (01/12/2026, chạy thật: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`, sim tới `litex>` 8 s, bitstream Arty 1,9 phút, WNS 0,605 / WHS 0,047 ns):** LiteX ở `~/tools/litex` như công cụ khác (`scripts/setup-litex.sh`: venv từ
   Python của image + `litex_setup.py` tag 2026.08, SHA trong `litex_frozen.py`); image `chia-litex` (`docker/litex-ray.Dockerfile`
   = `chia-chisel-build` + Verilator 5.020 + GCC RISC-V apt) chỉ chứa công cụ; `chia-up-blocks.py --litex` mount

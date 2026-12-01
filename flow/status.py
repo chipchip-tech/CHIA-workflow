@@ -27,6 +27,10 @@ BLOCK_NOTE = {"litex": "LiteX SoC builder", "chipyard": "Verilator build · GLS"
 e = lambda s: html.escape(str(s))
 
 
+def soc_fw(cfg: dict) -> bool:
+    return bool((cfg.get("soc") or {}).get("firmware"))
+
+
 def tool_of(step: str, cfg: dict) -> str:
     """Công cụ và đích của một bước, lấy từ khai báo project (không ghi cứng theo demo)."""
     soc = cfg.get("soc") or {}
@@ -37,7 +41,7 @@ def tool_of(step: str, cfg: dict) -> str:
     if step == "sim":
         s = cfg.get("sim", {})
         if soc.get("framework"):
-            return "Verilator · SoC boot over UART"
+            return "Verilator · SoC firmware over UART" if soc_fw(cfg) else "Verilator · SoC boot over UART"
         return "Verilator · " + ("Chipyard SoC" if s.get("kind") == "chipyard" else "self-checking testbench")
     if step == "fpga":
         f = cfg.get("fpga", {})
@@ -77,7 +81,8 @@ def rows(step: str, cfg: dict) -> list:
     """(nhãn, khoá, hệ số, hướng tốt: +1 lớn hơn tốt, -1 nhỏ hơn tốt, 0 trung tính, ns: in hiệu tuyệt đối)."""
     inst = (cfg.get("fpga") or {}).get("power_instance") or "instance"
     return {
-        "gen": [("BIOS (bytes)", "bios_bytes", 1, 0, False), ("ROM words", "rom_words", 1, 0, False),
+        "gen": [("BIOS (bytes)" if not soc_fw(cfg) else "Firmware (bytes)", "fw_bytes" if soc_fw(cfg) else "bios_bytes",
+                 1, 0, False), ("ROM words", "rom_words", 1, 0, False),
                 ("Top Verilog (lines)", "verilog_lines", 1, 0, False), ("Clock (Hz)", "clk_hz", 1, 0, False),
                 ("UART (baud)", "uart_baud", 1, 0, False)],
         "sim": [("Functional coverage (bins)", "fcov", 1, 0, False), ("Line coverage (DUT)", "cov_line_s", 1, 0, False),
@@ -285,8 +290,10 @@ def gates(step: str, steps: dict, running: set[str], baseline: bool) -> list[tup
         g = steps.get("gen_soc") or {}
         out.append(("SoC Verilog", *st("gen_soc", lambda x: bool(x.get("rtl")),
                                        f"{len(g.get('rtl') or [])} files", "failed")))
-        out.append(("BIOS in ROM", *st("gen_soc", lambda x: (x.get("rom_words") or 0) > 0 if x.get("rtl") else None,
-                                       f"{fmt(g.get('bios_bytes'))} bytes", "empty")))
+        fwk = "fw_bytes" if g.get("firmware") else "bios_bytes"
+        out.append(("Firmware in ROM" if g.get("firmware") else "BIOS in ROM",
+                    *st("gen_soc", lambda x: (x.get("rom_words") or 0) > 0 if x.get("rtl") else None,
+                        f"{fmt(g.get(fwk))} bytes", "empty")))
     elif step == "sim":
         b, r = steps.get("sim_build") or {}, steps.get("sim_run") or {}
         strict = b.get("lint_mode", "strict") == "strict"
@@ -517,7 +524,8 @@ def render_baseline(report: dict, final: bool) -> str:
         if step == "gen" and m.get("ok"):
             head = f'{m.get("cpu")} · {", ".join(m.get("rtl") or [])}'
         elif step == "sim" and m.get("ok") and (cfg.get("soc") or {}).get("framework"):
-            head = f'booted in {fmt(m.get("cycles"))} cycles · {fmt(m.get("chars"))} UART chars'
+            head = (f'{"firmware done" if soc_fw(cfg) else "booted"} in {fmt(m.get("cycles"))} cycles · '
+                    f'{fmt(m.get("chars"))} UART chars')
         elif step == "sim" and m.get("ok"):
             head = (f'coverage {m.get("fcov_hit")}/{m.get("fcov_total")} bins · {fmt(m.get("checked"))} checks'
                     if m.get("fcov_hit") is not None else

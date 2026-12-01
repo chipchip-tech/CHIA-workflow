@@ -78,7 +78,8 @@ def print_gen(tag: str, g: dict) -> None:
     reg = ", ".join(f"{k} {v['base']} ({v['size'] // 1024} KiB)" for k, v in (g.get("regions") or {}).items())
     print(f"{tag} gen ({g.get('framework')} {g.get('litex_tag')}): CPU {g.get('cpu')} ({g.get('cpu_variant')}), "
           f"{g.get('clk_hz', 0) / 1e6:g} MHz, UART {g.get('uart_baud')} baud; bộ nhớ: {reg}", flush=True)
-    print(f"{tag} gen: BIOS {g.get('bios_bytes')} byte (ROM {g.get('rom_words')} từ), RTL {', '.join(g.get('rtl') or [])}"
+    sw = f"firmware {g.get('firmware')} {g.get('fw_bytes')} byte" if g.get("firmware") else f"BIOS {g.get('bios_bytes')} byte"
+    print(f"{tag} gen: {sw} (ROM {g.get('rom_words')} từ), RTL {', '.join(g.get('rtl') or [])}"
           f" (top {g.get('verilog_lines')} dòng), log {g.get('log')}", flush=True)
 
 

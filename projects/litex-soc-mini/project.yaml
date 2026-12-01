@@ -1,0 +1,27 @@
+# project.yaml - SoC LiteX nhỏ chạy firmware trong ROM (không BIOS), đủ 4 bước gen → Sim → FPGA → ASIC.
+# Firmware: soc/fw/ của kit (flow/kit/soc/fw: phép kiểm cpu, sram, timer rồi in "CHIA FW DONE"); project tự viết
+# soc/fw/ thì dùng bản đó. Bus Wishbone 32 bit (mặc định LiteX), ngoại vi: ctrl, UART, timer0; không identifier, không DRAM.
+title: LiteX SoC mini (VexRiscv minimal, 8 KiB ROM firmware, 1 KiB SRAM)
+steps: [gen, sim, fpga, asic]
+clocks: [{port: clk, period_ns: 10}]
+soc:
+  framework: litex
+  cpu: vexriscv
+  cpu_variant: minimal
+  rom_kib: 8
+  sram_kib: 1
+  uart_baud: 1000000
+  identifier: false
+  firmware: fw
+  done: "CHIA FW DONE"
+  max_cycles: 500000
+sim:
+  # Các dòng kiểm bắt buộc của firmware (agent không được bỏ).
+  pass_patterns: ["cpu test: ok", "sram test: ok", "timer test: ok", "^RESULT: PASS"]
+  fail_patterns: ["test: FAIL"]
+fpga:
+  part: xc7a100tcsg324-1
+  board: Arty A7-100T (out-of-context)
+asic:
+  # ORFS mặc định chặn bộ nhớ > 4096 bit; ROM 8 KiB = 65 536 bit thành logic, SRAM 1 KiB = 8 192 bit thành flip-flop.
+  config_extra: ["export SYNTH_MEMORY_MAX_BITS = 65536"]
