@@ -5,7 +5,7 @@
       [--clock clk:10] [--pass "REGEX" ...] [--fail "REGEX" ...] [--steps sim,fpga,asic] \\
       [--part xc7a100tcsg324-1] [--platform sky130hd] [--title "..."]
 
-Chép RTL vào rtl/ (header .svh/.vh cũng vào đó, được `include), testbench vào sim/, viết project.py và README.md.
+Chép RTL vào rtl/ (header .svh/.vh cũng vào đó, được `include), testbench vào sim/, viết project.yaml và README.md.
 Không viết gì khác: run_sim.sh, config.mk, constraint.sdc, build.tcl out-of-context... do flow sinh khi chạy.
 Không có --pass thì testbench phải in dòng `RESULT: PASS|FAIL ...` (như demo ALU).
 Quy ước để GLS (mô phỏng netlist) dùng lại được testbench: testbench chỉ đọc cổng của DUT (không tham chiếu tín hiệu
@@ -22,33 +22,44 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 
-TEMPLATE = '''"""project.py - khai báo cho flow/ (xem flow/README.md). Tạo bởi flow/new.py; sửa thoải mái."""
+TEMPLATE = """# project.yaml - khai báo cho flow/ (xem flow/README.md). Tạo bởi flow/new.py; sửa thoải mái.
+# Regex để trong nháy đơn: YAML không xử lý dấu \\ bên trong.
+dut: {top}
+title: {title}
+steps: [{steps}]
+clocks:
+  - {{port: {clk}, period_ns: {period}}}
 
-PROJECT = {{
-    "dut": {top!r},
-    "title": {title!r},
-    "steps": {steps!r},
-    "clocks": [{{"port": {clk!r}, "period_ns": {period}}}],
-    "sim": {{
-        "tb": {tb!r},
-        "pass_patterns": {passes!r},          # None: testbench in dòng `RESULT: PASS|FAIL ...`
-        "fail_patterns": {fails!r},
-        "lint": "errors",                     # "strict": -Wall phải sạch
-    }},
-    "fpga": {{"part": {part!r}}},             # không có fpga/build.tcl: Vivado out-of-context, không bitstream
-    "asic": {{"platform": {platform!r}}},
-    "agent": {{
-        "description": "TODO: describe the design in one or two sentences (interface, what it computes).",
-        "sim_hints": "TODO: behaviours and corner cases the testbench should cover",
-    }},
-}}
-'''
+sim:
+  tb: {tb}
+  pass_patterns: {passes}          # null: testbench in dòng `RESULT: PASS|FAIL ...`
+  fail_patterns: {fails}
+  lint: errors                     # strict: -Wall phải sạch
+
+fpga: {{part: {part}}}             # không có fpga/build.tcl: Vivado out-of-context, không bitstream
+asic: {{platform: {platform}}}
+
+agent:
+  description: >-
+    TODO: describe the design in one or two sentences (interface, what it computes).
+  sim_hints: >-
+    TODO: behaviours and corner cases the testbench should cover
+"""
+
+
+def q(v: str) -> str:
+    """Chuỗi YAML nháy đơn (giữ nguyên dấu \\ của regex)."""
+    return "'" + str(v).replace("'", "''") + "'"
+
+
+def qlist(vs) -> str:
+    return "null" if vs is None else "[" + ", ".join(q(v) for v in vs) + "]"
 
 README = """# {name}
 
 {title}
 
-Tạo bởi `flow/new.py`. Nguồn: `rtl/` ({nrtl} file), `sim/{tbname}`; khai báo ở `project.py`.
+Tạo bởi `flow/new.py`. Nguồn: `rtl/` ({nrtl} file), `sim/{tbname}`; khai báo ở `project.yaml`.
 
 ```bash
 python ~/CHIA-workflow/flow/run.py {rel} baseline
@@ -105,10 +116,10 @@ def main() -> None:
     shutil.copy2(args.tb, d / "sim" / Path(args.tb).name)
     steps = [s.strip() for s in args.steps.split(",") if s.strip()]
     title = args.title or f"{args.top} (RTL block)"
-    (d / "project.py").write_text(TEMPLATE.format(
-        top=args.top, title=title, steps=steps, clk=port or "clk", period=float(period or 10),
-        tb=f"sim/{Path(args.tb).name}", passes=args.passes, fails=args.fails or [], part=args.part,
-        platform=args.platform))
+    (d / "project.yaml").write_text(TEMPLATE.format(
+        top=q(args.top), title=q(title), steps=", ".join(steps), clk=q(port or "clk"), period=float(period or 10),
+        tb=q(f"sim/{Path(args.tb).name}"), passes=qlist(args.passes), fails=qlist(args.fails or []),
+        part=q(args.part) if args.part else "null", platform=q(args.platform)))
     rel = d.relative_to(REPO).as_posix() if d.is_relative_to(REPO) else str(d)
     (d / "README.md").write_text(README.format(name=d.name, title=title, nrtl=len(files),
                                                tbname=Path(args.tb).name, rel=rel))
@@ -117,7 +128,7 @@ def main() -> None:
     p = Project(d)
     print(f"Đã tạo {d}: dut={p.dut}, rtl={p.cfg['rtl']}, tb={p.cfg['sim']['tb']} (instance {p.cfg['sim']['dut_instance']}),"
           f" FPGA {p.cfg['fpga']['mode']}, clock {p.clock()}")
-    print("Việc còn lại: điền agent.description và agent.sim_hints trong project.py, rồi chạy baseline.")
+    print("Việc còn lại: điền agent.description và agent.sim_hints trong project.yaml, rồi chạy baseline.")
 
 
 if __name__ == "__main__":

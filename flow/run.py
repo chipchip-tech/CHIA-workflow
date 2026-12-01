@@ -104,14 +104,14 @@ def wait_forever(url: str) -> None:
 def project_dir(arg: str) -> Path:
     for base in (Path.cwd(), REPO):
         p = (base / arg).resolve()
-        if (p / "project.py").is_file():
+        if (p / "project.yaml").is_file():
             return p
-    raise SystemExit(f"LỖI: không thấy {arg}/project.py (tính từ thư mục hiện tại hoặc {REPO})")
+    raise SystemExit(f"LỖI: không thấy {arg}/project.yaml (tính từ thư mục hiện tại hoặc {REPO})")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("project", help="thư mục project (có project.py), hoặc show")
+    ap.add_argument("project", help="thư mục project (có project.yaml), hoặc show")
     ap.add_argument("what", help="baseline, agent, sweep (với show: thư mục lần chạy)")
     ap.add_argument("--work-dir", default=os.environ.get("WORK_DIR", os.path.expanduser("~/chia_demo")))
     ap.add_argument("--port", type=int, default=8765)

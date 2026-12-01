@@ -405,7 +405,7 @@ Lần agent: NoCG `agent-20261126-082319` (khoảng 16 phút), CG `agent-2026112
 ## 10. Mẫu flow dùng chung: thêm một khối RTL thứ hai (26/11/2026)
 
 Mục tiêu: một thiết kế mới chỉ cần đưa RTL và testbench vào là cả ba nhánh chạy được, không sửa mã điều phối. Code của
-hai demo ALU gộp thành thư viện `flow/` ở gốc repo; mỗi project chỉ còn khai báo `project.py`. Lệnh chung cho mọi
+hai demo ALU gộp thành thư viện `flow/` ở gốc repo; mỗi project chỉ còn khai báo `project.py` (từ 01/12/2026 là `project.yaml`, chỉ chứa số liệu). Lệnh chung cho mọi
 project:
 
 ```bash
@@ -416,10 +416,10 @@ python flow/run.py projects/<project> baseline        # hoặc agent --rounds N,
 
 | | ALU NoCG / CG | ASCON (`projects/ascon-core/`) |
 |---|---|---|
-| Nguồn của project | RTL, tb, `project.py` + phần mở rộng: vỏ board Arty, tb GLS riêng, functional coverage, ba biến thể clock gating FPGA | Chỉ RTL (`ascon_core.sv`, `ascon_pkg.svh`), tb, `project.py` (khoảng 20 dòng, `flow/new.py` tạo khung) |
+| Nguồn của project | RTL, tb, `project.yaml` + phần mở rộng: vỏ board Arty, tb GLS riêng, functional coverage, ba biến thể clock gating FPGA | Chỉ RTL (`ascon_core.sv`, `ascon_pkg.svh`), tb, `project.yaml` (khoảng 30 dòng, `flow/new.py` tạo khung) |
 | Flow tự sinh | | `run_sim.sh`, `config.mk`, SDC, `build.tcl` Vivado out-of-context, script công suất SAIF và GLS |
 | FPGA | Có vỏ board, ra bitstream | Out-of-context (không bitstream); GLS chạy chính tb của bước Sim trên netlist sau route |
-| PASS/FAIL | Dòng `RESULT: PASS` | Regex khai báo trong `project.py` (`[PASS] ...`, không có `[FAIL]`) |
+| PASS/FAIL | Dòng `RESULT: PASS` | Regex khai báo trong `project.yaml` (`[PASS] ...`, không có `[FAIL]`) |
 | Lint | `strict`: `-Wall` phải sạch | `errors`: chặn lỗi, ghi 12 cảnh báo |
 
 ASCON là lõi Ascon-AEAD128 giải mã và kiểm tag (bus 32 bit, một vòng mỗi clock) của người dùng, chưa từng chạy qua CHIA.
@@ -456,7 +456,7 @@ functional coverage, nên luật Sim tự chuyển sang line/toggle/branch.
 
 ### Trang status dùng chung
 
-Trang status (`flow/status.py`) chỉ đọc `project.py` và kết quả chạy: số ô Flow và cột Results theo các bước bật (1–3),
+Trang status (`flow/status.py`) chỉ đọc `project.yaml` và kết quả chạy: số ô Flow và cột Results theo các bước bật (1–3),
 nhãn công cụ và dòng thông tin (DUT, clock, part, platform) lấy từ khai báo, dòng không áp dụng tự ẩn (ICG, công suất
 instance). Project tự thêm số liệu riêng qua `sim.metrics` (regex trên log mô phỏng, chỉ để xem; ASCON đếm dòng
 `[PASS]`). Đã xem trên cluster với ASCON; trường hợp chỉ Sim và Sim + ASIC mới thử trong sandbox.
@@ -464,7 +464,7 @@ instance). Project tự thêm số liệu riêng qua `sim.metrics` (regex trên 
 ### Kết luận
 
 - Cả ba thiết kế (ALU NoCG, ALU CG, ASCON) chạy trên cùng một bộ điều phối `flow/`. Thiết kế mới theo năm quy ước trên
-  chỉ cần RTL, tb và `project.py`; muốn thêm board, coverage riêng hay biến thể thì khai báo thêm, không sửa `flow/`.
+  chỉ cần RTL, tb và `project.yaml`; muốn thêm board, coverage riêng hay biến thể thì khai báo thêm, không sửa `flow/`.
 - Flow phủ đủ các bước RTL → GDS và RTL → netlist FPGA, mỗi bước có gate sign-off cơ bản: lint, tb tự kiểm, coverage,
   timing, methodology, DRC, antenna, LVS, STA sau route có SPEF, GLS. Kết quả tất định.
 - Chưa phải sign-off tape-out: STA một corner, GLS không SDF, chưa có LEC, công suất ASIC chưa theo hoạt động thật, một

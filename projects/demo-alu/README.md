@@ -27,7 +27,7 @@ Thiết kế là một ALU 8 bit, có hai biến thể, mỗi biến thể là m
 ## Ba pha
 
 Từ 26/11/2026 mọi script điều phối nằm ở thư viện chung [`flow/`](../../flow/README.md) (gốc repo); mỗi demo chỉ còn
-nguồn thiết kế và một file khai báo `project.py`.
+nguồn thiết kế và một file khai báo `project.yaml` (từ 01/12/2026; trước đó là `project.py`).
 
 ```
 Pha 1  flow.baseline   RTL cố định ─► Sim ─► FPGA ─► ASIC        thiết lập mặc định, không agent; lưu mọi số liệu
@@ -70,9 +70,10 @@ flow/                  thư viện chung (điều phối, gate, agent, trang sta
 projects/report/       slide báo cáo (session slide, chuyển ra đây 28/11/2026): REPORT.md (brief), guides/*.pptx, src/, img/
 projects/demo-alu/
 ├── README.md, REPORT.md
-├── common/alu_project.py   phần chung của hai khai báo (mô tả cho agent, hàm móc EN_THR/EXP_SIG của fpga_top)
+├── common/alu.yaml   phần chung của hai khai báo (part, plusargs, mô tả cho agent); `extends` từ NoCG/CG
+├── common/alu_hooks.py   hàm móc EN_THR/EXP_SIG của fpga_top (`fpga.hook`)
 └── NoCG/, CG/         mỗi demo một bộ nguồn riêng
-    ├── project.py     khai báo cho flow/: DUT, plusargs, part, biến thể FPGA, platform, mô tả cho agent
+    ├── project.yaml   khai báo cho flow/: DUT, biến thể FPGA, mô tả biến thể (phần chung ở common/alu.yaml)
     ├── rtl/           <DUT>.v (CG thêm icg_sim.v); RTL đưa sẵn, không ai sửa
     ├── sim/           tb_<DUT>.v (testbench tự kiểm, mô hình tham chiếu), run_sim.sh, fcov_<DUT>.sv (bin functional
     │                  coverage, bind vào DUT, cố định)

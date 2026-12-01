@@ -243,7 +243,7 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   chỉ nhận `.odb`. **Agent `--rounds 2` với đủ gate chạy thật 26/11/2026** (`KẾT QUẢ: OK` cả hai): NoCG nhận sim-r1, asic-r1
   (die −27,5 %); CG nhận sim-r1, fpga-r1 (methodology 2 → 0, P động −21,3 %), asic-r1 (die −20,5 %, công suất −20,4 %).
   **Thư viện `flow/` (26/11/2026, chạy thật baseline + agent `--rounds 1` cả hai demo, `KẾT QUẢ: OK`, baseline trùng số 25/11):** code điều phối của hai demo gộp vào `flow/` ở gốc repo (mẫu cho
-  project sau, nhập sang `setup` khi ổn); mỗi project có `project.py`. Lệnh: `python flow/run.py projects/demo-alu/<demo>
+  project sau, nhập sang `setup` khi ổn); mỗi project có `project.py` (từ 01/12/2026 là `project.yaml`, xem dưới). Lệnh: `python flow/run.py projects/demo-alu/<demo>
   baseline|agent|sweep ...` (job submit từ gốc repo, `python -m flow.<pha> --project ...`). Sau `finish`, DRC ‖ LVS ‖ STA mỗi
   corner (0,25 slot `asic`) ‖ GLS chạy cùng lúc. Trang status tiếng Anh. Script cũ `run_demo.py`, `status_page.py`,
   `baseline.py`, `agent.py` trong demo đã xoá (còn trong lịch sử git); baseline cũ không dùng làm mốc cho agent mới được.
@@ -254,6 +254,10 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   **ASCON baseline chạy thật 26/11/2026, `KẾT QUẢ: OK`** (FPGA OOC 100 MHz WNS 1,29 ns, GLS PASS; ASIC 48 859 µm², setup WS
   2,63 ns, DRC/LVS sạch, GLS PASS; route 10 phút). GLS Xilinx: testbench phải giữ reset >= 100 ns (GSR của `glbl.v`), không
   sửa `glbl.v`/force GSR (người dùng yêu cầu đúng quy trình). **Agent `--rounds 1` chạy thật 26/11/2026, `KẾT QUẢ: OK`**: nhận sim-r1 (line 25 → 34/35, branch 44 → 57/60), loại fpga-r1 (WNS kém), asic-r1 (cell +4,8 % dù die −15 %); vòng ASIC mất khoảng 21 phút (route 1 211 s). Trang status dùng chung cho mọi project (26/11/2026, thử trong sandbox với Sim thật + FPGA/ASIC giả: ASCON 3 bước, Sim + ASIC, chỉ Sim, ALU NoCG, trang agent, bề rộng điện thoại): bố cục theo `steps`, nhãn lấy từ `project.py`, `sim.metrics` cho số liệu riêng (ASCON: số dòng `[PASS]`). Baseline ASCON chạy lại trên cluster sau khi sửa trang (26/11/2026 22:34, `KẾT QUẢ: OK`): trùng từng số lần đầu (tất định), `sim.metrics` ra `pass_lines=2`. Phần B (SoC Chipyard) làm sau.
+  **Khai báo YAML (01/12/2026):** `project.py` thay bằng `project.yaml` (chỉ số liệu; `extends` gộp file cha, `fpga.hook:
+  <file.py>:<hàm>` cho code; khoá lạ/sai kiểu báo lỗi). ALU: `common/alu.yaml` + `common/alu_hooks.py`. Kiểm trong
+  sandbox: `cfg` 3 project trùng từng khoá bản Python, `EXP_SIG` của hàm móc trùng; chưa chạy lại trên cluster.
+  Phần B dự kiến: chọn framework SoC (Chipyard hoặc LiteX) bằng khoá `soc.framework`, thêm bước `gen` trước Sim.
   **Từ 24/11/2026 chia 2 session trên nhánh `demo`:** session làm việc (củng cố demo ALU, sửa mọi thứ trừ `report/`) và
   session slide (chỉ sửa `projects/report/**`, chuyển từ `projects/demo-alu/report/` ngày 28/11/2026; brief ở `projects/report/REPORT.md`, 4 deck tiếng Anh `projects/report/guides/`).
   Báo cáo cũ `ProgressReport_22-11.pptx`, `Draft_22-11-2026.docx` đã xoá khỏi nhánh (còn trong lịch sử git).

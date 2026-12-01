@@ -3,7 +3,7 @@
 Project thử mẫu `flow/` với một khối RTL chưa từng chạy với CHIA (người dùng đưa 26/11/2026): lõi Ascon-AEAD128 chỉ
 giải mã + kiểm tag, bus 32 bit, 1 vòng Ascon-p mỗi chu kỳ, reset `rst` tích cực thấp, clock 10 ns cho cả FPGA và ASIC.
 
-Nguồn chỉ gồm `rtl/` và `sim/` cộng `project.py`; mọi file khác do flow sinh trong thư mục chạy. FPGA chạy
+Nguồn chỉ gồm `rtl/` và `sim/` cộng `project.yaml`; mọi file khác do flow sinh trong thư mục chạy. FPGA chạy
 out-of-context (không vỏ board, không bitstream).
 
 ## Thay đổi so với file gốc

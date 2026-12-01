@@ -1,12 +1,12 @@
 # flow: Sim → FPGA → ASIC do CHIA điều phối, dùng chung cho mọi project
 
 Thư viện điều phối, gate, vòng agent Claude và trang status, tách ra từ demo ALU (`projects/demo-alu/`) ngày
-26/11/2026. Một project chỉ cần nguồn thiết kế theo các quy ước dưới đây và một file khai báo `project.py`.
+26/11/2026. Một project chỉ cần nguồn thiết kế theo các quy ước dưới đây và một file khai báo `project.yaml`.
 Nhánh `demo` dùng và kiểm chứng trước; ổn định thì nhập sang `setup` cho các project sau.
 
 ## Hướng dẫn: đưa một khối RTL mới vào flow
 
-Một khối RTL chỉ cần **RTL + testbench tự kiểm + `project.py`**. Mọi file còn lại flow tự sinh trong thư mục chạy
+Một khối RTL chỉ cần **RTL + testbench tự kiểm + `project.yaml`**. Mọi file còn lại flow tự sinh trong thư mục chạy
 (`flow/generate.py`): `sim/run_sim.sh`, `asic/config.mk`, `asic/constraint.sdc`, và cho FPGA chế độ out-of-context
 `fpga/build.tcl`, `sources.f`, `sim_cfg.tcl`. Ví dụ đã chạy thật: `projects/ascon-core/`. Ví dụ dưới đây giả sử có
 `my_block.sv` (top `my_block`), header `my_pkg.svh` và `tb_my_block.sv`.
@@ -33,11 +33,11 @@ Trên head, từ gốc repo:
 python flow/new.py projects/my-block --top my_block --rtl ~/src/my_block.sv ~/src/my_pkg.svh --tb ~/src/tb_my_block.sv --clock clk:10 --pass "TEST PASSED" --fail "ERROR"
 ```
 
-- Chép RTL vào `rtl/`, tb vào `sim/`, viết `project.py` và `README.md`; kiểm ngay `module my_block` có trong RTL, tb có
+- Chép RTL vào `rtl/`, tb vào `sim/`, viết `project.yaml` và `README.md`; kiểm ngay `module my_block` có trong RTL, tb có
   instance của DUT, tb có đọc tín hiệu bên trong không.
 - Bỏ `--pass`/`--fail` nếu tb in dòng `RESULT:`. Tuỳ chọn khác: `--steps sim,asic` (bỏ FPGA), `--part`, `--platform`,
   `--title`.
-- Mở `projects/my-block/project.py`, điền hai dòng TODO cho agent: `agent.description` (khối làm gì, giao tiếp thế
+- Mở `projects/my-block/project.yaml`, điền hai dòng TODO cho agent: `agent.description` (khối làm gì, giao tiếp thế
   nào) và `agent.sim_hints` (trường hợp biên tb nên phủ). Các trường khác xem mục "Khai báo project".
 - Không cần `git push` để chạy: job mang theo nguyên thư mục repo trên head, kể cả file chưa commit.
 
@@ -87,7 +87,7 @@ Mặc định chỉ liệt kê; thêm `--yes` để xoá thật.
 
 | Hiện tượng | Nguyên nhân thường gặp | Sửa |
 |---|---|---|
-| Sim FAIL dù tb in đúng | regex `--pass` không khớp | sửa `sim.pass_patterns` trong `project.py` |
+| Sim FAIL dù tb in đúng | regex `--pass` không khớp | sửa `sim.pass_patterns` trong `project.yaml` (regex để trong nháy đơn) |
 | Lint chặn | lỗi lint thật (không phải cảnh báo) | sửa RTL, hoặc tạm `"lint": False` |
 | GLS FPGA treo hoặc FAIL | tb đọc tín hiệu bên trong, hoặc reset dưới 100 ns | quy ước 2 và 4 ở bước 0 |
 | ASIC dừng ở synth | Yosys không đọc được cú pháp SV đó | viết lại đoạn đó |
@@ -124,12 +124,12 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 
 | File | Việc |
 |---|---|
-| `project.py` | đọc `<project>/project.py`, gộp mặc định, chép nguồn + kit vào thư mục chạy, ghi `clock.xdc`/`sources.f`/`synth_opts.tcl` của FPGA |
+| `project.py` | đọc `<project>/project.yaml` (gộp `extends`, kiểm khoá lạ và kiểu), gộp mặc định, chép nguồn + kit vào thư mục chạy, ghi `clock.xdc`/`sources.f`/`synth_opts.tcl` của FPGA |
 | `orchestrate.py` | gửi task, đợi song song (`ray.wait`), ghi sự kiện cho trang status; ba nhánh `run_sim`, `run_fpga`, `run_asic` dùng chung cho baseline và agent |
 | `tasks_sim.py`, `tasks_fpga.py`, `tasks_asic.py` | các task CHIA và cách đọc kết quả của công cụ |
 | `baseline.py` | pha 1 |
 | `agent.py` | pha 2 + `results/compare.md`; luật phạm vi sửa và luật nhận/loại |
-| `status.py` | trang status (tiếng Anh): flow có gate, timeline Gantt theo khối, kết quả, log và file. Dùng chung cho mọi project: số ô flow và cột kết quả theo `steps` (1–3 bước), nhãn công cụ và dòng thông tin (DUT, clock, part, platform) lấy từ `project.py`, dòng ICG/công suất instance chỉ hiện khi project có, thêm dòng của `sim.metrics` |
+| `status.py` | trang status (tiếng Anh): flow có gate, timeline Gantt theo khối, kết quả, log và file. Dùng chung cho mọi project: số ô flow và cột kết quả theo `steps` (1–3 bước), nhãn công cụ và dòng thông tin (DUT, clock, part, platform) lấy từ `project.yaml`, dòng ICG/công suất instance chỉ hiện khi project có, thêm dòng của `sim.metrics` |
 | `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project |
 | `run.py`, `clean_runs.py` | submit + mở trang; dọn `WORK_DIR` |
 | `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py`, `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v` |
@@ -145,30 +145,53 @@ sim_build (chipyard) ─► sim_run (verilator) ─► fpga [fpga_sim trước �
 Bước sau chỉ chạy khi bước trước qua gate. Ở baseline, FPGA chưa đạt sign-off (timing, methodology) chỉ là cảnh báo;
 ở agent là gate. Mỗi task ghi `t_start`/`t_end` trên worker, nên timeline của trang status đúng cả khi chạy song song.
 
-## Khai báo project (`<project>/project.py`)
+## Khai báo project (`<project>/project.yaml`)
 
-Biến `PROJECT` (dict, gộp với `DEFAULTS` trong `flow/project.py`) và hàm móc tuỳ chọn
-`fpga_synth_args(fpga_dir, opts) -> (list tham số synth_design, dict info)` (info đưa vào prompt agent, ví dụ `en_thr`).
+File YAML chỉ chứa số liệu (từ 01/12/2026; trước đó là `project.py`, nay không còn đọc). Flow gộp nó với `DEFAULTS`
+trong `flow/project.py`, đọc bằng `yaml.safe_load` (PyYAML có sẵn trong `chia_env` vì Ray cần). Khoá gõ sai hoặc sai
+kiểu (ví dụ `steps: sim` thay vì `[sim]`) bị báo lỗi ngay khi đọc, trước khi submit job.
+
+```yaml
+# projects/demo-alu/CG/project.yaml
+extends: ../common/alu.yaml          # gộp file cha trước, file này ghi đè từng khoá lồng (fpga.variants thay cả bảng)
+dut: CG_alu
+title: 8-bit ALU with clock gating (ICG on input and output registers)
+fpga:
+  variants:
+    latch: {replace: {}, synth: [], note: "icg_sim.v as is: latch + LUT on the clock path"}
+    ce:    {replace: {../rtl/icg_sim.v: icg_fpga_ce.v}, synth: [-gated_clock_conversion, auto], note: ...}
+```
+
+- Regex để trong **nháy đơn** (`'\[PASS\]'`): YAML không xử lý `\` trong nháy đơn; nháy kép thì phải viết `\\`.
+- Đoạn văn dài (mô tả cho agent) viết sau `>-`, xuống dòng thoải mái, YAML nối lại thành một dòng.
+- Chuỗi có `: ` hoặc bắt đầu bằng `[`, `{`, `*`, `#` phải để trong nháy. Giá trị `yes/no/on/off` là true/false.
+- `extends: <file.yaml>`: đường dẫn tính từ file đang khai báo; nối được nhiều tầng.
+- Code (nếu cần) để riêng trong file `.py`, trỏ tới bằng `fpga.hook: <file.py>:<hàm>` (đường dẫn tính từ file YAML
+  khai báo nó). Hàm `f(fpga_dir, opts) -> (list tham số synth_design, dict info)`; info đưa vào prompt agent (ví dụ
+  `en_thr`). Demo ALU: `common/alu_hooks.py:fpga_synth_args` tính `EXP_SIG` khi đổi tỉ lệ gửi phép.
+
+Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 
 | Trường | Ý nghĩa |
 |---|---|
 | `dut` | **bắt buộc**: module top của RTL |
 | `name`, `group` | mặc định: tên thư mục project và thư mục cha |
 | `title` | một dòng mô tả, hiện trên trang status |
-| `steps` | `["sim", "fpga", "asic"]`; `sim` bắt buộc, `fpga`/`asic` tắt được |
+| `steps` | `[sim, fpga, asic]`; `sim` bắt buộc, `fpga`/`asic` tắt được |
 | `rtl`, `include_dirs` | file RTL theo thứ tự đọc (mặc định `rtl/*.v`, `rtl/*.sv`; header `.svh/.vh` được `include từ `include_dirs`, mặc định `["rtl"]`) |
-| `clocks` | `[{"port": "clk", "period_ns": 10}]`; clock đầu là clock chính (SDC, XDC, chu kỳ FPGA mặc định). Mới hỗ trợ một clock |
+| `clocks` | `[{port: clk, period_ns: 10}]`; clock đầu là clock chính (SDC, XDC, chu kỳ FPGA mặc định). Mới hỗ trợ một clock |
 | `sim.kind` | `"verilator"` (testbench Verilog/SV tự kiểm). `"chipyard"` (SoC Chisel, chương trình RISC-V) **chưa làm** |
 | `sim.tb`, `sim.tb_top`, `sim.dut_instance` | testbench (mặc định `sim/tb_<dut>.v/.sv`), module top (mặc định `tb_<dut>`), instance DUT (tự dò) |
 | `sim.pass_patterns`, `sim.fail_patterns` | regex: mọi mẫu pass phải có, không mẫu fail nào được có trong log; không khai báo thì dùng dòng `RESULT: PASS` |
-| `sim.lint` | `"errors"` (mặc định: lỗi lint mới chặn, cảnh báo ghi lại), `"strict"` (-Wall sạch, demo ALU), `False` |
+| `sim.lint` | `errors` (mặc định: lỗi lint mới chặn, cảnh báo ghi lại), `strict` (-Wall sạch, demo ALU), `false` |
 | `sim.plusargs` | plusarg mặc định của testbench |
 | `sim.fcov_module` | module functional coverage (tuỳ chọn); không có thì luật Sim của agent dùng line/toggle/branch |
-| `sim.metrics` | số liệu riêng của project đọc từ log mô phỏng, hiện ở bảng Sim của trang status và `compare.md`: `[{"key", "label", "regex", "better", "scale"}]` (nhóm 1 của lần khớp cuối) hoặc `"count": True` (số lần khớp). Chỉ để xem, không ảnh hưởng gate hay luật agent |
+| `sim.metrics` | số liệu riêng của project đọc từ log mô phỏng, hiện ở bảng Sim của trang status và `compare.md`: `[{key, label, regex, better, scale}]` (nhóm 1 của lần khớp cuối) hoặc `count: true` (số lần khớp). Chỉ để xem, không ảnh hưởng gate hay luật agent |
 | `fpga.mode` | `"board"` (có `fpga/build.tcl` + vỏ board, ra bitstream) hoặc `"ooc"` (mặc định khi không có: out-of-context, không bitstream; công suất SAIF và GLS chạy testbench Sim trên netlist sau route) |
 | `fpga.part`, `fpga.board`, `fpga.top`, `fpga.period_ns` | part (bắt buộc khi bật fpga), tên board để hiển thị, top, chu kỳ mặc định (mặc định: chu kỳ clock chính) |
 | `fpga.variants` | `{tên: {replace: {dòng sources.f: file thay}, synth: [tham số], note}}`; biến thể đầu là mặc định |
 | `fpga.power_instance` | instance dưới top đọc công suất riêng |
+| `fpga.hook` | `<file.py>:<hàm>`: hàm móc thêm tham số synth_design (xem trên) |
 | `fpga.opts`, `fpga.sweep_opt` | tham số riêng cho hàm móc; opt được `sweep power` quét |
 | `fpga.fixed` | file `.v` trong `fpga/` agent không được sửa (ngoài `fpga_top.v`, `tb_*.v`) |
 | `asic.platform`, `asic.cell_prefix`, `asic.tt_lib`, `asic.corner_glob`, `asic.ocv_derate` | platform ORFS, thư viện tt cho GLS, `.lib` corner thật (nếu có), derate OCV |
@@ -198,4 +221,7 @@ Biến `PROJECT` (dict, gộp với `DEFAULTS` trong `flow/project.py`) và hàm
   ASCON chạy thật trên cluster 26/11/2026 (`baseline-20261126-213109`, `KẾT QUẢ: OK`): Sim PASS, lint 12 cảnh báo, line 25/35, toggle 3007/3438, branch 44/60; FPGA out-of-context 100 MHz: LUT 1592, FF 473, WNS 1,292 / WHS 0,217 ns (Fmax ước lượng 114,8 MHz), methodology 0 critical (TIMING-18 mức Warning: chưa có độ trễ I/O), SAIF khớp 66 % net, P động 23,4 mW, GLS trên netlist PASS; ASIC sky130hd 10 ns: Yosys 0.68 đọc được SV, 48 859 µm² cell (util 44,7 %), 5 464 cell, 479 flop, setup/hold WS 2,626/0,474 ns (tt), 2,088/0,430 ns (OCV ±10 %), P 9,96 mW, DRC router/KLayout 0, antenna 0, LVS khớp, GLS PASS; route 605 s; kiểm tra sau finish song song 41,7 s (lần lượt 72,4 s). Lỗi lộ ra và cách sửa: GLS FPGA treo vì testbench bắt
   đầu trước khi GSR của netlist Xilinx nhả (100 ns): testbench giữ reset 100 ns (quy trình chuẩn, không sửa `glbl.v`).
   Agent `--rounds 1` chạy thật 26/11/2026 (`agent-20261126-215007`, `KẾT QUẢ: OK`): sim-r1 NHẬN (agent thêm kích thích vào tb: line 25 → 34/35, toggle 3007 → 3383, branch 44 → 57/60); fpga-r1 LOẠI (sửa `build.tcl`: WNS 1,292 → 0,71 ns, P động 23,4 → 30,5 mW); asic-r1 LOẠI (sửa `config.mk`: die −15 % nhưng cell 48 859 → 51 204 µm², P 9,96 → 9,80 mW; route 1 211 s). GLS ASIC của vòng ASIC dùng tb mới của sim-r1 và PASS.
+- 01/12/2026: khai báo chuyển từ `project.py` sang `project.yaml` (`extends`, `fpga.hook`, kiểm khoá lạ/kiểu). Kiểm
+  trong sandbox: `cfg` của 3 project đọc từ YAML trùng từng khoá với bản Python (chỉ thêm `fpga.hook`), tuỳ chọn synth
+  của hàm móc ALU ở 10/30/70 % trùng (`EXP_SIG`); **chưa chạy lại trên cluster**.
 - Chưa có: nhiều clock, `sim.kind = "chipyard"` (SoC), `flow.sweep` trên cluster.

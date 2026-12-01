@@ -1,17 +1,23 @@
-"""project.py - đọc file khai báo project (`<project>/project.py`) và chuẩn bị thư mục của một lần chạy.
+"""project.py - đọc file khai báo project (`<project>/project.yaml`) và chuẩn bị thư mục của một lần chạy.
 
-File khai báo là Python (chia_env dùng Python 3.10, chưa có tomllib), định nghĩa biến `PROJECT` (dict) và có thể có hàm
-móc `fpga_synth_args(fpga_dir, opts) -> (list[str], dict)`. Xem flow/README.md cho mọi trường; DEFAULTS ở dưới là giá
-trị khi project không ghi.
+File khai báo là YAML (PyYAML có sẵn trong chia_env vì Ray cần), chỉ chứa số liệu. Hai khoá riêng:
+- `extends: <file.yaml>`: gộp file cha trước (đường dẫn tính từ file đang đọc), file con ghi đè từng khoá lồng.
+- `fpga.hook: <file.py>:<hàm>`: hàm móc `f(fpga_dir, opts) -> (list[str], dict)` thêm tuỳ chọn synth_design (code để
+  riêng trong file .py; đường dẫn tính từ file YAML khai báo nó).
+Xem flow/README.md cho mọi trường; DEFAULTS ở dưới là giá trị khi project không ghi. Khoá lạ hoặc sai kiểu bị báo lỗi.
 """
 from __future__ import annotations
 
 import copy
 import importlib.util
+import os
 import re
 import shutil
 from pathlib import Path
 
+import yaml
+
+DECL = "project.yaml"
 KIT = Path(__file__).resolve().parent / "kit"
 STEPS = ("sim", "fpga", "asic")
 
@@ -53,7 +59,8 @@ DEFAULTS = {
         "period_ns": None,              # mặc định của --fpga-period (None: chu kỳ của clock chính)
         "variants": {"rtl": {"replace": {}, "synth": [], "note": "RTL as is"}},
         "power_instance": None,         # instance dưới top để đọc công suất riêng (report_power -hierarchical)
-        "opts": {},                     # tham số riêng của project, chuyển cho hàm móc fpga_synth_args
+        "hook": None,                   # "<file.py>:<hàm>": hàm móc f(fpga_dir, opts) -> (list[str], dict) thêm tuỳ chọn synth
+        "opts": {},                     # tham số riêng của project, chuyển cho hàm móc
         "sweep_opt": None,              # fpga_sweep power: tên opt được quét
         "fixed": [],                    # file trong fpga/ agent không được sửa (ngoài file của kit)
         "saif_min_match_pct": 50,
@@ -90,6 +97,58 @@ KIT_FILES = {
 }
 
 
+# Dict tự do (khoá do project đặt): không kiểm tên khoá bên trong.
+FREE = {("sim", "plusargs"), ("fpga", "variants"), ("fpga", "opts")}
+
+
+def _load_yaml(f: Path, prj_dir: Path, seen: tuple = ()) -> dict:
+    """Đọc một file khai báo YAML, gộp chuỗi `extends`; đường dẫn hook đổi sang tính từ thư mục project."""
+    f = f.resolve()
+    if f in seen:
+        raise SystemExit(f"LỖI: extends vòng lặp: {' -> '.join(map(str, seen + (f,)))}")
+    if not f.is_file():
+        raise SystemExit(f"LỖI: không có {f}")
+    try:
+        d = yaml.safe_load(f.read_text()) or {}
+    except yaml.YAMLError as ex:
+        raise SystemExit(f"LỖI: {f} không phải YAML hợp lệ: {ex}")
+    if not isinstance(d, dict):
+        raise SystemExit(f"LỖI: {f} phải là một bảng khoá: giá trị")
+    hook = (d.get("fpga") or {}).get("hook") if isinstance(d.get("fpga"), dict) else None
+    if isinstance(hook, str) and ":" in hook:
+        file, func = hook.rsplit(":", 1)
+        d["fpga"]["hook"] = f"{os.path.relpath(f.parent / file, prj_dir)}:{func}"
+    parent = d.pop("extends", None)
+    if parent is None:
+        return d
+    return _merge(_load_yaml(f.parent / parent, prj_dir, seen + (f,)), d)
+
+
+def _check_keys(default: dict, value: dict, path: tuple, err: list) -> None:
+    """Khoá lạ (gõ sai) và kiểu sai so với DEFAULTS. Giá trị mặc định None thì nhận mọi kiểu."""
+    for k, v in value.items():
+        where = ".".join(path + (k,))
+        if k not in default:
+            err.append(f"khoá lạ {where}")
+            continue
+        dv = default[k]
+        if dv is None or v is None or (where == "sim.lint" and v is False):
+            continue
+        if isinstance(dv, dict):
+            if not isinstance(v, dict):
+                err.append(f"{where} phải là bảng (dict)")
+            elif path + (k,) not in FREE:
+                _check_keys(dv, v, path + (k,), err)
+        elif isinstance(dv, bool):
+            if not isinstance(v, bool):
+                err.append(f"{where} phải là true/false (đang là {v!r})")
+        elif isinstance(dv, (int, float)):
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                err.append(f"{where} phải là số (đang là {v!r})")
+        elif not isinstance(v, type(dv)):
+            err.append(f"{where} phải là {type(dv).__name__} (đang là {v!r})")
+
+
 def _merge(base: dict, over: dict) -> dict:
     out = copy.deepcopy(base)
     for k, v in (over or {}).items():
@@ -102,16 +161,16 @@ class Project:
 
     def __init__(self, path: str | Path):
         self.dir = Path(path).resolve()
-        f = self.dir / "project.py"
+        f = self.dir / DECL
         if not f.is_file():
-            raise SystemExit(f"LỖI: không có {f}")
-        spec = importlib.util.spec_from_file_location(f"flow_project_{self.dir.name}", f)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        if not isinstance(getattr(mod, "PROJECT", None), dict):
-            raise SystemExit(f"LỖI: {f} không định nghĩa PROJECT = {{...}}")
-        self.mod = mod
-        c = _merge(DEFAULTS, mod.PROJECT)
+            old = " (project.py không còn dùng: chuyển sang project.yaml, xem flow/README.md)" \
+                if (self.dir / "project.py").is_file() else ""
+            raise SystemExit(f"LỖI: không có {f}{old}")
+        decl, err = _load_yaml(f, self.dir), []
+        _check_keys(DEFAULTS, decl, (), err)
+        if err:
+            raise SystemExit(f"LỖI khai báo project {f}: " + "; ".join(err))
+        c = _merge(DEFAULTS, decl)
         c["name"] = c["name"] or self.dir.name
         # projects/<tên>/: nhóm là chính tên project; projects/<nhóm>/<tên>/ (như demo-alu): nhóm là thư mục cha.
         c["group"] = c["group"] or (c["name"] if self.dir.parent.name == "projects" else self.dir.parent.name)
@@ -150,6 +209,11 @@ class Project:
         c, err = self.cfg, []
         if not c["dut"]:
             err.append("thiếu dut")
+        for k in c["clocks"]:
+            per = k.get("period_ns") if isinstance(k, dict) else None
+            if not isinstance(k, dict) or not isinstance(k.get("port"), str) or isinstance(per, bool) \
+                    or not isinstance(per, (int, float)) or per <= 0:
+                err.append(f"clocks: mỗi clock cần port (chuỗi) và period_ns (số > 0): {k}")
         bad = [s for s in c["steps"] if s not in STEPS]
         if bad or "sim" not in c["steps"]:
             err.append(f"steps phải gồm sim và thuộc {STEPS} (đang là {c['steps']})")
@@ -175,6 +239,11 @@ class Project:
                 err.append(f"sim.metrics {m['key']}: regex lỗi ({ex})")
         if c["fpga"]["mode"] not in ("board", "ooc"):
             err.append("fpga.mode phải là board hoặc ooc")
+        hook = c["fpga"]["hook"]
+        if hook is not None:
+            file, _, func = str(hook).rpartition(":")
+            if not file or not func or not (self.dir / file).is_file():
+                err.append(f"fpga.hook phải có dạng <file.py>:<hàm> với file có thật (đang là {hook!r})")
         if err:
             raise SystemExit(f"LỖI khai báo project {self.dir}: " + "; ".join(err))
 
@@ -234,7 +303,7 @@ class Project:
         (fpga / "sources.f").write_text("\n".join(v.get("replace", {}).get(ln.strip(), ln) for ln in srcs) + "\n")
         o = {**f["opts"], **(opts or {})}
         args, info = list(v.get("synth", [])), {}
-        hook = getattr(self.mod, "fpga_synth_args", None)
+        hook = self._hook()
         if hook:
             extra, info = hook(fpga, o)
             args += list(extra)
@@ -242,6 +311,18 @@ class Project:
             f"# synth_opts.tcl - biến thể {variant} ({v.get('note', '')}), opts {o}. Flow ghi, cố định.\n"
             "set synth_args {" + " ".join(args) + "}\n")
         return {"period_ns": period_ns, "variant": variant, "opts": o, "synth_args": args, **info}
+
+    def _hook(self):
+        """Hàm móc fpga.hook (nạp từ file .py khi cần), hoặc None."""
+        if not self.cfg["fpga"]["hook"]:
+            return None
+        file, func = self.cfg["fpga"]["hook"].rsplit(":", 1)
+        spec = importlib.util.spec_from_file_location(f"flow_hook_{self.dir.name}", self.dir / file)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if not callable(getattr(mod, func, None)):
+            raise SystemExit(f"LỖI: fpga.hook: {file} không có hàm {func}")
+        return getattr(mod, func)
 
     def variant_of(self, fpga_cfg: dict | None) -> dict:
         return self.cfg["fpga"]["variants"].get((fpga_cfg or {}).get("variant"), {})

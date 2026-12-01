@@ -139,7 +139,7 @@ def print_asic(tag: str, sub: dict) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--project", required=True, help="thư mục project (có project.py), tính từ gốc repo")
+    ap.add_argument("--project", required=True, help="thư mục project (có project.yaml), tính từ gốc repo")
     ap.add_argument("--work-dir", default=os.path.realpath(os.path.expanduser("~/chia_demo")),
                     help="thư mục làm việc chung (WORK_DIR của cluster), mặc định ~/chia_demo")
     ap.add_argument("--run-id", default=time.strftime("baseline-%Y%m%d-%H%M%S"))
