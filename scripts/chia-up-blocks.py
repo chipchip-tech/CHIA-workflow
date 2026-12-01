@@ -4,7 +4,8 @@
 Mặc định bật chipyard + verilator + claude. Tuỳ chọn:
   --fpga        bật khối vivado
   --asic        bật khối asic (cần image chia-orfs:latest)
-  --litex       bật khối litex (cần image chia-litex:latest); cùng --fpga thì khối vivado cũng dùng image này
+  --litex       bật khối litex (cần image chia-litex:latest và ~/tools/litex từ scripts/setup-litex.sh); cùng --fpga
+                thì khối vivado mount thêm ~/tools/litex chỉ đọc (tcl do LiteX sinh trỏ vào Verilog CPU trong đó)
   --no-claude   tắt khối claude
   --verilator-slots N   số slot verilator_run (mặc định 1): N sim chạy song song trong 1 container
   ASIC_MEM=20g  (biến môi trường) giới hạn RAM của container asic, mặc định 12g
@@ -35,6 +36,7 @@ DEFAULTS = {
     "JVM_CACHE": str(Path.home() / "chia_cache" / "jvm"),
     "ASIC_MEM": "12g",
     "WORK_DIR": str(Path.home() / "chia_demo"),
+    "LITEX_DIR": str(Path.home() / "tools" / "litex"),
 }
 
 
@@ -82,7 +84,7 @@ def main() -> None:
         os.environ.setdefault(k, v)
     # Bazzite: /home là symlink tới /var/home. setup-chipyard.sh dựng Chipyard theo đường dẫn
     # thật (/var/home/...), và env.sh/conda env ghi cứng đường dẫn đó, nên mount cũng phải dùng nó.
-    for k in ("CHIPYARD_FORK", "ORFS_DIR", "XILINX_DIR", "JVM_CACHE", "WORK_DIR"):
+    for k in ("CHIPYARD_FORK", "ORFS_DIR", "XILINX_DIR", "JVM_CACHE", "WORK_DIR", "LITEX_DIR"):
         os.environ[k] = os.path.realpath(os.environ[k])
     # Tạo trước thư mục cache, nếu không docker tạo chúng với chủ root và container không ghi được.
     for sub in ("coursier", "sbt", "ivy2"):
@@ -111,6 +113,8 @@ def main() -> None:
             fail(f"{os.environ['ORFS_DIR']}/env.sh không có: chạy scripts/setup-orfs.sh")
     if args.litex and not args.dry_run and not image_exists("chia-litex:latest"):
         fail("chưa có image chia-litex:latest: docker build -t chia-litex:latest -f docker/litex-ray.Dockerfile docker")
+    if args.litex and not (Path(os.environ["LITEX_DIR"]) / "LITEX_TAG").is_file():
+        fail(f"{os.environ['LITEX_DIR']} chưa dựng xong (thiếu LITEX_TAG): chạy scripts/setup-litex.sh --verify")
     if enabled["claude"] and not (Path.home() / ".claude/.claude.json").is_file():
         fail("thiếu ~/.claude/.claude.json: chạy `claude` rồi `cp ~/.claude.json ~/.claude/.claude.json`, hoặc dùng --no-claude")
 
@@ -121,19 +125,20 @@ def main() -> None:
         fail("--verilator-slots phải >= 1")
     cfg["available_node_types"]["verilator"]["resources"]["verilator_run"] = args.verilator_slots
     if args.litex and args.fpga:
-        # Vivado đọc tcl do LiteX sinh, tcl trỏ tới Verilog CPU trong /opt/litex: khối vivado chạy image chia-litex
-        # (chia-chisel-build + LiteX, xem docker/litex-ray.Dockerfile), mọi thứ khác giữ nguyên.
-        cfg["available_node_types"]["vivado"]["docker"]["image"] = "chia-litex:latest"
+        # Vivado đọc tcl do LiteX sinh, tcl trỏ tới Verilog CPU trong ${LITEX_DIR}/pythondata-cpu-*: mount chỉ đọc vào
+        # khối vivado, cùng đường dẫn thật (khối vivado dùng label=disable nên không cần :z).
+        cfg["available_node_types"]["vivado"]["docker"]["run_options"].append("-v ${LITEX_DIR}:${LITEX_DIR}:ro")
 
     header = (f"# SINH TỰ ĐỘNG bởi scripts/chia-up-blocks.py từ {TEMPLATE.name}. Đừng sửa tay.\n"
               f"# Khối bật: {', '.join(n for n, on in enabled.items() if on)}\n"
               f"# CHIPYARD_FORK={fork}  ORFS_DIR={os.environ['ORFS_DIR']}  VIVADO_VERSION={os.environ['VIVADO_VERSION']}"
-              f"  JVM_CACHE={os.environ['JVM_CACHE']}\n"
+              f"  JVM_CACHE={os.environ['JVM_CACHE']}  LITEX_DIR={os.environ['LITEX_DIR']}\n"
               f"# ASIC_MEM={os.environ['ASIC_MEM']}  verilator_run={args.verilator_slots}  WORK_DIR={os.environ['WORK_DIR']}\n")
     body = yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True, width=1000)
     # CHIA không thay ${VAR} trong worker_setup_commands (chỉ trong run_options), nên tự thay
     # các biến của template ở đây. ${THIS_MACHINE}, ${USER} để CHIA thay như các config khác.
-    for k in ("CHIPYARD_FORK", "ORFS_DIR", "XILINX_DIR", "VIVADO_VERSION", "JVM_CACHE", "ASIC_MEM", "WORK_DIR"):
+    for k in ("CHIPYARD_FORK", "ORFS_DIR", "XILINX_DIR", "VIVADO_VERSION", "JVM_CACHE", "ASIC_MEM", "WORK_DIR",
+              "LITEX_DIR"):
         body = body.replace("${" + k + "}", os.environ[k])
     out = Path(args.out)
     out.write_text(header + body)

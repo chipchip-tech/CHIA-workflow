@@ -36,7 +36,7 @@ Từ sandbox của Claude Code thường không resolve được domain này, n�
   `~/tools/Xilinx`, `~/.claude`, Miniforge và thiết lập hệ thống (docker, sshd, linger, `.bashrc`).
   Cache của `rocket-fmax` đã mất.
 - Bố cục: mọi công cụ trong `~/tools`: `chipyard/` (Chipyard gốc `ucb-bar/chipyard`, ghim tag **1.15.0**, nhánh
-  cục bộ `local-1.15.0`), `OpenROAD-flow-scripts/` (chép từ image `chia-orfs`), `Xilinx/2025.1/`. Sửa tay trên host,
+  cục bộ `local-1.15.0`), `OpenROAD-flow-scripts/` (chép từ image `chia-orfs`), `Xilinx/2025.1/`, `litex/` (từ 01/12/2026, `scripts/setup-litex.sh`). Sửa tay trên host,
   build trong container (`docs/cluster-blocks.md`).
 - **14/11/2026: bỏ fork RISCVTutorial (Chipyard 1.10.0), chuyển sang Chipyard gốc 1.15.0** và giữ cố định ở bản đó
   (đồng bộ tiếp là việc riêng). Dựng lại toàn bộ CHIA từ đầu theo `docs/reinstall.md`: **xong cả 8 bước**, IP LAN lúc
@@ -258,10 +258,11 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   <file.py>:<hàm>` cho code; khoá lạ/sai kiểu báo lỗi). ALU: `common/alu.yaml` + `common/alu_hooks.py`. Kiểm trong
   sandbox: `cfg` 3 project trùng từng khoá bản Python, `EXP_SIG` của hàm móc trùng; chưa chạy lại trên cluster.
   Phần B dự kiến: chọn framework SoC (Chipyard hoặc LiteX) bằng khoá `soc.framework`, thêm bước `gen` trước Sim.
-  **Khối litex (01/12/2026, chưa chạy thật):** `docker/litex-ray.Dockerfile` (image `chia-litex` = `chia-chisel-build` +
-  LiteX 2026.08 qua `litex_setup.py` trong `/opt/litex` + Verilator 5.020 + GCC RISC-V apt), `chia-up-blocks.py --litex`
-  (cùng `--fpga` thì khối vivado chạy image này vì tcl LiteX trỏ vào `/opt/litex`), `examples/litex_smoke.py` (sim tới
-  `litex>`, `--fpga` ra bitstream Arty). Lệnh đã thử ngoài CHIA trong sandbox; chi tiết `docs/cluster-blocks.md` mục 6.
+  **Khối litex (01/12/2026, chưa chạy thật):** LiteX ở `~/tools/litex` như công cụ khác (`scripts/setup-litex.sh`: venv từ
+  Python của image + `litex_setup.py` tag 2026.08, SHA trong `litex_frozen.py`); image `chia-litex` (`docker/litex-ray.Dockerfile`
+  = `chia-chisel-build` + Verilator 5.020 + GCC RISC-V apt) chỉ chứa công cụ; `chia-up-blocks.py --litex` mount
+  `~/tools/litex` (cùng `--fpga` thì khối vivado mount chỉ đọc vì tcl LiteX trỏ vào đó); `examples/litex_smoke.py` (sim tới
+  `litex>`, `--fpga` ra bitstream Arty). Đã thử ngoài CHIA trong sandbox; chi tiết `docs/cluster-blocks.md` mục 6.
   **Từ 24/11/2026 chia 2 session trên nhánh `demo`:** session làm việc (củng cố demo ALU, sửa mọi thứ trừ `report/`) và
   session slide (chỉ sửa `projects/report/**`, chuyển từ `projects/demo-alu/report/` ngày 28/11/2026; brief ở `projects/report/REPORT.md`, 4 deck tiếng Anh `projects/report/guides/`).
   Báo cáo cũ `ProgressReport_22-11.pptx`, `Draft_22-11-2026.docx` đã xoá khỏi nhánh (còn trong lịch sử git).

@@ -1,7 +1,9 @@
-"""Kiểm tra khối litex (image chia-litex, docker/litex-ray.Dockerfile) qua job CHIA.
+"""Kiểm tra khối litex (image chia-litex + LiteX trên host ở $LITEX_DIR, mặc định ~/tools/litex) qua job CHIA.
 
-  1. probe      (khối litex): phiên bản Python, LiteX (tag + SHA của /opt/litex/litex_frozen.py), GCC RISC-V,
-                Verilator, meson.
+LiteX chạy bằng Python của venv `$LITEX_DIR/.venv` (scripts/setup-litex.sh dựng), không phải Python của Ray worker.
+
+  1. probe      (khối litex): phiên bản Python của venv, LiteX (tag + SHA trong $LITEX_DIR/litex_frozen.py), GCC
+                RISC-V, Verilator, meson.
   2. sim        (khối litex): `litex_sim --cpu-type=vexriscv` (SoC mặc định: VexRiscv, ROM 128 KiB, SRAM 8 KiB, UART
                 ra console). litex_sim build BIOS, build Verilator rồi chạy; BIOS không tự thoát nên task đọc log tới
                 dấu nhắc `litex>` thì dừng mô phỏng. Đạt khi có `BIOS CRC passed` và dấu nhắc.
@@ -9,14 +11,17 @@
                 (`--build --no-compile-gateware`: BIOS biên dịch và nạp vào ROM init, chưa chạy Vivado; `--no-compile`
                 thì bỏ cả BIOS, ROM rỗng), rồi khối vivado chạy script build do LiteX sinh (`build_digilent_arty.sh`).
                 Đạt khi ROM có BIOS, có .bit và đọc được WNS/WHS. Cần bật cluster với `--litex --fpga`
-                (khối vivado chạy image chia-litex để thấy Verilog CPU trong /opt/litex).
+                (khối vivado mount $LITEX_DIR chỉ đọc để thấy Verilog CPU mà tcl trỏ tới).
 
 Mọi file ghi vào <WORK_DIR>/litex-smoke/<thời điểm>/ (WORK_DIR mount cùng đường dẫn vào mọi khối).
 Chạy từ thư mục chứa file này:
   chia job submit --working-dir . -- python litex_smoke.py [--fpga] [--cpu vexriscv] [--work-dir ~/chia_demo]
 Xong khi in `KẾT QUẢ: OK`. Kiểm trong sandbox (ngoài CHIA, 01/12/2026): lệnh sim boot tới `litex>`, lệnh xuất Arty ra
-tcl + build_digilent_arty.sh, ROM có BIOS (Vivado giả). Chưa chạy qua CHIA.
+tcl + build_digilent_arty.sh, ROM có BIOS (Vivado giả), LiteX trong LITEX_DIR dựng bằng
+setup-litex.sh. Chưa chạy qua CHIA.
 """
+from __future__ import annotations
+
 import argparse
 import glob
 import os
@@ -30,9 +35,18 @@ import ray
 from chia.base.ChiaFunction import ChiaFunction, get
 
 
-def _first_line(cmd: list[str]) -> str:
+def _litex() -> tuple[str, str, dict]:
+    """(LITEX_DIR, python của venv, env cho tiến trình con như khi `source .venv/bin/activate`)."""
+    d = os.environ.get("LITEX_DIR", "")
+    venv = os.path.join(d, ".venv")
+    env = {**os.environ, "VIRTUAL_ENV": venv, "PATH": f"{venv}/bin:{os.environ.get('PATH', '')}"}
+    env.pop("PYTHONHOME", None)
+    return d, os.path.join(venv, "bin", "python"), env
+
+
+def _first_line(cmd: list[str], env: dict | None = None) -> str:
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
     except (OSError, subprocess.TimeoutExpired) as e:
         return f"LỖI: {e}"
     out = (p.stdout + p.stderr).strip().splitlines()
@@ -41,22 +55,20 @@ def _first_line(cmd: list[str]) -> str:
 
 @ChiaFunction(resources={"litex": 1})
 def probe() -> dict:
-    d = {"python": sys.version.split()[0], "executable": sys.executable,
-         "gcc": _first_line(["riscv64-unknown-elf-gcc", "--version"]),
-         "verilator": _first_line(["verilator", "--version"]), "meson": _first_line(["meson", "--version"])}
+    ldir, py, env = _litex()
+    d = {"litex_dir": ldir, "python": _first_line([py, "--version"], env),
+         "gcc": _first_line(["riscv64-unknown-elf-gcc", "--version"], env),
+         "verilator": _first_line(["verilator", "--version"], env), "meson": _first_line(["meson", "--version"], env)}
     try:
-        d["litex_tag"] = open("/opt/litex/LITEX_TAG").read().strip()
-        frozen = open("/opt/litex/litex_frozen.py").read()
+        d["litex_tag"] = open(os.path.join(ldir, "LITEX_TAG")).read().strip()
+        frozen = open(os.path.join(ldir, "litex_frozen.py")).read()
         for name in ("migen", "litex", "litex-boards", "pythondata-cpu-vexriscv"):
             m = re.search(rf'"{re.escape(name)}"\s*:\s*GitRepo\([^)]*sha1="?(?:0x)?([0-9a-f]{{7}})', frozen)
             d[f"sha_{name}"] = m.group(1) if m else "?"
     except OSError as e:
         d["litex_tag"] = f"LỖI: {e}"
-    try:
-        import litex  # noqa: F401
-        d["import_litex"] = True
-    except ImportError as e:
-        d["import_litex"] = f"LỖI: {e}"
+    r = _first_line([py, "-c", "import litex, litex_boards; print('ok')"], env)
+    d["import_litex"] = True if r == "ok" else r
     return d
 
 
@@ -64,12 +76,13 @@ def probe() -> dict:
 def sim(out_dir: str, cpu: str, timeout_s: int = 1800) -> dict:
     os.makedirs(out_dir, exist_ok=True)
     log_path = os.path.join(out_dir, "litex_sim.log")
-    cmd = [sys.executable, "-m", "litex.tools.litex_sim", f"--cpu-type={cpu}", "--non-interactive",
+    _, py, env = _litex()
+    cmd = [py, "-m", "litex.tools.litex_sim", f"--cpu-type={cpu}", "--non-interactive",
            "--output-dir", os.path.join(out_dir, "build")]
     t0, text, prompt = time.time(), "", False
     with open(log_path, "w") as log:
         p = subprocess.Popen(cmd, cwd=out_dir, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, start_new_session=True)
+                             stderr=subprocess.STDOUT, start_new_session=True, env=env)
         os.set_blocking(p.stdout.fileno(), False)
         while time.time() - t0 < timeout_s:
             chunk = p.stdout.read()
@@ -102,10 +115,11 @@ def sim(out_dir: str, cpu: str, timeout_s: int = 1800) -> dict:
 @ChiaFunction(resources={"litex": 1})
 def export_arty(out_dir: str, cpu: str) -> dict:
     os.makedirs(out_dir, exist_ok=True)
-    cmd = [sys.executable, "-m", "litex_boards.targets.digilent_arty", "--variant=a7-100", f"--cpu-type={cpu}",
+    _, py, env = _litex()
+    cmd = [py, "-m", "litex_boards.targets.digilent_arty", "--variant=a7-100", f"--cpu-type={cpu}",
            "--build", "--no-compile-gateware", "--output-dir", out_dir]
     with open(os.path.join(out_dir, "export.log"), "w") as log:
-        rc = subprocess.run(cmd, cwd=out_dir, stdout=log, stderr=subprocess.STDOUT, timeout=1800).returncode
+        rc = subprocess.run(cmd, cwd=out_dir, stdout=log, stderr=subprocess.STDOUT, timeout=1800, env=env).returncode
     gw = os.path.join(out_dir, "gateware")
     script = os.path.join(gw, "build_digilent_arty.sh")
     rom = os.path.join(gw, "digilent_arty_rom.init")
