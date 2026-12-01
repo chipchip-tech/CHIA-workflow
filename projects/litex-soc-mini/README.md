@@ -49,4 +49,9 @@ python flow/run.py projects/litex-soc-mini baseline
     23,97 mW (tổng 108,1 mW, net khớp 69 %), methodology critical 0, GLS PASS 4/4.
   - ASIC: synth 42 s, floorplan 40 s, place 58 s, CTS 18 s; route hết 3 600 s ở vòng detailed route thứ 3 (vi phạm
     37 045 → 33 693 → 12 903, phần lớn short và spacing trên met1). Giữ nguyên cấu hình, chỉ thêm
-    `asic.stage_timeout_s` 28 800 (8 giờ mỗi bước make); chưa chạy lại.
+    `asic.stage_timeout_s` 28 800 (8 giờ mỗi bước make).
+- 01/12/2026 19:40, chạy lại (`baseline-20261201-194035`, `KẾT QUẢ: DỪNG ở asic_finish`): gen, Sim, FPGA trùng từng số lần
+  trước (tất định). ASIC: synth 40 s, floorplan 39 s, place 56 s, CTS 18 s, route 11 112 s (3,1 giờ, peak 4,4 GB),
+  finish 48 s ra GDS. 29 580 cell (10 831 flop, 1 932 buffer clock), cell 528 078 µm², die 1 159 080 µm² (util 45,9 %),
+  setup WS 1,937 / hold WS 0,341 ns, P 99,6 mW, DRC router 0 nhưng **antenna 16 net** nên gate hỏng; DRC KLayout, LVS,
+  STA, GLS chưa chạy. So với ASCON (5 464 cell, route 10 phút): gấp 5,4 lần cell mà route lâu gấp 18 lần.

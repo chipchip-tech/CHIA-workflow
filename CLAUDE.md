@@ -266,7 +266,7 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   `projects/litex-soc-mini/` (01/12/2026): VexRiscv minimal, ROM 8 KiB chứa firmware (`soc.firmware: fw`, kit
   `flow/kit/soc/fw/`, không BIOS), SRAM 1 KiB, UART 1 Mbaud, không identifier; sandbox gen + Sim PASS sau 121 111 chu kỳ;
   baseline cluster 01/12/2026: Sim PASS, FPGA OK (LUT 1 305, FF 1 190, WNS 0,617 ns, GLS PASS), ASIC dừng ở route (hết 3 600 s,
-  còn 12 903 vi phạm DRT); giữ cấu hình, `asic.stage_timeout_s` 8 giờ, chưa chạy lại. Hướng agent SoC đã chốt: Sim sửa firmware (dòng kiểm bắt buộc), FPGA/ASIC sửa cấu hình SoC. Chưa: vỏ board, agent cho SoC, `chipyard`.
+  còn 12 903 vi phạm DRT); giữ cấu hình, `asic.stage_timeout_s` 8 giờ; chạy lại 19:40: route xong sau 3,1 giờ, finish ra GDS (29 580 cell, setup WS 1,94 ns) nhưng antenna 16 net nên dừng ở `asic_finish`. Hướng agent SoC đã chốt: Sim sửa firmware (dòng kiểm bắt buộc), FPGA/ASIC sửa cấu hình SoC. Chưa: vỏ board, agent cho SoC, `chipyard`.
   **Khối litex (01/12/2026, chạy thật: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`, sim tới `litex>` 8 s, bitstream Arty 1,9 phút, WNS 0,605 / WHS 0,047 ns):** LiteX ở `~/tools/litex` như công cụ khác (`scripts/setup-litex.sh`: venv từ
   Python của image + `litex_setup.py` tag 2026.08, SHA trong `litex_frozen.py`); image `chia-litex` (`docker/litex-ray.Dockerfile`
   = `chia-chisel-build` + Verilator 5.020 + GCC RISC-V apt) chỉ chứa công cụ; `chia-up-blocks.py --litex` mount
