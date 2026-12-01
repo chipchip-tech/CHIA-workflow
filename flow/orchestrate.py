@@ -107,7 +107,7 @@ def run_asic(R: Runner, d: str, cfg: dict, plus: list[str], round_: str | None =
     """synth → … → finish lần lượt (mỗi bước cần kết quả bước trước), rồi DRC ‖ LVS ‖ STA mỗi corner ‖ GLS cùng lúc."""
     sub = {}
     for st in A.MAKE_STAGES:
-        sub[f"asic_{st}"] = R.run(f"asic_{st}", A.asic_stage.chia_remote(d, cfg, st), round_)
+        sub[f"asic_{st}"] = R.run(f"asic_{st}", A.asic_stage.chia_remote(d, cfg, st, int(cfg["asic"].get("stage_timeout_s", 3600))), round_)
         if not sub[f"asic_{st}"]["ok"]:
             return sub
     slot = {"resources": {"asic": cfg["asic"].get("check_slots", 0.25)}}

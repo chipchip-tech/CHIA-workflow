@@ -96,6 +96,7 @@ DEFAULTS = {
         "check_slots": 0.25,            # resource asic mỗi task kiểm tra sau finish (DRC, LVS, STA chạy song song)
         "utilization": 40,              # config.mk tự sinh: CORE_UTILIZATION, PLACE_DENSITY, độ trễ I/O (tỉ lệ chu kỳ)
         "place_density": 0.65,
+        "stage_timeout_s": 3600,        # giới hạn mỗi bước make synth…finish (route của SoC lớn có thể cần lâu hơn)
         "io_pct": 0.2,
         "config_extra": [],             # dòng thêm vào config.mk tự sinh, ví dụ "export SYNTH_HDL_FRONTEND = slang"
     },

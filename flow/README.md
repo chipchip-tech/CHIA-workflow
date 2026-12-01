@@ -233,7 +233,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `fpga.fixed` | file `.v` trong `fpga/` agent không được sửa (ngoài `fpga_top.v`, `tb_*.v`) |
 | `asic.platform`, `asic.cell_prefix`, `asic.tt_lib`, `asic.corner_glob`, `asic.ocv_derate` | platform ORFS, thư viện tt cho GLS, `.lib` corner thật (nếu có), derate OCV |
 | `asic.fixed_vars` | biến `config.mk` agent không được đổi |
-| `asic.utilization`, `asic.place_density`, `asic.io_pct`, `asic.config_extra` | cho `config.mk`/SDC tự sinh: CORE_UTILIZATION, PLACE_DENSITY, độ trễ vào/ra (tỉ lệ chu kỳ), dòng thêm (ví dụ `export SYNTH_HDL_FRONTEND = slang`) |
+| `asic.utilization`, `asic.place_density`, `asic.io_pct`, `asic.config_extra`, `asic.stage_timeout_s` | cho `config.mk`/SDC tự sinh: CORE_UTILIZATION, PLACE_DENSITY, độ trễ vào/ra (tỉ lệ chu kỳ), dòng thêm (ví dụ `export SYNTH_HDL_FRONTEND = slang`); giới hạn giây mỗi bước make synth…finish (mặc định 3 600) |
 | `agent.description`, `agent.variant`, `agent.sim_hints`, `agent.fpga_wrapper` | đoạn mô tả đưa vào prompt (`fpga_wrapper` dùng được `{en_thr}`… của info) |
 
 ## Quy ước nguồn khi project tự viết file (chế độ board, như demo ALU)
