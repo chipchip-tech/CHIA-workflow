@@ -67,10 +67,10 @@ Gate và điều kiện nhận ở pha 2:
 flow/                  thư viện chung (điều phối, gate, agent, trang status); xem flow/README.md
 └── kit/               file cố định dùng chung, flow chép vào thư mục chạy: sim_main.cpp, power_saif.tcl, signoff.tcl,
                        render_gds.py, cells_extra.v (sky130hd)
+projects/report/       slide báo cáo (session slide, chuyển ra đây 28/11/2026): REPORT.md (brief), guides/*.pptx, src/, img/
 projects/demo-alu/
 ├── README.md, REPORT.md
 ├── common/alu_project.py   phần chung của hai khai báo (mô tả cho agent, hàm móc EN_THR/EXP_SIG của fpga_top)
-├── report/            slide báo cáo (session slide): REPORT.md (brief), guides/*.pptx, src/build_guides.js, img/
 └── NoCG/, CG/         mỗi demo một bộ nguồn riêng
     ├── project.py     khai báo cho flow/: DUT, plusargs, part, biến thể FPGA, platform, mô tả cho agent
     ├── rtl/           <DUT>.v (CG thêm icg_sim.v); RTL đưa sẵn, không ai sửa

@@ -226,7 +226,7 @@ Cả bốn vòng được nhận, và vẫn PASS trên Verilator thật.
 ## 9. Củng cố ngày 25/11/2026
 
 Mục tiêu: kết quả đủ và đúng quy trình. Mọi số dưới đây đo thật trên máy, bằng `baseline.py`, `fpga_sweep.py` và
-`agent.py`. Mục 5 là kết quả của luật cũ (21/11); kết quả agent với luật mới ở cuối mục này.
+`agent.py` (từ 26/11/2026 gộp vào `flow/`: `python flow/run.py <demo> baseline|agent|sweep`). Mục 5 là kết quả của luật cũ (21/11); kết quả agent với luật mới ở cuối mục này.
 
 ### ASIC: thêm LVS
 
