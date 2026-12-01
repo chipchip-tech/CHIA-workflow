@@ -57,3 +57,5 @@ python flow/run.py projects/litex-soc-mini baseline
   STA, GLS chưa chạy. So với ASCON (5 464 cell, route 10 phút): gấp 5,4 lần cell mà route lâu gấp 18 lần.
   Antenna: sau global route sửa về 0 (581 → … → 0, chèn 236 diode); sau detailed route vòng sửa giảm 261 → 99 → 55 → 32
   → 14 rồi hết số vòng mặc định, còn 16 net. Đã thêm `MAX_REPAIR_ANTENNAS_ITER_DRT = 12` vào `config_extra`; chưa chạy lại.
+  Global route (5 s) không overflow: usage met1 46,0 %, met2 51,3 %, met3 17,2 %, met4 29,7 %, wirelength 2,86 m. Detailed
+  route chậm vì mật độ chân pin cục bộ (khối flop SRAM + mux), không phải thiếu track toàn die.
