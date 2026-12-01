@@ -55,3 +55,5 @@ python flow/run.py projects/litex-soc-mini baseline
   finish 48 s ra GDS. 29 580 cell (10 831 flop, 1 932 buffer clock), cell 528 078 µm², die 1 159 080 µm² (util 45,9 %),
   setup WS 1,937 / hold WS 0,341 ns, P 99,6 mW, DRC router 0 nhưng **antenna 16 net** nên gate hỏng; DRC KLayout, LVS,
   STA, GLS chưa chạy. So với ASCON (5 464 cell, route 10 phút): gấp 5,4 lần cell mà route lâu gấp 18 lần.
+  Antenna: sau global route sửa về 0 (581 → … → 0, chèn 236 diode); sau detailed route vòng sửa giảm 261 → 99 → 55 → 32
+  → 14 rồi hết số vòng mặc định, còn 16 net. Đã thêm `MAX_REPAIR_ANTENNAS_ITER_DRT = 12` vào `config_extra`; chưa chạy lại.
