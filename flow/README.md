@@ -117,7 +117,8 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 ```
 
 `run.py` submit job từ gốc repo (`chia job submit --working-dir . -- python -m flow.<pha> --project <project>`), phục vụ
-`WORK_DIR` qua `http://127.0.0.1:8765` và mở trang status. Kết quả: `<WORK_DIR>/<group>/<project>/<run_id>/`
+`WORK_DIR` qua `http://127.0.0.1:8765` và mở trang status. `clean_runs.py` mặc định chỉ liệt kê; nó dọn cả các lần `examples/litex_smoke.py`
+(giữ lần mới nhất, `--keep-smoke`), thư mục khác trong `WORK_DIR` chỉ in dung lượng. Kết quả: `<WORK_DIR>/<group>/<project>/<run_id>/`
 (`projects/<tên>/` không có nhóm: `<WORK_DIR>/<tên>/<run_id>/`).
 
 ## Các file

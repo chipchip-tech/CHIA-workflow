@@ -14,6 +14,9 @@ Kế hoạch, cho từng project (thư mục <WORK_DIR>/<group>/<project>/ có b
   - ở các lần được giữ: xoá file trung gian lớn (binary Verilator obj/, checkpoint Vivado .dcp, .Xil, xsim.dir,
     ORFS objects/ và các .odb trừ 6_final.odb, thư mục mô phỏng xsim_pw/xsim_gls của FPGA, obj/ của GLS ASIC).
     SAIF (xsim_pw/act.saif) và netlist funcsim.v vẫn giữ. Giữ log, báo cáo, VCD, bitstream, GDS, ảnh layout, results/, profile/.
+Ngoài project: giữ --keep-smoke lần `examples/litex_smoke.py` mới nhất (<WORK_DIR>/litex-smoke/<thời điểm>, mặc định 1),
+xoá các lần cũ hơn; ở lần được giữ xoá build Verilator của litex_sim và thư mục làm việc Vivado (.Xil, .cache, .runs).
+Thư mục khác trong WORK_DIR chỉ liệt kê dung lượng, không đụng tới.
 """
 import argparse
 import json
@@ -64,6 +67,14 @@ def intermediates(run: Path) -> list[Path]:
     return [p for p in out if p.exists()]
 
 
+def smoke_intermediates(run: Path) -> list[Path]:
+    """File trung gian của một lần litex_smoke.py (giữ log, bitstream, báo cáo timing, BIOS)."""
+    gw = run / "arty/gateware"
+    out = [run / "sim/build/gateware/obj_dir"] + [gw / n for n in (".Xil", ".cache", ".runs", ".gen", ".srcs", ".hw", ".ip_user_files")]
+    out += list(gw.glob("*.dcp"))
+    return [p for p in out if p.exists()]
+
+
 def remove(p: Path) -> str:
     try:
         shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
@@ -78,6 +89,7 @@ def main() -> None:
     ap.add_argument("--keep-baseline", type=int, default=1)
     ap.add_argument("--keep-agent", type=int, default=2)
     ap.add_argument("--keep-sweep", type=int, default=1, help="số lần fpga_sweep.py giữ lại cho mỗi chế độ")
+    ap.add_argument("--keep-smoke", type=int, default=1, help="số lần litex_smoke.py giữ lại")
     ap.add_argument("--yes", action="store_true", help="xoá thật (mặc định chỉ liệt kê)")
     ap.add_argument("--only", help="chỉ project này (<group>/<project>)")
     args = ap.parse_args()
@@ -114,6 +126,23 @@ def main() -> None:
             print(f"   {'GIỮ' if keep else 'XOÁ'}  {run.name:28s} {human(size(run)):>8s}")
             (slim if keep else delete).append(run)
     slim_files = [p for run in slim for p in intermediates(run)]
+    if not args.only:
+        smokes = sorted((root / "litex-smoke").glob("2*"), reverse=True)
+        if smokes:
+            print("== litex-smoke")
+        for i, run in enumerate(smokes):
+            keep = i < args.keep_smoke
+            print(f"   {'GIỮ' if keep else 'XOÁ'}  {run.name:28s} {human(size(run)):>8s}")
+            if keep:
+                slim_files += smoke_intermediates(run)
+            else:
+                delete.append(run)
+        known = {d.relative_to(root).parts[0] for d in projects} | {"litex-smoke"}
+        others = sorted(d for d in root.iterdir() if d.name not in known)
+        if others:
+            print("== Thư mục khác (không đụng tới)")
+            for d in others:
+                print(f"   ---  {d.name:28s} {human(size(d)):>8s}")
     freed = sum(size(p) for p in delete) + sum(size(p) for p in slim_files)
     print(f"\nXoá {len(delete)} lần chạy, dọn {len(slim_files)} file/thư mục trung gian ở lần được giữ: "
           f"giải phóng khoảng {human(freed)} (WORK_DIR hiện {human(size(root))}).")
