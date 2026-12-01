@@ -31,7 +31,7 @@ python flow/run.py projects/litex-soc baseline
 Kết quả: `~/chia_demo/litex-soc/<run_id>/`: `soc/` (log gen, build LiteX, `params.json`), `rtl/` (Verilog + `.init`),
 `sim/` (testbench, `build/sim.log` có toàn bộ chữ BIOS in ra UART).
 
-Đổi cấu hình trong `project.yaml`, ví dụ:
+Đổi cấu hình trong `project.yaml`, ví dụ (cấu hình này chưa thử; mới thử cấu hình mặc định):
 
 ```yaml
 soc:
