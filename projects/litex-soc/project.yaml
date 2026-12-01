@@ -1,6 +1,15 @@
 # project.yaml - SoC LiteX cấu hình mặc định (xem flow/README.md, mục SoC).
 # Không có RTL hay testbench viết tay: bước gen (khối litex) sinh Verilog SoC + BIOS, flow sinh testbench UART.
 # Mặc định của soc (giống litex_sim): VexRiscv, ROM 128 KiB chứa BIOS, SRAM 8 KiB, UART 115200, timer; clock 100 MHz.
+# Đủ 4 bước với cấu hình này để lấy baseline (FPGA out-of-context, chưa có vỏ board). GLS và ASIC có thể rất lâu
+# (BIOS boot 30,9 triệu chu kỳ; ROM 128 KiB + SRAM 8 KiB thành logic/flip-flop trên sky130).
 title: LiteX SoC, default configuration (VexRiscv, BIOS boot to the litex> prompt)
+steps: [gen, sim, fpga, asic]
 soc:
   framework: litex
+fpga:
+  part: xc7a100tcsg324-1
+  board: Arty A7-100T (out-of-context)
+asic:
+  # ORFS mặc định chặn bộ nhớ > 4096 bit (SYNTH_MEMORY_MAX_BITS); ROM 128 KiB = 1 048 576 bit thành logic/flip-flop.
+  config_extra: ["export SYNTH_MEMORY_MAX_BITS = 1048576"]

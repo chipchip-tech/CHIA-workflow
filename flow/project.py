@@ -30,7 +30,8 @@ DEFAULTS = {
     "dut": None,                        # BẮT BUỘC: module top của RTL
     "title": "",                        # một dòng mô tả, hiện trên trang status
     "steps": None,                      # bước bật: sim bắt buộc; fpga, asic tuỳ chọn; gen khi có soc.framework
-                                        # (mặc định: [sim, fpga, asic], project SoC: [gen, sim])
+                                        # (mặc định: [sim, fpga, asic], project SoC: [gen, sim]; SoC bật thêm
+                                        # fpga/asic bằng cách ghi steps, FPGA chỉ có chế độ ooc vì chưa có vỏ board)
     "src_dirs": ["rtl", "sim", "fpga", "asic", "soc"],
     "rtl": None,                        # file RTL theo thứ tự đọc (tính từ project); mặc định rtl/*.v, rtl/*.sv
     "include_dirs": ["rtl"],            # thư mục `include (file .svh/.vh để ở đây)
@@ -260,10 +261,10 @@ class Project:
         elif soc:
             if "gen" not in c["steps"]:
                 err.append("project SoC (soc.framework) phải có bước gen trong steps")
-            if any(x in c["steps"] for x in ("fpga", "asic")):
-                err.append("project SoC mới chạy được gen và sim (fpga, asic cho SoC là việc sau)")
             if not re.fullmatch(r'[ -!#-\[\]-~]{1,16}', str(c["soc"]["done"])):
                 err.append("soc.done phải dài 1-16 ký tự in được, không có \" hay \\")
+            if "fpga" in c["steps"] and c["fpga"]["mode"] != "ooc":
+                err.append("project SoC: fpga chỉ chạy chế độ ooc (vỏ board cho SoC là việc sau)")
         elif "gen" in c["steps"]:
             err.append("bước gen cần soc.framework (litex)")
         if c["sim"]["kind"] != "verilator":

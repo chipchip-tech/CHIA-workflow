@@ -176,9 +176,15 @@ def main() -> None:
     prj.copy_sources(run_dir)
     (run_dir / "results").mkdir()
     fcfg = None
-    if "fpga" in prj.steps:
-        fcfg = prj.prepare_fpga(run_dir, args.fpga_period or cfg["fpga"]["period_ns"],
+
+    def prep_fpga() -> dict | None:
+        """clock.xdc, sources.f (biến thể), synth_opts.tcl. Project SoC: gọi sau gen (sources.f cần RTL do gen sinh)."""
+        if "fpga" not in prj.steps:
+            return None
+        return prj.prepare_fpga(run_dir, args.fpga_period or cfg["fpga"]["period_ns"],
                                 args.fpga_variant or next(iter(cfg["fpga"]["variants"])), parse_kv(args.fpga_opt))
+    if "gen" not in prj.steps:
+        fcfg = prep_fpga()
     plusargs = {**cfg["sim"]["plusargs"], **parse_kv(args.plusarg)}
     plus = prj.plusargs(plusargs)
 
@@ -213,6 +219,7 @@ def main() -> None:
         print_gen(tag, sub["gen_soc"])
         if ok:
             prj.after_gen(run_dir, sub["gen_soc"])
+            fcfg = report["params"]["fpga"] = prep_fpga()
             report["rtl_sha256"] = sha256(sorted((run_dir / "rtl").glob("*.v")))
             write()
     if ok and "sim" in stages:

@@ -170,6 +170,8 @@ def fpga_ooc(cfg: dict) -> dict[str, str]:
 set part  {f['part']}
 set top   {cfg['dut']}
 file mkdir out reports
+# $readmemh của bộ nhớ (ví dụ ROM BIOS của SoC LiteX) đọc file .init theo thư mục chạy: chép từ rtl/ sang đây.
+foreach f [glob -nocomplain ../rtl/*.init] {{ file copy -force $f . }}
 set fh [open sources.f]
 set srcs {{}}
 foreach ln [split [read $fh] "\\n"] {{ set ln [string trim $ln]; if {{$ln ne "" && [string index $ln 0] ne "#"}} {{ lappend srcs $ln }} }}

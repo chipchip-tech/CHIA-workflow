@@ -105,7 +105,12 @@ soc:
 - Khoá `soc`: `cpu` (mặc định `vexriscv`), `cpu_variant`, `rom_kib` (128), `sram_kib` (8), `main_ram_kib` (0),
   `uart_baud` (115200), `max_cycles` (50 000 000), `done`. `dut` mặc định `litex_soc`, `steps` mặc định `[gen, sim]`.
   Project có thể tự viết `soc/litex_gen.py` hoặc `sim/tb_<dut>.v` thay bản của kit.
-- Chưa có: FPGA/ASIC cho SoC (khai báo bị từ chối), agent và sweep (từ chối project SoC), `soc.framework: chipyard`.
+- **fpga, asic** (01/12/2026, chưa chạy): project SoC bật bằng `steps: [gen, sim, fpga, asic]`. FPGA chỉ chế độ `ooc`
+  (chưa có vỏ board); `clock.xdc`/`sources.f` ghi sau gen; `build.tcl` chép `rtl/*.init` vào `fpga/` cho `$readmemh`.
+  ASIC dùng `config.mk` tự sinh; bộ nhớ lớn cần `SYNTH_MEMORY_MAX_BITS` (ORFS mặc định 4096 bit) trong
+  `asic.config_extra`. GLS FPGA/ASIC chạy testbench UART trên netlist: với BIOS (30,9 triệu chu kỳ) có thể quá
+  `sim.gls_timeout_s`.
+- Chưa có: vỏ board cho SoC, agent và sweep (từ chối project SoC), `soc.framework: chipyard`.
 
 ### Khi bị chặn
 
@@ -254,6 +259,6 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
   sim_build 15 s (lint 387 cảnh báo, không lỗi); sim_run 47 s: BIOS CRC passed, tới `litex>` sau 30 906 370 chu kỳ,
   824 ký tự UART; line 850/965, branch 1027/1190. Phần lớn số chu kỳ là BIOS chờ nạp qua serial (`Timeout`). Lần đầu
   có toggle coverage: 500 000 chu kỳ mất 14 s (không toggle: 0,74 s), nên tắt toggle cho SoC. Kiểm lại cùng lúc: Sim
-  của ASCON, NoCG, CG ra đúng số cũ; khai báo sai (SoC có fpga, thiếu gen, chipyard, khoá lạ) báo lỗi. Chưa chạy trên
+  của ASCON, NoCG, CG ra đúng số cũ; khai báo sai (thiếu gen, chipyard, khoá lạ) báo lỗi. Chưa chạy trên
   cluster.
-- Chưa có: nhiều clock, FPGA/ASIC/agent cho SoC, `soc.framework: chipyard`, `flow.sweep` trên cluster.
+- Chưa có: nhiều clock, chạy thật FPGA/ASIC cho SoC, agent cho SoC, `soc.framework: chipyard`, `flow.sweep` trên cluster.

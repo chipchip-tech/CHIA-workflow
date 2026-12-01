@@ -260,8 +260,8 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   **Bước gen (01/12/2026, thử trong sandbox, chưa chạy trên cluster):** `soc.framework: litex` trong `project.yaml` thêm
   bước gen (khối litex, `flow/tasks_gen.py` + `flow/kit/soc/litex_gen.py`) trước Sim; flow sinh testbench UART, PASS khi
   BIOS tới `litex>`. Project mẫu `projects/litex-soc/` (cấu hình mặc định: VexRiscv, ROM 128 KiB, SRAM 8 KiB): sandbox
-  `KẾT QUẢ: OK`, boot 30,9 triệu chu kỳ, sim 47 s. Toggle coverage tắt cho SoC (chậm 19 lần). Chưa: FPGA/ASIC/agent cho
-  SoC, `chipyard`.
+  `KẾT QUẢ: OK`, boot 30,9 triệu chu kỳ, sim 47 s. Toggle coverage tắt cho SoC (chậm 19 lần). FPGA (ooc)/ASIC cho SoC
+  bật bằng `steps` (litex-soc khai báo đủ 4 bước, chưa chạy). Chưa: vỏ board, agent cho SoC, `chipyard`.
   **Khối litex (01/12/2026, chạy thật: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`, sim tới `litex>` 8 s, bitstream Arty 1,9 phút, WNS 0,605 / WHS 0,047 ns):** LiteX ở `~/tools/litex` như công cụ khác (`scripts/setup-litex.sh`: venv từ
   Python của image + `litex_setup.py` tag 2026.08, SHA trong `litex_frozen.py`); image `chia-litex` (`docker/litex-ray.Dockerfile`
   = `chia-chisel-build` + Verilator 5.020 + GCC RISC-V apt) chỉ chứa công cụ; `chia-up-blocks.py --litex` mount

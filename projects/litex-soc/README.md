@@ -14,14 +14,19 @@ baud, timer, clock 100 MHz. Đạt khi BIOS boot trong mô phỏng Verilator t�
 |---|---|---|---|
 | gen | litex | `soc/litex_gen.py` (kit): SoCCore trên platform chung (cổng `clk`, `rst`, `serial_tx`, `serial_rx`), BIOS biên dịch vào ROM, Verilog + `.init` chép vào `rtl/` | có Verilog, ROM có BIOS |
 | sim | chipyard → verilator | lint `-Wall` (chế độ `errors`), Verilator build testbench UART do flow sinh, chạy tới `litex>` | `BIOS CRC passed` và `RESULT: PASS` |
-| fpga, asic | | chưa làm (bộ nhớ ROM/SRAM cần macro hoặc thu nhỏ cho ASIC) | |
+| fpga | vivado | out-of-context `xc7a100tcsg324-1` (flow sinh `build.tcl`, ROM vào BRAM), công suất SAIF + GLS bằng testbench UART trên netlist sau route | route xong, clock đúng, SAIF, GLS PASS |
+| asic | asic (GLS ở chipyard) | ORFS sky130hd, `config.mk` tự sinh + `SYNTH_MEMORY_MAX_BITS` (ROM/SRAM thành logic/flip-flop), DRC ‖ LVS ‖ STA ‖ GLS | như project RTL |
+
+Cấu hình mặc định chạy đủ 4 bước để lấy baseline; chưa chạy FPGA/ASIC lần nào. Dự đoán: GLS cần 30,9 triệu chu kỳ
+nên có thể quá `sim.gls_timeout_s` (600 s); ASIC với ROM 128 KiB + SRAM 8 KiB có thể rất lâu hoặc hết RAM, và ở 10 ns
+sky130 khó đạt setup. Nếu vậy sẽ thu nhỏ cấu hình (firmware ngắn thay BIOS, bộ nhớ nhỏ).
 
 ## Lệnh
 
-Cluster cần khối litex (`docs/cluster-blocks.md` mục 6):
+Cluster cần khối litex, vivado, asic (`docs/cluster-blocks.md` mục 6):
 
 ```bash
-python scripts/chia-up-blocks.py --litex
+python scripts/chia-up-blocks.py --fpga --asic --litex
 ```
 
 ```bash
@@ -29,7 +34,8 @@ python flow/run.py projects/litex-soc baseline
 ```
 
 Kết quả: `~/chia_demo/litex-soc/<run_id>/`: `soc/` (log gen, build LiteX, `params.json`), `rtl/` (Verilog + `.init`),
-`sim/` (testbench, `build/sim.log` có toàn bộ chữ BIOS in ra UART).
+`sim/` (testbench, `build/sim.log` có toàn bộ chữ BIOS in ra UART), `fpga/`, `asic/`. Chỉ một phần:
+`--stages gen,sim`, `--stages gen,sim,asic` (gen luôn phải có).
 
 Đổi cấu hình trong `project.yaml`, ví dụ (cấu hình này chưa thử; mới thử cấu hình mặc định):
 
