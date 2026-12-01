@@ -106,15 +106,16 @@ def run_fpga(R: Runner, d: str, cfg: dict, power_cycles: int, early_sim: bool = 
 def run_asic(R: Runner, d: str, cfg: dict, plus: list[str], round_: str | None = None) -> dict:
     """synth → … → finish lần lượt (mỗi bước cần kết quả bước trước), rồi DRC ‖ LVS ‖ STA mỗi corner ‖ GLS cùng lúc."""
     sub = {}
+    tmo = int(cfg["asic"].get("stage_timeout_s", 3600))
     for st in A.MAKE_STAGES:
-        sub[f"asic_{st}"] = R.run(f"asic_{st}", A.asic_stage.chia_remote(d, cfg, st, int(cfg["asic"].get("stage_timeout_s", 3600))), round_)
+        sub[f"asic_{st}"] = R.run(f"asic_{st}", A.asic_stage.chia_remote(d, cfg, st, tmo), round_)
         if not sub[f"asic_{st}"]["ok"]:
             return sub
     slot = {"resources": {"asic": cfg["asic"].get("check_slots", 0.25)}}
-    hs = [R.submit("asic_drc", A.asic_drc.options(**slot).chia_remote(d, cfg), round_),
-          R.submit("asic_lvs", A.asic_lvs.options(**slot).chia_remote(d, cfg), round_)]
+    hs = [R.submit("asic_drc", A.asic_drc.options(**slot).chia_remote(d, cfg, tmo), round_),
+          R.submit("asic_lvs", A.asic_lvs.options(**slot).chia_remote(d, cfg, tmo), round_)]
     for c in sub["asic_finish"]["sta_corner_list"]:
-        hs.append(R.submit(f"asic_sta_{c[0]}", A.asic_sta.options(**slot).chia_remote(d, cfg, c), round_))
+        hs.append(R.submit(f"asic_sta_{c[0]}", A.asic_sta.options(**slot).chia_remote(d, cfg, c, tmo), round_))
     hs.append(R.submit("asic_gls", A.asic_gls.chia_remote(d, cfg, plus), round_))
     done = R.wait(hs)
     order = ["asic_drc", "asic_lvs"] + [h["name"] for h in hs if h["name"].startswith("asic_sta_")] + ["asic_gls"]
