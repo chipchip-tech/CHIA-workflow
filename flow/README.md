@@ -223,5 +223,5 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
   Agent `--rounds 1` chạy thật 26/11/2026 (`agent-20261126-215007`, `KẾT QUẢ: OK`): sim-r1 NHẬN (agent thêm kích thích vào tb: line 25 → 34/35, toggle 3007 → 3383, branch 44 → 57/60); fpga-r1 LOẠI (sửa `build.tcl`: WNS 1,292 → 0,71 ns, P động 23,4 → 30,5 mW); asic-r1 LOẠI (sửa `config.mk`: die −15 % nhưng cell 48 859 → 51 204 µm², P 9,96 → 9,80 mW; route 1 211 s). GLS ASIC của vòng ASIC dùng tb mới của sim-r1 và PASS.
 - 01/12/2026: khai báo chuyển từ `project.py` sang `project.yaml` (`extends`, `fpga.hook`, kiểm khoá lạ/kiểu). Kiểm
   trong sandbox: `cfg` của 3 project đọc từ YAML trùng từng khoá với bản Python (chỉ thêm `fpga.hook`), tuỳ chọn synth
-  của hàm móc ALU ở 10/30/70 % trùng (`EXP_SIG`); **chưa chạy lại trên cluster**.
+  của hàm móc ALU ở 10/30/70 % trùng (`EXP_SIG`); baseline 3 project chạy lại trên cluster 01/12/2026, người dùng báo chạy được (chưa đối chiếu từng số).
 - Chưa có: nhiều clock, `sim.kind = "chipyard"` (SoC), `flow.sweep` trên cluster.
