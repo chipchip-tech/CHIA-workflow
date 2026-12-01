@@ -4,6 +4,7 @@
 Mặc định bật chipyard + verilator + claude. Tuỳ chọn:
   --fpga        bật khối vivado
   --asic        bật khối asic (cần image chia-orfs:latest)
+  --litex       bật khối litex (cần image chia-litex:latest); cùng --fpga thì khối vivado cũng dùng image này
   --no-claude   tắt khối claude
   --verilator-slots N   số slot verilator_run (mặc định 1): N sim chạy song song trong 1 container
   ASIC_MEM=20g  (biến môi trường) giới hạn RAM của container asic, mặc định 12g
@@ -11,7 +12,7 @@ Mặc định bật chipyard + verilator + claude. Tuỳ chọn:
   --dry-run     chỉ sinh cluster.gen.yaml và in ra, không `chia up`
 
 Chạy trong env chia_env:
-  python scripts/chia-up-blocks.py [--fpga] [--asic]
+  python scripts/chia-up-blocks.py [--fpga] [--asic] [--litex]
 Tắt cluster (đặt THIS_MACHINE như lúc bật rồi gọi `chia down cluster.gen.yaml -y`):
   python scripts/chia-up-blocks.py --down
 """
@@ -55,6 +56,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fpga", action="store_true", help="bật khối vivado")
     ap.add_argument("--asic", action="store_true", help="bật khối asic")
+    ap.add_argument("--litex", action="store_true", help="bật khối litex (SoC builder LiteX)")
     ap.add_argument("--no-claude", action="store_true", help="tắt khối claude")
     ap.add_argument("--verilator-slots", type=int, default=1, help="số slot verilator_run (mặc định 1)")
     ap.add_argument("--out", default="cluster.gen.yaml", help="file config sinh ra (mặc định ./cluster.gen.yaml)")
@@ -96,7 +98,7 @@ def main() -> None:
         fail(f"{fork}/env.sh không có: Chipyard chưa dựng xong (scripts/setup-chipyard.sh)")
 
     enabled = {"chipyard": True, "verilator": True, "claude": not args.no_claude,
-               "vivado": args.fpga, "asic": args.asic}
+               "vivado": args.fpga, "asic": args.asic, "litex": args.litex}
 
     if args.fpga:
         settings = Path(os.environ["XILINX_DIR"]) / os.environ["VIVADO_VERSION"] / "Vivado/settings64.sh"
@@ -107,6 +109,8 @@ def main() -> None:
             fail("chưa có image chia-orfs:latest: docker build -t chia-orfs:latest -f docker/orfs-ray.Dockerfile docker")
         if not (Path(os.environ["ORFS_DIR"]) / "env.sh").is_file():
             fail(f"{os.environ['ORFS_DIR']}/env.sh không có: chạy scripts/setup-orfs.sh")
+    if args.litex and not args.dry_run and not image_exists("chia-litex:latest"):
+        fail("chưa có image chia-litex:latest: docker build -t chia-litex:latest -f docker/litex-ray.Dockerfile docker")
     if enabled["claude"] and not (Path.home() / ".claude/.claude.json").is_file():
         fail("thiếu ~/.claude/.claude.json: chạy `claude` rồi `cp ~/.claude.json ~/.claude/.claude.json`, hoặc dùng --no-claude")
 
@@ -116,6 +120,10 @@ def main() -> None:
     if args.verilator_slots < 1:
         fail("--verilator-slots phải >= 1")
     cfg["available_node_types"]["verilator"]["resources"]["verilator_run"] = args.verilator_slots
+    if args.litex and args.fpga:
+        # Vivado đọc tcl do LiteX sinh, tcl trỏ tới Verilog CPU trong /opt/litex: khối vivado chạy image chia-litex
+        # (chia-chisel-build + LiteX, xem docker/litex-ray.Dockerfile), mọi thứ khác giữ nguyên.
+        cfg["available_node_types"]["vivado"]["docker"]["image"] = "chia-litex:latest"
 
     header = (f"# SINH TỰ ĐỘNG bởi scripts/chia-up-blocks.py từ {TEMPLATE.name}. Đừng sửa tay.\n"
               f"# Khối bật: {', '.join(n for n, on in enabled.items() if on)}\n"

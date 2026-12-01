@@ -7,6 +7,8 @@
 #   claude     claude_creds    bật        đã chạy thật (project rocket-fmax)
 #   vivado     vivado          tắt        --fpga; đã chạy thật trên 1.15.0 (examples/fpga_smoke.py --clean, 14/11/2026)
 #   asic       asic            tắt        đã chạy thật    (--asic)
+#   litex      litex           tắt        --litex; image chia-litex (docker/litex-ray.Dockerfile). CHƯA chạy thật.
+#                                         Bật cùng --fpga thì khối vivado cũng dùng image chia-litex (cùng /opt/litex).
 #
 # Biến môi trường (chia-up-blocks.py đặt giá trị mặc định nếu thiếu):
 #   THIS_MACHINE    IP LAN của máy (tự dò)
@@ -144,6 +146,22 @@ available_node_types:
                 - "-e HOME=/tmp"
                 - "-v ${ORFS_DIR}:/OpenROAD-flow-scripts:z"
                 - "-v ${CHIPYARD_FORK}:${CHIPYARD_FORK}:z"
+                - "-v ${WORK_DIR}:${WORK_DIR}:z"
+
+    # --- Khối litex (tuỳ chọn): LiteX + Verilator + GCC RISC-V trong image chia-litex (docker/litex-ray.Dockerfile). ---
+    # Sinh SoC (Verilog, BIOS, project Vivado) và chạy litex_sim. Không cần Chipyard. LiteX nằm trong image ở /opt/litex.
+    litex:
+        resources: {"litex": 1}
+        num_workers: 0
+        compatible_ips: ["${THIS_MACHINE}"]
+        worker_setup_commands:
+            - "export PATH=/usr/local/bin:/home/ray/anaconda3/bin:$PATH"
+        docker:
+            image: "chia-litex:latest"
+            container_name: "chia-litex-${USER}"
+            pull_before_run: false
+            run_options:
+                - --shm-size=4gb
                 - "-v ${WORK_DIR}:${WORK_DIR}:z"
 
 head_env_commands: ["source ~/.bashrc && conda activate chia_env"]
