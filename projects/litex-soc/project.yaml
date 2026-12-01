@@ -1,0 +1,6 @@
+# project.yaml - SoC LiteX cấu hình mặc định (xem flow/README.md, mục SoC).
+# Không có RTL hay testbench viết tay: bước gen (khối litex) sinh Verilog SoC + BIOS, flow sinh testbench UART.
+# Mặc định của soc (giống litex_sim): VexRiscv, ROM 128 KiB chứa BIOS, SRAM 8 KiB, UART 115200, timer; clock 100 MHz.
+title: LiteX SoC, default configuration (VexRiscv, BIOS boot to the litex> prompt)
+soc:
+  framework: litex

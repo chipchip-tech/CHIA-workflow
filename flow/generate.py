@@ -4,6 +4,8 @@ Gọi từ Project.copy_sources. File nào project đã có thì giữ nguyên (
   sim/run_sim.sh        Verilator build testbench + RTL (coverage, sim_main.cpp của kit), chạy trong sim/build/
   asic/config.mk        ORFS: platform, DESIGN_NAME, VERILOG_FILES, include, SDC, CORE_UTILIZATION, PLACE_DENSITY
   asic/constraint.sdc   clock chính + độ trễ vào/ra (io_pct × chu kỳ), như designs/*/gcd của ORFS
+  sim/tb_<dut>.v        (project SoC, soc.framework) testbench UART: clock + reset, giải mã serial_tx, in ký tự ra log,
+                        PASS khi thấy soc.done (dấu nhắc BIOS `litex>`), FAIL khi quá max_cycles
   fpga/ (mode ooc)      sources.f (RTL), build.tcl (synth_design -mode out_of_context, place, route, báo cáo),
                         sim_cfg.tcl (testbench cho mô phỏng netlist sau route: SAIF + GLS)
 """
@@ -31,6 +33,7 @@ def run_sim(cfg: dict) -> str:
     inc = " ".join(f"-I../{d}" for d in cfg["include_dirs"])
     files = " ".join(f"../{r}" for r in rtl_files(cfg))
     tb = Path(s["tb"]).name
+    cov = "--coverage" if s.get("coverage_toggle", True) else "--coverage-line --coverage-user"
     return f"""#!/usr/bin/env bash
 # run_sim.sh - SINH BỞI flow/generate.py (project không có bản riêng). Build và chạy testbench bằng Verilator.
 #   ./run_sim.sh [plusargs...]      BUILD_ONLY=1: chỉ build; SKIP_BUILD=1: chỉ chạy binary đã build
@@ -39,13 +42,84 @@ set -euo pipefail
 cd "$(dirname "$0")"
 B=build; mkdir -p "$B"
 if [ "${{SKIP_BUILD:-0}}" != 1 ]; then
-    verilator --cc --exe --build -j 4 --prefix Vtb --timing --trace --coverage -Wno-fatal -Wno-lint -Wno-style \\
+    verilator --cc --exe --build -j 4 --prefix Vtb --timing --trace {cov} -Wno-fatal -Wno-lint -Wno-style \\
         --timescale 1ns/1ps {inc} --top-module {s['tb_top']} -Mdir "$B/obj" -o Vtb \\
         {files} {tb} "$PWD/sim_main.cpp" > "$B/build.log" 2>&1 || {{ tail -30 "$B/build.log"; exit 1; }}
 fi
 [ "${{BUILD_ONLY:-0}}" = 1 ] && exit 0
 rm -f "$B/coverage.dat"
+for f in ../rtl/*.init; do [ -e "$f" ] && cp -f "$f" "$B/"; done   # $readmemh của bộ nhớ đọc theo thư mục chạy
 cd "$B" && ./obj/Vtb "$@" +cov_file=coverage.dat | tee sim.log
+"""
+
+
+def soc_tb(cfg: dict) -> str:
+    """Testbench cho SoC có cổng clk, rst, serial_tx, serial_rx (litex_gen.py của kit): giải mã UART 8N1 trên serial_tx."""
+    soc, clk = cfg["soc"], cfg["clocks"][0]
+    per = float(clk["period_ns"])
+    cpb = max(4, round(1e9 / per / soc["uart_baud"]))
+    done = str(soc["done"])
+    n = len(done)
+    return f"""`timescale 1ns/1ps
+// tb_{cfg['dut']}.v - SINH BỞI flow/generate.py (project SoC không có testbench riêng).
+// Clock {per:g} ns, reset 16 chu kỳ, UART {soc['uart_baud']} baud ({cpb} chu kỳ/bit) trên serial_tx: in từng ký tự ra log.
+// Mã màu ANSI (ESC [ ... chữ cái) không tính vào chuỗi so khớp. RESULT: PASS khi chuỗi gần nhất là "{done}"; RESULT: FAIL khi quá +max_cycles. +vcd: ghi wave.vcd (rất lớn).
+module {cfg['sim']['tb_top']};
+    reg clk = 1'b0, rst = 1'b1, rx = 1'b1;
+    wire tx;
+    {cfg['dut']} {cfg['sim']['dut_instance']} (.{clk['port']}(clk), .rst(rst), .serial_rx(rx), .serial_tx(tx));
+    always #({per / 2:g}) clk = ~clk;
+
+    localparam integer CPB = {cpb};
+    localparam [8*{n}-1:0] DONE = "{done}";
+    reg [8*{n}-1:0] last = 0;
+    reg [7:0] ch;
+    reg esc = 1'b0;
+    integer cyc = 0, nchar = 0, max_cycles = {int(soc['max_cycles'])}, i;
+    always @(posedge clk) cyc <= cyc + 1;
+
+    initial begin
+        if ($value$plusargs("max_cycles=%d", max_cycles)) ;
+        if ($test$plusargs("vcd")) begin $dumpfile("wave.vcd"); $dumpvars(0, {cfg['sim']['tb_top']}); end
+        repeat (16) @(posedge clk);
+        rst = 1'b0;
+    end
+
+    initial begin
+        wait (!rst);
+        wait (tx === 1'b1);
+        forever begin
+            @(negedge tx);
+            repeat (CPB / 2) @(posedge clk);
+            if (tx === 1'b0) begin
+                for (i = 0; i < 8; i = i + 1) begin
+                    repeat (CPB) @(posedge clk);
+                    ch[i] = tx;
+                end
+                repeat (CPB) @(posedge clk);
+                $write("%c", ch);
+                nchar = nchar + 1;
+                if (ch == 8'h1b) esc = 1'b1;
+                else if (esc) begin
+                    if ((ch >= "A" && ch <= "Z") || (ch >= "a" && ch <= "z")) esc = 1'b0;
+                end else begin
+                    last = {"ch" if n == 1 else f"{{last[8*{n}-9:0], ch}}"};
+                    if (last == DONE) begin
+                        $display("");
+                        $display("RESULT: PASS chars=%0d cycles=%0d", nchar, cyc);
+                        $finish;
+                    end
+                end
+            end
+        end
+    end
+
+    always @(posedge clk) if (cyc >= max_cycles) begin
+        $display("");
+        $display("RESULT: FAIL timeout chars=%0d cycles=%0d", nchar, cyc);
+        $finish;
+    end
+endmodule
 """
 
 
@@ -134,6 +208,10 @@ set sim_timeout {s.get('gls_timeout_s', 600)}
 
 def fill(prj, dst: Path) -> None:
     cfg = prj.cfg
+    if cfg["generated"].get("soc_tb"):
+        _write(dst / "sim" / f"tb_{cfg['dut']}.v", soc_tb(cfg))
+    if not cfg["rtl"]:                       # project SoC trước bước gen: chưa có RTL, after_gen gọi lại
+        return
     if cfg["generated"]["run_sim"]:
         _write(dst / "sim" / "run_sim.sh", run_sim(cfg), 0o755)
     if "asic" in cfg["steps"] and cfg["generated"]["asic_config"]:

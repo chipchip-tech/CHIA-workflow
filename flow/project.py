@@ -2,6 +2,8 @@
 
 File khai báo là YAML (PyYAML có sẵn trong chia_env vì Ray cần), chỉ chứa số liệu. Hai khoá riêng:
 - `extends: <file.yaml>`: gộp file cha trước (đường dẫn tính từ file đang đọc), file con ghi đè từng khoá lồng.
+- `soc.framework: litex`: project là SoC do LiteX sinh ở bước `gen` (khối litex) thay vì RTL viết tay; RTL và testbench
+  UART do flow sinh trong thư mục chạy (xem flow/README.md, mục SoC).
 - `fpga.hook: <file.py>:<hàm>`: hàm móc `f(fpga_dir, opts) -> (list[str], dict)` thêm tuỳ chọn synth_design (code để
   riêng trong file .py; đường dẫn tính từ file YAML khai báo nó).
 Xem flow/README.md cho mọi trường; DEFAULTS ở dưới là giá trị khi project không ghi. Khoá lạ hoặc sai kiểu bị báo lỗi.
@@ -19,18 +21,31 @@ import yaml
 
 DECL = "project.yaml"
 KIT = Path(__file__).resolve().parent / "kit"
-STEPS = ("sim", "fpga", "asic")
+STEPS = ("gen", "sim", "fpga", "asic")
+SOC_FRAMEWORKS = ("litex", "chipyard")
 
 DEFAULTS = {
     "group": None,                      # thư mục nhóm trong WORK_DIR (mặc định: tên thư mục cha của project)
     "name": None,                       # tên project (mặc định: tên thư mục project)
     "dut": None,                        # BẮT BUỘC: module top của RTL
     "title": "",                        # một dòng mô tả, hiện trên trang status
-    "steps": list(STEPS),               # bước bật: sim bắt buộc; fpga, asic tuỳ chọn
-    "src_dirs": ["rtl", "sim", "fpga", "asic"],
+    "steps": None,                      # bước bật: sim bắt buộc; fpga, asic tuỳ chọn; gen khi có soc.framework
+                                        # (mặc định: [sim, fpga, asic], project SoC: [gen, sim])
+    "src_dirs": ["rtl", "sim", "fpga", "asic", "soc"],
     "rtl": None,                        # file RTL theo thứ tự đọc (tính từ project); mặc định rtl/*.v, rtl/*.sv
     "include_dirs": ["rtl"],            # thư mục `include (file .svh/.vh để ở đây)
     "clocks": [{"port": "clk", "period_ns": 10.0}],   # clock đầu tiên là clock chính (FPGA, ASIC)
+    "soc": {                            # SoC sinh bằng framework (bước gen); framework None: project RTL viết tay
+        "framework": None,              # "litex"; "chipyard": chưa làm
+        "cpu": "vexriscv",              # mặc định giống litex_sim: VexRiscv, ROM 128 KiB (BIOS), SRAM 8 KiB, UART, timer
+        "cpu_variant": None,            # None: biến thể mặc định của CPU (VexRiscv: standard)
+        "rom_kib": 128,
+        "sram_kib": 8,
+        "main_ram_kib": 0,              # RAM chính tích hợp (0: không có, BIOS bỏ qua memtest)
+        "uart_baud": 115200,
+        "max_cycles": 50000000,         # testbench UART dừng (FAIL) sau ngần này chu kỳ nếu chưa thấy `done`
+        "done": "litex>",               # chuỗi UART báo xong (dấu nhắc BIOS), tối đa 16 ký tự
+    },
     "sim": {
         "kind": "verilator",            # "verilator": testbench Verilog/SV tự kiểm; "chipyard": chưa làm
         "tb": None,                     # testbench (mặc định sim/tb_<dut>.v hoặc .sv); flow tự sinh sim/run_sim.sh nếu thiếu
@@ -40,6 +55,7 @@ DEFAULTS = {
         "pass_patterns": None,          # regex phải có trong log (mọi mẫu); None: dòng `RESULT: PASS`
         "fail_patterns": [],            # regex không được có trong log
         "fcov_module": None,            # module functional coverage (sim/fcov_<dut>.sv), tuỳ chọn
+        "coverage_toggle": None,        # toggle coverage (chậm: SoC VexRiscv chậm khoảng 19 lần); None: bật, trừ project SoC
         "lint": "errors",               # "strict": -Wall phải sạch; "errors": chỉ chặn lỗi, ghi số cảnh báo; False: tắt
         "gls": True,                    # GLS ASIC/FPGA dùng testbench Sim (define GLS) nếu project không có tb GLS riêng
         "gls_timeout_s": 600,           # GLS treo trên netlist (ví dụ testbench chờ mãi) thì dừng sau ngần này giây
@@ -94,6 +110,7 @@ KIT_FILES = {
     "asic/signoff.tcl": "asic/signoff.tcl",
     "asic/render_gds.py": "asic/render_gds.py",
     "asic/gls/cells_extra.v": "platforms/{platform}/cells_extra.v",
+    "soc/litex_gen.py": "soc/litex_gen.py",
 }
 
 
@@ -174,6 +191,11 @@ class Project:
         c["name"] = c["name"] or self.dir.name
         # projects/<tên>/: nhóm là chính tên project; projects/<nhóm>/<tên>/ (như demo-alu): nhóm là thư mục cha.
         c["group"] = c["group"] or (c["name"] if self.dir.parent.name == "projects" else self.dir.parent.name)
+        soc = c["soc"]["framework"]
+        if c["steps"] is None:
+            c["steps"] = ["gen", "sim"] if soc else ["sim", "fpga", "asic"]
+        if soc and not c["dut"]:
+            c["dut"] = f"{soc}_soc"
         self.cfg = c
         self._resolve()
         self._check()
@@ -182,6 +204,15 @@ class Project:
         """Điền các giá trị suy ra từ cây project (để task trên worker chỉ cần đọc cfg)."""
         c, d = self.cfg, self.dir
         s, f = c["sim"], c["fpga"]
+        soc = c["soc"]["framework"]
+        if soc:                                          # RTL do bước gen sinh vào <run_dir>/rtl (after_gen điền)
+            c["rtl"], c["include_dirs"] = [], []
+            if s["pass_patterns"] is None:
+                s["pass_patterns"] = ["BIOS CRC passed", "^RESULT: PASS"]
+                s["fail_patterns"] = list(s["fail_patterns"]) + ["^RESULT: FAIL"]
+            s["plusargs"] = {"max_cycles": c["soc"]["max_cycles"], **s["plusargs"]}
+        if s["coverage_toggle"] is None:
+            s["coverage_toggle"] = not soc
         if c["rtl"] is None:
             c["rtl"] = sorted(p.relative_to(d).as_posix() for ext in ("v", "sv") for p in (d / "rtl").glob(f"*.{ext}"))
         if s["lint"] is True:
@@ -190,6 +221,9 @@ class Project:
         if s["tb"] is None:
             s["tb"] = next((f"sim/tb_{c['dut']}.{x}" for x in ("v", "sv") if (d / f"sim/tb_{c['dut']}.{x}").is_file()),
                            f"sim/tb_{c['dut']}.v")
+        soc_tb = bool(soc) and not (d / s["tb"]).is_file()      # project SoC không có testbench: flow sinh tb UART
+        if soc_tb:
+            s["dut_instance"] = s["dut_instance"] or "dut"
         if s["dut_instance"] is None and (d / s["tb"]).is_file():
             text = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", (d / s["tb"]).read_text(errors="replace"), flags=re.S))
             m = re.search(rf"\b{re.escape(c['dut'])}\s+(?:#\s*\(.*?\)\s*)?(\w+)\s*\(", text, re.S)
@@ -203,7 +237,8 @@ class Project:
             f["period_ns"] = float(c["clocks"][0]["period_ns"])
         c["generated"] = {"run_sim": not (d / "sim" / "run_sim.sh").is_file(),
                           "asic_config": not (d / "asic" / "config.mk").is_file(),
-                          "gls_from_sim": not (d / "asic" / "gls" / f"tb_gls_{c['dut']}.v").is_file()}
+                          "gls_from_sim": not (d / "asic" / "gls" / f"tb_gls_{c['dut']}.v").is_file(),
+                          "soc_tb": soc_tb}
 
     def _check(self) -> None:
         c, err = self.cfg, []
@@ -214,20 +249,36 @@ class Project:
             if not isinstance(k, dict) or not isinstance(k.get("port"), str) or isinstance(per, bool) \
                     or not isinstance(per, (int, float)) or per <= 0:
                 err.append(f"clocks: mỗi clock cần port (chuỗi) và period_ns (số > 0): {k}")
+        soc = c["soc"]["framework"]
         bad = [s for s in c["steps"] if s not in STEPS]
         if bad or "sim" not in c["steps"]:
             err.append(f"steps phải gồm sim và thuộc {STEPS} (đang là {c['steps']})")
+        if soc is not None and soc not in SOC_FRAMEWORKS:
+            err.append(f"soc.framework phải là một trong {SOC_FRAMEWORKS} (đang là {soc!r})")
+        elif soc == "chipyard":
+            err.append("soc.framework=chipyard chưa làm (mới có litex)")
+        elif soc:
+            if "gen" not in c["steps"]:
+                err.append("project SoC (soc.framework) phải có bước gen trong steps")
+            if any(x in c["steps"] for x in ("fpga", "asic")):
+                err.append("project SoC mới chạy được gen và sim (fpga, asic cho SoC là việc sau)")
+            if not re.fullmatch(r'[ -!#-\[\]-~]{1,16}', str(c["soc"]["done"])):
+                err.append("soc.done phải dài 1-16 ký tự in được, không có \" hay \\")
+        elif "gen" in c["steps"]:
+            err.append("bước gen cần soc.framework (litex)")
         if c["sim"]["kind"] != "verilator":
             err.append(f"sim.kind={c['sim']['kind']!r} chưa hỗ trợ (mới có 'verilator'; 'chipyard' là việc sau)")
         if "fpga" in c["steps"] and not c["fpga"]["part"]:
             err.append("bật fpga nhưng thiếu fpga.part")
-        if not c["rtl"]:
+        if not c["rtl"] and not soc:
             err.append("không có file RTL (rtl/*.v, rtl/*.sv hoặc trường rtl)")
         for r in c["rtl"]:
             if not (self.dir / r).is_file():
                 err.append(f"không có {r}")
-        if not (self.dir / c["sim"]["tb"]).is_file():
+        if not (self.dir / c["sim"]["tb"]).is_file() and not c["generated"]["soc_tb"]:
             err.append(f"không có testbench {c['sim']['tb']} (đặt sim.tb)")
+        if not isinstance(c["sim"]["coverage_toggle"], bool):
+            err.append("sim.coverage_toggle phải là true/false")
         for m in c["sim"]["metrics"]:
             if not re.fullmatch(r"[A-Za-z_]\w*", str(m.get("key", ""))) or not m.get("regex"):
                 err.append(f"sim.metrics: mỗi mục cần key (tên biến) và regex: {m}")
@@ -278,7 +329,9 @@ class Project:
         ooc = "_ooc" if self.cfg["fpga"]["mode"] == "ooc" else ""
         for rel, kit_rel in KIT_FILES.items():
             top = rel.split("/")[0]
-            if top not in self.cfg["src_dirs"] or (top != "sim" and top not in self.cfg["steps"]):
+            if top not in self.cfg["src_dirs"] or (top not in ("sim", "soc") and top not in self.cfg["steps"]):
+                continue
+            if top == "soc" and not rel.startswith(f"soc/{self.cfg['soc']['framework']}_"):
                 continue
             target = dst / rel
             k = KIT / kit_rel.format(platform=self.cfg["asic"]["platform"], ooc=ooc)
@@ -287,6 +340,12 @@ class Project:
                 shutil.copy2(k, target)
         from flow import generate
         generate.fill(self, dst)
+
+    def after_gen(self, run_dir: str | Path, gen: dict) -> None:
+        """Sau bước gen: RTL của project là các file gen chép vào <run_dir>/rtl; sinh nốt run_sim.sh (cần danh sách RTL)."""
+        self.cfg["rtl"] = [f"rtl/{f}" for f in gen["rtl"]]
+        from flow import generate
+        generate.fill(self, Path(run_dir))
 
     def prepare_fpga(self, run_dir: str | Path, period_ns: float, variant: str, opts: dict | None = None) -> dict:
         """Ghi các file cố định của lần chạy vào <run_dir>/fpga: clock.xdc (chu kỳ), sources.f (biến thể),

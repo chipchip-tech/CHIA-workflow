@@ -261,6 +261,9 @@ cd ~/CHIA-workflow/examples && chia job submit --working-dir . -- python litex_s
 
 GCC 10.2 của apt (Ubuntu 22.04) build được BIOS. Chưa: nạp bitstream lên board thật.
 
+Khối litex còn chạy bước gen của `flow/` cho project SoC (`soc.framework: litex`, ví dụ `projects/litex-soc/`; xem
+`flow/README.md` mục SoC).
+
 Trước đó, trong sandbox (Ubuntu 24.04, Python 3.13, Verilator
 5.020, GCC 13.2; `docker` giả chạy lệnh tại chỗ; migen lấy từ mirror GitHub vì sandbox chặn `git.m-labs.hk`):
 `setup-litex.sh --verify` chạy hết (3 phút, `VERIFY_OK`, BIOS boot tới `litex>`), `litex_smoke.py --fpga` với Vivado

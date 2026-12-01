@@ -1,5 +1,5 @@
 """orchestrate.py - điều phối task CHIA của một lần chạy: gửi task, đợi (song song khi được), ghi sự kiện cho trang
-status, và ba nhánh Sim / FPGA / ASIC dùng chung cho baseline.py và agent.py.
+status, và các nhánh Gen / Sim / FPGA / ASIC dùng chung cho baseline.py và agent.py.
 
 Mỗi task là một mục trong report["tasks"]: {id, name, label, block, round, state (run|ok|bad), t_submit, t_start,
 t_end, seconds, host}. t_start/t_end lấy từ worker (flow.common.timed), nên timeline đúng cả khi nhiều task chạy cùng lúc.
@@ -14,12 +14,13 @@ from chia.base.ChiaFunction import get
 
 from flow import tasks_asic as A
 from flow import tasks_fpga as F
+from flow import tasks_gen as G
 from flow import tasks_sim as S
 
 # Task -> khối của cluster (resource) chạy nó, và nhãn tiếng Anh cho trang status.
-BLOCK = {"sim_build": "chipyard", "sim_run": "verilator", "fpga_sim": "vivado", "fpga": "vivado",
+BLOCK = {"gen_soc": "litex", "sim_build": "chipyard", "sim_run": "verilator", "fpga_sim": "vivado", "fpga": "vivado",
          "asic_gls": "chipyard", "agent": "claude"}
-LABEL = {"sim_build": "lint + build", "sim_run": "run testbench", "fpga_sim": "xsim (early check)",
+LABEL = {"gen_soc": "SoC + BIOS", "sim_build": "lint + build", "sim_run": "run testbench", "fpga_sim": "xsim (early check)",
          "fpga": "Vivado impl · power · GLS", "asic_synth": "synth", "asic_floorplan": "floorplan",
          "asic_place": "place", "asic_cts": "CTS", "asic_route": "route", "asic_finish": "finish (GDS)",
          "asic_drc": "DRC (KLayout)", "asic_lvs": "LVS (KLayout)", "asic_gls": "gate-level sim", "agent": "Claude"}
@@ -77,8 +78,12 @@ class Runner:
 
 
 # ---------------------------------------------------------------------------
-# Ba nhánh. Mỗi hàm trả {tên task: kết quả}; dừng ở task đầu tiên không qua gate.
+# Các nhánh. Mỗi hàm trả {tên task: kết quả}; dừng ở task đầu tiên không qua gate.
 # ---------------------------------------------------------------------------
+
+def run_gen(R: Runner, d: str, cfg: dict, round_: str | None = None) -> dict:
+    return {"gen_soc": R.run("gen_soc", G.gen_soc.chia_remote(d, cfg), round_)}
+
 
 def run_sim(R: Runner, d: str, cfg: dict, plus: list[str], round_: str | None = None) -> dict:
     sub = {"sim_build": R.run("sim_build", S.sim_build.chia_remote(d, cfg), round_)}

@@ -188,6 +188,8 @@ def main() -> None:
     ap.add_argument("--keep", action="store_true", help="giữ bitstream, checkpoint, netlist của từng lần build")
     args = ap.parse_args()
     prj = Project(args.project)
+    if prj.cfg["soc"]["framework"]:
+        raise SystemExit("LỖI: sweep chưa hỗ trợ project SoC (bước gen)")
     variants = prj.cfg["fpga"]["variants"]
     args.variants = [v.strip() for v in (args.variants or ",".join(variants)).split(",") if v.strip()]
     for v in args.variants:

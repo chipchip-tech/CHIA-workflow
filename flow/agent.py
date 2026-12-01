@@ -656,6 +656,8 @@ def main() -> None:
     args = ap.parse_args()
 
     prj = Project(args.project)
+    if prj.cfg["soc"]["framework"]:
+        raise SystemExit("LỖI: agent chưa hỗ trợ project SoC (bước gen); mới chạy được baseline")
     cfg, scope, tag = prj.cfg, Scope(prj), f"[agent {prj.name}]"
     work = Path(args.work_dir)
     base_dir = Path(args.baseline) if args.baseline else latest_baseline(prj, work)

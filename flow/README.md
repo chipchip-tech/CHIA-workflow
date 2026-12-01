@@ -83,6 +83,30 @@ python flow/clean_runs.py --only my-block
 
 Mặc định chỉ liệt kê; thêm `--yes` để xoá thật.
 
+### SoC sinh bằng framework (bước gen)
+
+Thay vì RTL viết tay, project khai báo `soc.framework: litex` và flow thêm bước **gen** trước Sim. Project mẫu
+`projects/litex-soc/` chỉ có hai dòng khai báo:
+
+```yaml
+soc:
+  framework: litex
+```
+
+- **gen** (khối litex, `flow/tasks_gen.py`): chạy `soc/litex_gen.py` của kit bằng Python của venv LiteX
+  (`$LITEX_DIR/.venv`). SoCCore trên platform chung (cổng `clk`, `rst` mức cao, `serial_tx`, `serial_rx`; CRG không
+  dùng primitive hãng), BIOS biên dịch bằng GCC RISC-V và nạp vào ROM, Verilog top + Verilog CPU (từ
+  `pythondata-cpu-*`) + file `.init` chép vào `<run_dir>/rtl/`. Gate: có Verilog, ROM có BIOS. Sau đó flow sinh
+  `sim/run_sim.sh` theo danh sách RTL vừa có.
+- **sim**: như khối RTL, testbench do flow sinh (`sim/tb_<dut>.v`): clock, reset, giải mã UART 8N1 trên `serial_tx`,
+  in từng ký tự ra log, bỏ mã màu ANSI khi so khớp; `RESULT: PASS` khi thấy `soc.done` (mặc định `litex>`), FAIL khi
+  quá `soc.max_cycles`. Gate mặc định: `BIOS CRC passed` và `RESULT: PASS`. Toggle coverage tắt mặc định
+  (`sim.coverage_toggle`): với VexRiscv nó làm mô phỏng chậm khoảng 19 lần.
+- Khoá `soc`: `cpu` (mặc định `vexriscv`), `cpu_variant`, `rom_kib` (128), `sram_kib` (8), `main_ram_kib` (0),
+  `uart_baud` (115200), `max_cycles` (50 000 000), `done`. `dut` mặc định `litex_soc`, `steps` mặc định `[gen, sim]`.
+  Project có thể tự viết `soc/litex_gen.py` hoặc `sim/tb_<dut>.v` thay bản của kit.
+- Chưa có: FPGA/ASIC cho SoC (khai báo bị từ chối), agent và sweep (từ chối project SoC), `soc.framework: chipyard`.
+
 ### Khi bị chặn
 
 | Hiện tượng | Nguyên nhân thường gặp | Sửa |
@@ -126,19 +150,19 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 | File | Việc |
 |---|---|
 | `project.py` | đọc `<project>/project.yaml` (gộp `extends`, kiểm khoá lạ và kiểu), gộp mặc định, chép nguồn + kit vào thư mục chạy, ghi `clock.xdc`/`sources.f`/`synth_opts.tcl` của FPGA |
-| `orchestrate.py` | gửi task, đợi song song (`ray.wait`), ghi sự kiện cho trang status; ba nhánh `run_sim`, `run_fpga`, `run_asic` dùng chung cho baseline và agent |
-| `tasks_sim.py`, `tasks_fpga.py`, `tasks_asic.py` | các task CHIA và cách đọc kết quả của công cụ |
+| `orchestrate.py` | gửi task, đợi song song (`ray.wait`), ghi sự kiện cho trang status; các nhánh `run_gen`, `run_sim`, `run_fpga`, `run_asic` dùng chung cho baseline và agent |
+| `tasks_gen.py`, `tasks_sim.py`, `tasks_fpga.py`, `tasks_asic.py` | các task CHIA và cách đọc kết quả của công cụ |
 | `baseline.py` | pha 1 |
 | `agent.py` | pha 2 + `results/compare.md`; luật phạm vi sửa và luật nhận/loại |
 | `status.py` | trang status (tiếng Anh): flow có gate, timeline Gantt theo khối, kết quả, log và file. Dùng chung cho mọi project: số ô flow và cột kết quả theo `steps` (1–3 bước), nhãn công cụ và dòng thông tin (DUT, clock, part, platform) lấy từ `project.yaml`, dòng ICG/công suất instance chỉ hiện khi project có, thêm dòng của `sim.metrics` |
 | `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project |
 | `run.py`, `clean_runs.py` | submit + mở trang; dọn `WORK_DIR` |
-| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py`, `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v` |
+| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py`, `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC) |
 
 ## Đồ thị task
 
 ```
-sim_build (chipyard) ─► sim_run (verilator) ─► fpga [fpga_sim trước ở pha 2] (vivado)
+[gen_soc (litex), project SoC] ─► sim_build (chipyard) ─► sim_run (verilator) ─► fpga [fpga_sim trước ở pha 2] (vivado)
   ─► asic_synth ─► floorplan ─► place ─► cts ─► route ─► finish (asic, lần lượt)
        └─► asic_drc ‖ asic_lvs ‖ asic_sta_<corner>… (asic, mỗi task cfg.asic.check_slots = 0,25 slot) ‖ asic_gls (chipyard)
 ```
@@ -225,4 +249,11 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 - 01/12/2026: khai báo chuyển từ `project.py` sang `project.yaml` (`extends`, `fpga.hook`, kiểm khoá lạ/kiểu). Kiểm
   trong sandbox: `cfg` của 3 project đọc từ YAML trùng từng khoá với bản Python (chỉ thêm `fpga.hook`), tuỳ chọn synth
   của hàm móc ALU ở 10/30/70 % trùng (`EXP_SIG`); baseline 3 project chạy lại trên cluster 01/12/2026, người dùng báo chạy được (chưa đối chiếu từng số).
-- Chưa có: nhiều clock, `sim.kind = "chipyard"` (SoC), `flow.sweep` trên cluster.
+- 01/12/2026: bước gen (SoC LiteX, `projects/litex-soc`). Thử trong sandbox (Ray cục bộ, LiteX 2026.08, Verilator 5.020,
+  GCC RISC-V 13.2), `KẾT QUẢ: OK`: gen 3,7 s (BIOS 23 292 byte, ROM 5 823 từ, RTL `litex_soc.v` + `VexRiscv.v`);
+  sim_build 15 s (lint 387 cảnh báo, không lỗi); sim_run 47 s: BIOS CRC passed, tới `litex>` sau 30 906 370 chu kỳ,
+  824 ký tự UART; line 850/965, branch 1027/1190. Phần lớn số chu kỳ là BIOS chờ nạp qua serial (`Timeout`). Lần đầu
+  có toggle coverage: 500 000 chu kỳ mất 14 s (không toggle: 0,74 s), nên tắt toggle cho SoC. Kiểm lại cùng lúc: Sim
+  của ASCON, NoCG, CG ra đúng số cũ; khai báo sai (SoC có fpga, thiếu gen, chipyard, khoá lạ) báo lỗi. Chưa chạy trên
+  cluster.
+- Chưa có: nhiều clock, FPGA/ASIC/agent cho SoC, `soc.framework: chipyard`, `flow.sweep` trên cluster.

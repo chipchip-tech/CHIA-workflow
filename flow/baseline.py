@@ -7,6 +7,7 @@ Chạy từ GỐC repo (job mang theo cả flow/ và project), cluster theo kh�
 Lệnh tiện hơn (submit + trang status trên trình duyệt): python flow/run.py <project> baseline [tham số như trên].
 
 Các bước (mỗi việc là một task CHIA trên khối có resource tương ứng; bước sau chỉ chạy khi bước trước qua gate):
+  Gen   (project SoC, soc.framework) gen_soc (litex: SoC + BIOS → Verilog, chép vào rtl/; flow sinh run_sim.sh theo đó)
   Sim   sim_build (chipyard: lint + Verilator build) → sim_run (verilator: RESULT PASS, coverage, VCD)
   FPGA  fpga (vivado: build.tcl tới bitstream, công suất SAIF, methodology, GLS netlist sau route). WNS/WHS < 0 hay
         methodology có Critical thì ghi "chưa đạt sign-off" nhưng không dừng (ở clock cao baseline có thể chưa đạt;
@@ -30,10 +31,10 @@ from chia.trace.profiler import start_collector, stop_collector
 
 from flow import status as ST
 from flow.common import sha256
-from flow.orchestrate import Runner, asic_merged, first_failed, run_asic, run_fpga, run_sim
+from flow.orchestrate import Runner, asic_merged, first_failed, run_asic, run_fpga, run_gen, run_sim
 from flow.project import Project, parse_kv
 
-NEED = {"sim": [("chipyard", "chipyard"), ("verilator_run", "verilator")], "fpga": [("vivado", "vivado")],
+NEED = {"gen": [("litex", "litex")], "sim": [("chipyard", "chipyard"), ("verilator_run", "verilator")], "fpga": [("vivado", "vivado")],
         "asic": [("asic", "asic"), ("chipyard", "chipyard")]}
 
 
@@ -42,7 +43,7 @@ def check_cluster(steps: list[str], extra: list[tuple[str, str]] = ()) -> None:
     for res, blk in [x for s in steps for x in NEED[s]] + list(extra):
         if not have.get(res):
             raise SystemExit(f"LỖI: cluster không có khối {blk} (resource {res}): bật bằng "
-                             "`python scripts/chia-up-blocks.py --fpga --asic`, hoặc bỏ bước đó")
+                             "`python scripts/chia-up-blocks.py --fpga --asic [--litex]`, hoặc bỏ bước đó")
 
 
 def finish_profile(run_dir: Path, report: dict) -> None:
@@ -69,6 +70,16 @@ def mw(w) -> str:
 def r3(v):
     """Số ns in 3 chữ số thập phân (log gọn); giữ nguyên nếu không phải số."""
     return f"{v:.3f}" if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+
+
+def print_gen(tag: str, g: dict) -> None:
+    if not g.get("ok"):
+        return
+    reg = ", ".join(f"{k} {v['base']} ({v['size'] // 1024} KiB)" for k, v in (g.get("regions") or {}).items())
+    print(f"{tag} gen ({g.get('framework')} {g.get('litex_tag')}): CPU {g.get('cpu')} ({g.get('cpu_variant')}), "
+          f"{g.get('clk_hz', 0) / 1e6:g} MHz, UART {g.get('uart_baud')} baud; bộ nhớ: {reg}", flush=True)
+    print(f"{tag} gen: BIOS {g.get('bios_bytes')} byte (ROM {g.get('rom_words')} từ), RTL {', '.join(g.get('rtl') or [])}"
+          f" (top {g.get('verilog_lines')} dòng), log {g.get('log')}", flush=True)
 
 
 def print_sim(tag: str, sub: dict) -> None:
@@ -157,6 +168,8 @@ def main() -> None:
     stages = [x.strip() for x in (args.stages or ",".join(prj.steps)).split(",") if x.strip()]
     if any(s not in prj.steps for s in stages):
         raise SystemExit(f"LỖI: --stages {stages} có bước project không bật ({prj.steps})")
+    if "gen" in prj.steps and "gen" not in stages:
+        raise SystemExit("LỖI: project SoC phải chạy bước gen (RTL do gen sinh): thêm gen vào --stages")
     run_dir = prj.run_root(args.work_dir) / args.run_id
     if run_dir.exists():
         raise SystemExit(f"LỖI: {run_dir} đã có, chọn --run-id khác")
@@ -194,7 +207,15 @@ def main() -> None:
         return bad is None
 
     ok = True
-    if "sim" in stages:
+    if "gen" in stages:
+        sub = run_gen(R, d, cfg)
+        ok = done(sub)
+        print_gen(tag, sub["gen_soc"])
+        if ok:
+            prj.after_gen(run_dir, sub["gen_soc"])
+            report["rtl_sha256"] = sha256(sorted((run_dir / "rtl").glob("*.v")))
+            write()
+    if ok and "sim" in stages:
         sub = run_sim(R, d, cfg, plus)
         ok = done(sub)
         print_sim(tag, sub)

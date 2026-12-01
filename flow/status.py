@@ -18,10 +18,10 @@ import sys
 import time
 from pathlib import Path
 
-STEPS = ("sim", "fpga", "asic")
-TITLE = {"sim": "Simulation", "fpga": "FPGA", "asic": "ASIC"}
-BLOCKS = ["chipyard", "verilator", "vivado", "asic", "claude"]
-BLOCK_NOTE = {"chipyard": "Verilator build · GLS", "verilator": "simulation runs", "vivado": "synth · P&R · xsim",
+STEPS = ("gen", "sim", "fpga", "asic")
+TITLE = {"gen": "SoC generation", "sim": "Simulation", "fpga": "FPGA", "asic": "ASIC"}
+BLOCKS = ["litex", "chipyard", "verilator", "vivado", "asic", "claude"]
+BLOCK_NOTE = {"litex": "LiteX SoC builder", "chipyard": "Verilator build · GLS", "verilator": "simulation runs", "vivado": "synth · P&R · xsim",
               "asic": "Yosys + OpenROAD + KLayout", "claude": "Claude Code agent"}
 
 e = lambda s: html.escape(str(s))
@@ -29,8 +29,15 @@ e = lambda s: html.escape(str(s))
 
 def tool_of(step: str, cfg: dict) -> str:
     """Công cụ và đích của một bước, lấy từ khai báo project (không ghi cứng theo demo)."""
+    soc = cfg.get("soc") or {}
+    if step == "gen":
+        mem = f"ROM {soc.get('rom_kib')} KiB · SRAM {soc.get('sram_kib')} KiB"
+        fw = {"litex": "LiteX", "chipyard": "Chipyard"}.get(soc.get("framework"), soc.get("framework"))
+        return f"{fw} · {soc.get('cpu')} · {mem}"
     if step == "sim":
         s = cfg.get("sim", {})
+        if soc.get("framework"):
+            return "Verilator · SoC boot over UART"
         return "Verilator · " + ("Chipyard SoC" if s.get("kind") == "chipyard" else "self-checking testbench")
     if step == "fpga":
         f = cfg.get("fpga", {})
@@ -70,6 +77,9 @@ def rows(step: str, cfg: dict) -> list:
     """(nhãn, khoá, hệ số, hướng tốt: +1 lớn hơn tốt, -1 nhỏ hơn tốt, 0 trung tính, ns: in hiệu tuyệt đối)."""
     inst = (cfg.get("fpga") or {}).get("power_instance") or "instance"
     return {
+        "gen": [("BIOS (bytes)", "bios_bytes", 1, 0, False), ("ROM words", "rom_words", 1, 0, False),
+                ("Top Verilog (lines)", "verilog_lines", 1, 0, False), ("Clock (Hz)", "clk_hz", 1, 0, False),
+                ("UART (baud)", "uart_baud", 1, 0, False)],
         "sim": [("Functional coverage (bins)", "fcov", 1, 0, False), ("Line coverage (DUT)", "cov_line_s", 1, 0, False),
                 ("Toggle coverage (DUT)", "cov_toggle_s", 1, 0, False),
                 ("Branch coverage (DUT)", "cov_branch_s", 1, 0, False), ("Checks", "checked", 1, +1, False),
@@ -271,7 +281,13 @@ def gates(step: str, steps: dict, running: set[str], baseline: bool) -> list[tup
         return _g(steps.get(task), cond, ok_txt, bad_txt, warn)
 
     out = []
-    if step == "sim":
+    if step == "gen":
+        g = steps.get("gen_soc") or {}
+        out.append(("SoC Verilog", *st("gen_soc", lambda x: bool(x.get("rtl")),
+                                       f"{len(g.get('rtl') or [])} files", "failed")))
+        out.append(("BIOS in ROM", *st("gen_soc", lambda x: (x.get("rom_words") or 0) > 0 if x.get("rtl") else None,
+                                       f"{fmt(g.get('bios_bytes'))} bytes", "empty")))
+    elif step == "sim":
         b, r = steps.get("sim_build") or {}, steps.get("sim_run") or {}
         strict = b.get("lint_mode", "strict") == "strict"
         out.append(("Lint clean (-Wall)" if strict else "Lint, no errors (-Wall)",
@@ -363,7 +379,7 @@ def step_card(step: str, cfg: dict, state: str, gs: list, blocks: list[str], hea
             + (f'<div class="headline">{e(headline)}</div>' if headline else "") + "</div>")
 
 
-STEP_BLOCKS = {"sim": ["chipyard", "verilator"], "fpga": ["vivado"], "asic": ["asic", "chipyard"]}
+STEP_BLOCKS = {"gen": ["litex"], "sim": ["chipyard", "verilator"], "fpga": ["vivado"], "asic": ["asic", "chipyard"]}
 
 
 def flow_html(cards: list[str]) -> str:
@@ -495,9 +511,14 @@ def render_baseline(report: dict, final: bool) -> str:
         state = step_state(gs)
         if report.get("stopped_at") and state == "wait":
             state = "wait"
-        m = (steps.get("sim_run") if step == "sim" else steps.get("fpga") if step == "fpga" else steps.get("asic")) or {}
+        m = (steps.get("gen_soc") if step == "gen" else steps.get("sim_run") if step == "sim" else
+             steps.get("fpga") if step == "fpga" else steps.get("asic")) or {}
         head = ""
-        if step == "sim" and m.get("ok"):
+        if step == "gen" and m.get("ok"):
+            head = f'{m.get("cpu")} · {", ".join(m.get("rtl") or [])}'
+        elif step == "sim" and m.get("ok") and (cfg.get("soc") or {}).get("framework"):
+            head = f'booted in {fmt(m.get("cycles"))} cycles · {fmt(m.get("chars"))} UART chars'
+        elif step == "sim" and m.get("ok"):
             head = (f'coverage {m.get("fcov_hit")}/{m.get("fcov_total")} bins · {fmt(m.get("checked"))} checks'
                     if m.get("fcov_hit") is not None else
                     f'line {m.get("cov_line")}/{m.get("cov_line_total")} · branch {m.get("cov_branch")}/'

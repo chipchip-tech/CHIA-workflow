@@ -15,16 +15,17 @@ RESULT_RE = re.compile(r"^RESULT: (PASS|FAIL) (.*)$", re.M)
 
 def judge_log(out: str, cfg: dict) -> tuple[bool, str | None, dict]:
     """PASS/FAIL của testbench theo khai báo project: sim.pass_patterns (mọi mẫu phải có) và sim.fail_patterns (không
-    mẫu nào được có); không khai báo thì theo dòng `RESULT: PASS|FAIL k=v ...`. Trả (đạt, dòng kết quả, các cặp k=v)."""
+    mẫu nào được có); không khai báo thì theo dòng `RESULT: PASS|FAIL k=v ...`. Trả (đạt, dòng kết quả, các cặp k=v của
+    dòng RESULT nếu có)."""
     s = cfg["sim"]
+    m = RESULT_RE.search(out)
+    fields = dict(kv.split("=", 1) for kv in m.group(2).split() if "=" in kv) if m else {}
     if s.get("pass_patterns"):
         miss = [p for p in s["pass_patterns"] if not re.search(p, out, re.M)]
         bad = [m.group(0) for p in s.get("fail_patterns") or [] for m in [re.search(p, out, re.M)] if m]
         txt = f"PASS ({len(s['pass_patterns'])}/{len(s['pass_patterns'])} pass patterns)" if not miss and not bad else \
             "FAIL: " + "; ".join(([f"missing /{p}/" for p in miss]) + [f"found {b!r}" for b in bad])
-        return not miss and not bad, txt, {}
-    m = RESULT_RE.search(out)
-    fields = dict(kv.split("=", 1) for kv in m.group(2).split() if "=" in kv) if m else {}
+        return not miss and not bad, txt, fields
     return bool(m) and m.group(1) == "PASS", (m.group(0) if m else None), fields
 
 
