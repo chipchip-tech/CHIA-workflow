@@ -11,7 +11,7 @@
 #
 # Verilator build từ nguồn (bản Ubuntu 22.04 là 4.038, quá cũ cho litex_sim). GCC RISC-V lấy từ apt, như
 # `litex_setup.py --gcc=riscv` làm trên Debian/Ubuntu.
-# Chưa build image này thật (sandbox không kéo được chia-chisel-build); các lệnh LiteX đã thử trong sandbox 01/12/2026.
+# Build thật trên máy người dùng 01/12/2026; khối litex chạy litex_smoke.py --fpga ra KẾT QUẢ: OK.
 ARG BASE=ghcr.io/ucb-bar/chia-chisel-build:latest
 FROM ${BASE}
 

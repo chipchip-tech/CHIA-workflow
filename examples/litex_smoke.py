@@ -16,9 +16,8 @@ LiteX chạy bằng Python của venv `$LITEX_DIR/.venv` (scripts/setup-litex.sh
 Mọi file ghi vào <WORK_DIR>/litex-smoke/<thời điểm>/ (WORK_DIR mount cùng đường dẫn vào mọi khối).
 Chạy từ thư mục chứa file này:
   chia job submit --working-dir . -- python litex_smoke.py [--fpga] [--cpu vexriscv] [--work-dir ~/chia_demo]
-Xong khi in `KẾT QUẢ: OK`. Kiểm trong sandbox (ngoài CHIA, 01/12/2026): lệnh sim boot tới `litex>`, lệnh xuất Arty ra
-tcl + build_digilent_arty.sh, ROM có BIOS (Vivado giả), LiteX trong LITEX_DIR dựng bằng
-setup-litex.sh. Chưa chạy qua CHIA.
+Xong khi in `KẾT QUẢ: OK`. Chạy thật qua CHIA 01/12/2026 với `--fpga`: sim tới `litex>` sau 8 s, ROM 7 355 từ BIOS,
+bitstream Arty 1,9 phút, WNS 0,605 / WHS 0,047 ns, `KẾT QUẢ: OK` (docs/cluster-blocks.md mục 6).
 """
 from __future__ import annotations
 

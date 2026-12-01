@@ -15,7 +15,7 @@
 #     --verify   chạy litex_sim VexRiscv tới dấu nhắc BIOS `litex>` (khoảng 1 phút), in VERIFY_OK
 # Cần mạng tới github.com và git.m-labs.hk (migen).
 #
-# Chưa chạy thật. Trong sandbox (01/12/2026, ngoài docker) các bước 1-3 và --verify chạy được với tag 2026.08.
+# Chạy thật trên máy người dùng 01/12/2026 (tag 2026.08, VERIFY_OK); xem docs/cluster-blocks.md mục 6.
 set -euo pipefail
 
 IMAGE="chia-litex:latest"

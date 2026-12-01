@@ -18,7 +18,7 @@ Mọi công cụ nằm trong `~/tools` trên host và được mount vào contai
 | `claude` | `claude_creds` | `chia-claude-code` + mount Chipyard **chỉ đọc** | bật (`--no-claude` để tắt) | ✅ (project rocket-fmax); mount Chipyard thêm 15/11/2026, chưa chạy thật |
 | `vivado` | `vivado` | `chia-chisel-build` + mount Chipyard + `~/tools/Xilinx` | tắt (`--fpga`) | ✅ 1.15.0: `vivado v2025.1` trong worker; flow `fpga/` Arty A7-100T ra bitstream trong cùng image (mục 4, 14/11/2026) |
 | `asic` | `asic` | `chia-orfs` tự build + mount `~/tools/OpenROAD-flow-scripts` | tắt (`--asic`) | ✅ `blocks_smoke.py` thấy openroad/yosys, `flow_writable` (08/11/2026) |
-| `litex` | `litex` | `chia-litex` tự build (`chia-chisel-build` + Verilator, GCC RISC-V) + mount `~/tools/litex` | tắt (`--litex`) | ⏳ chưa chạy thật; `setup-litex.sh --verify` và `litex_smoke.py` đã thử ngoài CHIA trong sandbox (mục 6) |
+| `litex` | `litex` | `chia-litex` tự build (`chia-chisel-build` + Verilator, GCC RISC-V) + mount `~/tools/litex` | tắt (`--litex`) | ✅ chạy thật 01/12/2026: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK` (mục 6) |
 
 File liên quan:
 
@@ -249,7 +249,19 @@ cd ~/CHIA-workflow/examples && chia job submit --working-dir . -- python litex_s
   vivado chạy `build_digilent_arty.sh` do LiteX sinh. Kết quả trong `~/chia_demo/litex-smoke/<thời điểm>/`. Xong khi in
   `KẾT QUẢ: OK`.
 
-Kiểm chứng (01/12/2026): chưa build image, chưa chạy qua CHIA. Trong sandbox (Ubuntu 24.04, Python 3.13, Verilator
+**Chạy thật trên máy người dùng (01/12/2026):** build image, `setup-litex.sh --verify`, `chia-up-blocks.py --fpga --asic
+--litex` (6 khối lên), rồi `litex_smoke.py --fpga` qua job CHIA ra `KẾT QUẢ: OK`:
+
+| Bước | Kết quả |
+|---|---|
+| probe | Python 3.10.19 (venv), GCC RISC-V 10.2.0, Verilator 5.020, meson 1.12.1, tag 2026.08 (litex `b6ae9e0`, litex-boards `e430792`, vexriscv `642ecfe`, migen `4c2ae8d`) |
+| sim | VexRiscv, ROM 128 KiB, SRAM 8 KiB, BIOS CRC passed, tới `litex>` sau 8 s |
+| xuất Arty A7-100T | rc 0, ROM 7 355 từ BIOS |
+| bitstream (khối vivado, Vivado 2025.1) | rc 0, 1,9 phút, `.bit` 3 825 914 byte, WNS 0,605 ns, WHS 0,047 ns |
+
+GCC 10.2 của apt (Ubuntu 22.04) build được BIOS. Chưa: nạp bitstream lên board thật.
+
+Trước đó, trong sandbox (Ubuntu 24.04, Python 3.13, Verilator
 5.020, GCC 13.2; `docker` giả chạy lệnh tại chỗ; migen lấy từ mirror GitHub vì sandbox chặn `git.m-labs.hk`):
 `setup-litex.sh --verify` chạy hết (3 phút, `VERIFY_OK`, BIOS boot tới `litex>`), `litex_smoke.py --fpga` với Vivado
 giả ra `KẾT QUẢ: OK` (sim 19 s, ROM 7 067 từ BIOS, tcl trỏ vào `LITEX_DIR`). Trên máy người dùng image là Ubuntu 22.04
