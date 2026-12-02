@@ -81,4 +81,9 @@ python flow/run.py projects/litex-soc-mini baseline
   OpenROAD tự nâng: `GPL-0302 Target density 0.3000 is too low ... Automatically adjusting to uniform density 0.4200`
   (timing-driven nâng tiếp lên 0,436, inflation 0,453). 0,4 cũng dưới 0,42 nên hai điểm chạy cùng một density; giá trị
   dưới 0,42 vô nghĩa với cấu hình này. Judge agent hiện tại sẽ loại cả ba
-  điểm (cell và công suất kém hơn); route time chưa phải tiêu chí. Cấu hình project chưa đổi (vẫn 0,65).
+  điểm (cell và công suất kém hơn); route time chưa phải tiêu chí. Người dùng chọn 0,5: `asic.place_density: 0.5` trong
+  `project.yaml`; cần chạy lại baseline để có mốc mới (chưa chạy).
+- 02/12/2026, đề xuất thay SRAM bằng macro OpenRAM `sky130ram` (chưa làm). Chỉ thay được SRAM: không có macro ROM, ROM
+  giữ dạng logic. Bản 32 bit 1 KiB nằm trong danh sách `BROKEN` của Makefile ORFS, còn dùng được `64x256_8` (2 KiB,
+  64 bit, 419 463 µm²). Macro dựng với `-n` (không characterize, không DRC/LVS): `.lib` là số ước lượng; model Verilog đọc
+  ở cạnh xuống và gán `dout = x` ở cạnh lên. Bước 0: DRC KLayout trên GDS macro một mình bằng deck của ORFS.

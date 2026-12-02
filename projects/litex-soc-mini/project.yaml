@@ -28,5 +28,8 @@ asic:
   # 16 net. Tăng số vòng sửa (biến chuẩn của ORFS, không bỏ gate). Chạy lại 02/12/2026: antenna 0, baseline OK.
   config_extra: ["export SYNTH_MEMORY_MAX_BITS = 65536", "export MAX_REPAIR_ANTENNAS_ITER_DRT = 12"]
   # Baseline 01/12/2026: detailed route còn 12 903 vi phạm (phần lớn short met1) sau 3 vòng thì hết 3600 s.
-  # Giữ utilization 40 / density 0.65 mặc định, chỉ cho mỗi bước make tối đa 8 giờ.
+  # Cho mỗi bước make tối đa 8 giờ. Utilization giữ 40.
   stage_timeout_s: 28800
+  # Sweep 02/12/2026 (README): density 0,65 → 0,5 làm route 4,05 → 1,79 giờ, cell +0,7 %, P +2,3 %, STA tt + OCV setup
+  # 0,96 → 0,34 ns. Dưới 0,42 OpenROAD tự nâng lên (GPL-0302).
+  place_density: 0.5
