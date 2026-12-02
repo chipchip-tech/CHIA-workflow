@@ -59,3 +59,8 @@ python flow/run.py projects/litex-soc-mini baseline
   → 14 rồi hết số vòng mặc định, còn 16 net. Đã thêm `MAX_REPAIR_ANTENNAS_ITER_DRT = 12` vào `config_extra`; chưa chạy lại.
   Global route (5 s) không overflow: usage met1 46,0 %, met2 51,3 %, met3 17,2 %, met4 29,7 %, wirelength 2,86 m. Detailed
   route chậm vì mật độ chân pin cục bộ (khối flop SRAM + mux), không phải thiếu track toàn die.
+- 02/12/2026 07:32, chạy lại với `MAX_REPAIR_ANTENNAS_ITER_DRT = 12` (`baseline-20261202-073204`, **`KẾT QUẢ: OK`**,
+  15 task, 271 phút): gen, Sim, FPGA trùng từng số. ASIC: route 14 574 s (4,05 giờ, thêm khoảng 58 phút cho các vòng
+  sửa antenna), router DRC 0, antenna 0; finish 48 s, cell 528 173 µm², die 1 159 080 µm² (util 45,9 %), 29 580 cell,
+  setup WS 1,908 / hold WS 0,341 ns, P 99,6 mW. Sign-off chạy song song: DRC KLayout sạch (435 s), LVS khớp (1 324 s,
+  KLayout một luồng), STA tt setup 1,908 ns, tt + OCV 10 % setup 0,96 / hold 0,121 ns, GLS ASIC PASS (91 s).
