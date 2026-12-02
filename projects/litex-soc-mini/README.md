@@ -64,3 +64,5 @@ python flow/run.py projects/litex-soc-mini baseline
   sửa antenna), router DRC 0, antenna 0; finish 48 s, cell 528 173 µm², die 1 159 080 µm² (util 45,9 %), 29 580 cell,
   setup WS 1,908 / hold WS 0,341 ns, P 99,6 mW. Sign-off chạy song song: DRC KLayout sạch (435 s), LVS khớp (1 324 s,
   KLayout một luồng), STA tt setup 1,908 ns, tt + OCV 10 % setup 0,96 / hold 0,121 ns, GLS ASIC PASS (91 s).
+- 02/12/2026: chọn hướng 1 để route nhanh hơn: quét `PLACE_DENSITY` 0,5 và 0,4 (util giữ 40, đủ gate), so với baseline
+  0,65. Lệnh: `python flow/run.py projects/litex-soc-mini sweep asic --values 0.5,0.4`. Chưa chạy.

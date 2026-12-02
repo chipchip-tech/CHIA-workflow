@@ -117,7 +117,8 @@ soc:
   rồi hook `init_mems` make firmware và nạp `fw.bin` vào ROM. Gate mặc định khi có firmware: `RESULT: PASS`; project đặt
   thêm dòng kiểm trong `sim.pass_patterns`. `soc.identifier: false` bỏ khối identifier. Project mẫu
   `projects/litex-soc-mini/`.
-- Chưa có: vỏ board cho SoC, agent và sweep (từ chối project SoC), `soc.framework: chipyard`.
+- Chưa có: vỏ board cho SoC, agent và sweep FPGA cho SoC (từ chối project SoC), `soc.framework: chipyard`. Sweep ASIC
+  chạy được với SoC (lấy RTL từ baseline).
 
 ### Khi bị chặn
 
@@ -146,6 +147,9 @@ python flow/run.py <project> agent [--rounds 2] [--steps sim,fpga,asic] [--basel
 python flow/run.py <project> sweep fmax|power [--period 5.3] [--values 10,30]
 ```
 ```bash
+python flow/run.py <project> sweep asic --values 0.5,0.4 [--var PLACE_DENSITY] [--from <baseline run_dir>]
+```
+```bash
 python flow/run.py show <run_dir>
 ```
 ```bash
@@ -167,7 +171,7 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 | `baseline.py` | pha 1 |
 | `agent.py` | pha 2 + `results/compare.md`; luật phạm vi sửa và luật nhận/loại |
 | `status.py` | trang status (tiếng Anh): flow có gate, timeline Gantt theo khối, kết quả, log và file. Dùng chung cho mọi project: số ô flow và cột kết quả theo `steps` (1–3 bước), nhãn công cụ và dòng thông tin (DUT, clock, part, platform) lấy từ `project.yaml`, dòng ICG/công suất instance chỉ hiện khi project có, thêm dòng của `sim.metrics` |
-| `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project |
+| `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project; quét ASIC: một biến ORFS trên bản baseline (02/12/2026, thử trong sandbox với `run_asic` giả, chưa chạy trên cluster): mỗi điểm chép baseline, chỉ đổi dòng `export <VAR>` của `asic/config.mk`, chạy đủ ASIC và gate, các điểm chạy lần lượt để thời gian route so được; bảng có dòng baseline, số vi phạm DRT mỗi vòng |
 | `run.py`, `clean_runs.py` | submit + mở trang; dọn `WORK_DIR` |
 | `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py`, `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC) |
 
