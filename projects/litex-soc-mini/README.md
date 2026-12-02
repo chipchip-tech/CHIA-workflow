@@ -65,4 +65,18 @@ python flow/run.py projects/litex-soc-mini baseline
   setup WS 1,908 / hold WS 0,341 ns, P 99,6 mW. Sign-off chạy song song: DRC KLayout sạch (435 s), LVS khớp (1 324 s,
   KLayout một luồng), STA tt setup 1,908 ns, tt + OCV 10 % setup 0,96 / hold 0,121 ns, GLS ASIC PASS (91 s).
 - 02/12/2026: chọn hướng 1 để route nhanh hơn: quét `PLACE_DENSITY` 0,5 và 0,4 (util giữ 40, đủ gate), so với baseline
-  0,65. Lệnh: `python flow/run.py projects/litex-soc-mini sweep asic --values 0.5,0.4`. Chưa chạy.
+  0,65. Lệnh: `python flow/run.py projects/litex-soc-mini sweep asic --values 0.5,0.4`.
+- 02/12/2026, sweep `PLACE_DENSITY` chạy thật (0,3, 0,4, 0,5; mọi điểm qua đủ gate: antenna 0, DRC KLayout sạch, LVS khớp,
+  GLS ASIC PASS):
+
+  | PLACE_DENSITY | Route | ASIC tổng | Vòng DRT | Cell µm² | Cell | Setup WS | STA tt+OCV setup | P mW |
+  |---|---|---|---|---|---|---|---|---|
+  | 0,65 (baseline) | 4,05 h | 4,47 h | 105 | 528 173 | 29 580 | 1,908 | 0,960 | 99,6 |
+  | 0,5 | 1,79 h | 2,22 h | 42 | 532 108 | 30 010 | 1,397 | 0,341 | 101,9 |
+  | 0,4 | 1,87 h | 2,30 h | 46 | 530 862 | 29 850 | 1,425 | 0,417 | 101,6 |
+  | 0,3 | 1,85 h | 2,27 h | 46 | 530 862 | 29 850 | 1,425 | 0,417 | 101,6 |
+
+  Die giữ 1 159 080 µm² (do `CORE_UTILIZATION`). Route nhanh gấp 2,2 lần, đổi lại cell +0,5–0,7 %, công suất +2 %, slack
+  setup tt + OCV còn 0,34–0,42 ns (baseline 0,96). Điểm 0,3 và 0,4 ra trùng từng số: nhiều khả năng OpenROAD nâng density
+  thấp hơn mật độ đều của thiết kế lên cùng một giá trị (chưa kiểm log `3_3_place_gp`). Judge agent hiện tại sẽ loại cả ba
+  điểm (cell và công suất kém hơn); route time chưa phải tiêu chí. Cấu hình project chưa đổi (vẫn 0,65).
