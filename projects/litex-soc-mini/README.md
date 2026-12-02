@@ -77,6 +77,8 @@ python flow/run.py projects/litex-soc-mini baseline
   | 0,3 | 1,85 h | 2,27 h | 46 | 530 862 | 29 850 | 1,425 | 0,417 | 101,6 |
 
   Die giữ 1 159 080 µm² (do `CORE_UTILIZATION`). Route nhanh gấp 2,2 lần, đổi lại cell +0,5–0,7 %, công suất +2 %, slack
-  setup tt + OCV còn 0,34–0,42 ns (baseline 0,96). Điểm 0,3 và 0,4 ra trùng từng số: nhiều khả năng OpenROAD nâng density
-  thấp hơn mật độ đều của thiết kế lên cùng một giá trị (chưa kiểm log `3_3_place_gp`). Judge agent hiện tại sẽ loại cả ba
+  setup tt + OCV còn 0,34–0,42 ns (baseline 0,96). Điểm 0,3 và 0,4 ra trùng từng số: log `3_3_place_gp` của điểm 0,3 xác nhận
+  OpenROAD tự nâng: `GPL-0302 Target density 0.3000 is too low ... Automatically adjusting to uniform density 0.4200`
+  (timing-driven nâng tiếp lên 0,436, inflation 0,453). 0,4 cũng dưới 0,42 nên hai điểm chạy cùng một density; giá trị
+  dưới 0,42 vô nghĩa với cấu hình này. Judge agent hiện tại sẽ loại cả ba
   điểm (cell và công suất kém hơn); route time chưa phải tiêu chí. Cấu hình project chưa đổi (vẫn 0,65).
