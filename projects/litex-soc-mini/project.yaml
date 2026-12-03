@@ -33,6 +33,12 @@ asic:
   # Sweep 02/12/2026 (README): density 0,65 → 0,5 làm route 4,05 → 1,79 giờ, cell +0,7 %, P +2,3 %, STA tt + OCV setup
   # 0,96 → 0,34 ns. Dưới 0,42 OpenROAD tự nâng lên (GPL-0302).
   place_density: 0.5
+  # Từ 03/12/2026: SRAM 1 KiB là macro OpenRAM của efabless (sky130_sram_macros) thay cho flip-flop, chỉ ở nhánh ASIC
+  # (Sim, FPGA dùng bản hành vi rtl/litex_soc_sram.v). Thư viện ~/tools/sram_lib (README). Không kiểm DRC/LVS bên trong
+  # macro (quyết định của người dùng): DRC bỏ vi phạm trong khung macro, LVS coi macro là hộp đen.
+  sram_macro: sky130_sram_1kbyte_1rw1r_32x256_8
+  # DRC bằng deck precheck efabless (FEOL + BEOL + offgrid) thay deck ORFS (FEOL tắt, gộp lớp pin vào kim loại).
+  drc_deck: precheck
 agent:
   description: >-
     a small LiteX SoC generated from this configuration: VexRiscv CPU (minimal variant), 8 KiB ROM holding the firmware

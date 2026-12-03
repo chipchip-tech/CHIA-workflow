@@ -130,6 +130,26 @@ soc:
   rồi hook `init_mems` make firmware và nạp `fw.bin` vào ROM. Gate mặc định khi có firmware: `RESULT: PASS`; project đặt
   thêm dòng kiểm trong `sim.pass_patterns`. `soc.identifier: false` bỏ khối identifier. Project mẫu
   `projects/litex-soc-mini/`.
+- **Macro SRAM ở nhánh ASIC** (`asic.sram_macro`, `flow/macro.py`, 03/12/2026): thay bộ nhớ `sram` của SoC LiteX bằng
+  macro OpenRAM (sky130) chỉ ở ASIC; quy ước của người dùng: không kiểm DRC/LVS bên trong macro, chỉ kiểm thiết kế
+  của mình. Các bước:
+  - gen: tách khối "Memory sram" khỏi `<dut>.v` ra module `<dut>_sram` (`rtl/<dut>_sram.v`, hành vi giữ nguyên; mẫu
+    khối LiteX khớp chặt, lệch là lỗi). Sim và FPGA dùng bản này.
+  - driver (khi chép nguồn): chép `.gds .lef .v _TT_1p8V_25C.lib` của macro từ `asic.macro_lib/<tên>/` (mặc định
+    `~/tools/sram_lib`, trên máy chạy driver) vào `asic/macro/`; sinh `asic/<dut>_sram_macro.v` (cùng module
+    `<dut>_sram`, gọi macro: cổng 0 đọc/ghi, `csb0 = 0`, `web0 = ~|we`, `wmask0 = we`; cổng 1 tắt), `asic/tapcell.tcl`
+    (cắt row trong halo `asic.macro_halo_um`), `asic/pdn.tcl` (nối `vccd1`/`vssd1` vào VDD/VSS rồi dùng PDN của
+    platform), CDL hộp đen `asic/signoff/<tên>.cdl` (chỉ chân, theo LEF). `config.mk` thay `rtl/<dut>_sram.v` bằng
+    wrapper, thêm `ADDITIONAL_LEFS/LIBS/GDS`, `MACRO_PLACE_HALO`, `TAPCELL_TCL`, `PDN_TCL` (các biến này vào
+    `asic.fixed_vars`). Floorplan kiểm log có dòng `CHIA_MACRO_PDN` (ORFS dùng đúng `pdn.tcl`).
+  - DRC (`asic.drc_deck: precheck`): deck efabless `sky130A_mr.drc` (chép từ `<macro_lib>/decks/`), FEOL + BEOL +
+    offgrid, chạy trên `asic/signoff/<dut>.gds` = GDS cuối có hình pin của cell top chép từ datatype 16 sang 20 (ORFS
+    ghi pin DEF chỉ ra lớp `.pin`; deck precheck chỉ đọc lớp vẽ). Vi phạm có mọi toạ độ nằm trong khung một instance
+    macro bị bỏ và đếm riêng (`drc_in_macro`). Gate: 0 vi phạm còn lại.
+  - LVS: `make lvs` với `CDL_FILE` = CDL platform + CDL hộp đen và bản chép deck Ruby có `blank_circuit` cho tên macro
+    (thường và viết hoa: netlist CDL bị viết hoa), chèn trước `align`; chân của macro bên layout không có trong LEF
+    (body toàn cục `VNB` do deck đặt) bị bỏ. Hai phía đều là circuit "abstract" nên KLayout ghép chân theo tên.
+  - GLS ASIC: thêm model Verilog của macro (bản chép tắt `VERBOSE`).
 - Agent cho SoC: xem Bước 3. Chưa có: vỏ board cho SoC, sweep FPGA cho SoC (từ chối project SoC),
   `soc.framework: chipyard`. Sweep ASIC chạy được với SoC (lấy RTL từ baseline).
 
@@ -186,6 +206,7 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 | `status.py` | trang status (tiếng Anh): flow có gate, timeline Gantt theo khối, kết quả, log và file. Dùng chung cho mọi project: số ô flow và cột kết quả theo `steps` (1–3 bước), nhãn công cụ và dòng thông tin (DUT, clock, part, platform) lấy từ `project.yaml`, dòng ICG/công suất instance chỉ hiện khi project có, thêm dòng của `sim.metrics` |
 | `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project; quét ASIC: một biến ORFS trên bản baseline (02/12/2026, thử trong sandbox với `run_asic` giả, chưa chạy trên cluster): mỗi điểm chép baseline, chỉ đổi dòng `export <VAR>` của `asic/config.mk`, chạy đủ ASIC và gate, các điểm chạy lần lượt để thời gian route so được; bảng có dòng baseline, số vi phạm DRT mỗi vòng |
 | `run.py`, `clean_runs.py` | submit + mở trang; dọn `WORK_DIR` |
+| `macro.py` | macro SRAM ở nhánh ASIC: tách SRAM LiteX, chép file macro, wrapper/tapcell/PDN/CDL hộp đen, lọc DRC trong macro, deck LVS hộp đen |
 | `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py`, `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC) |
 
 ## Đồ thị task
@@ -249,7 +270,9 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `fpga.opts`, `fpga.sweep_opt` | tham số riêng cho hàm móc; opt được `sweep power` quét |
 | `fpga.fixed` | file `.v` trong `fpga/` agent không được sửa (ngoài `fpga_top.v`, `tb_*.v`) |
 | `asic.platform`, `asic.cell_prefix`, `asic.tt_lib`, `asic.corner_glob`, `asic.ocv_derate` | platform ORFS, thư viện tt cho GLS, `.lib` corner thật (nếu có), derate OCV |
-| `asic.fixed_vars` | biến `config.mk` agent không được đổi |
+| `asic.fixed_vars` | biến `config.mk` agent không được đổi (có `asic.sram_macro` thì thêm các biến gắn macro) |
+| `asic.sram_macro`, `asic.macro_lib`, `asic.macro_halo_um` | (SoC LiteX, sky130hd) tên macro OpenRAM thay SRAM ở ASIC, thư viện macro trên máy driver (mặc định `~/tools/sram_lib`), halo quanh macro (µm, mặc định 20) |
+| `asic.drc_deck` | `orfs` (mặc định, `make drc`) hoặc `precheck` (deck efabless `sky130A_mr.drc` trong `<macro_lib>/decks/`, xem mục SoC) |
 | `asic.utilization`, `asic.place_density`, `asic.io_pct`, `asic.config_extra`, `asic.stage_timeout_s` | cho `config.mk`/SDC tự sinh: CORE_UTILIZATION, PLACE_DENSITY, độ trễ vào/ra (tỉ lệ chu kỳ), dòng thêm (ví dụ `export SYNTH_HDL_FRONTEND = slang`); giới hạn giây mỗi task make của ASIC: synth…finish, DRC, LVS, STA (mặc định 3 600) |
 | `agent.description`, `agent.variant`, `agent.sim_hints`, `agent.fpga_wrapper` | đoạn mô tả đưa vào prompt (`fpga_wrapper` dùng được `{en_thr}`… của info) |
 | `agent.fw_keep` | (SoC) tên hàm C trong firmware agent phải giữ nguyên, kèm lời gọi `report` của chúng |
@@ -292,4 +315,8 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
   sim-r2 bỏ phép kiểm timer, LOẠI vì vi phạm luật; fpga-r0/asic-r0 đo lại bản có firmware mới; fpga-r2 đổi knob
   `cpu_variant: lite`, gen ra `VexRiscv_Lite.v`, danh sách RTL cập nhật, Sim PASS rồi mới đo; asic-r1 knob sai giá trị,
   LOẠI. Chưa chạy trên cluster.
-- Chưa có: nhiều clock, `soc.framework: chipyard`, `flow.sweep` trên cluster.
+- 03/12/2026, macro SRAM ở ASIC (`flow/macro.py`, project `litex-soc-mini`), thử trong sandbox: tách SRAM + Sim PASS,
+  RTL + wrapper + model macro PASS, file sinh đúng, baseline giả `KẾT QUẢ: OK`, DRC precheck + lọc trong macro trên GDS
+  tổng hợp, LVS hộp đen (đúng thì khớp, chập net thì không). Chưa chạy trên cluster (synth/floorplan/route với macro,
+  `write_cdl`, GLS netlist thật chưa thử được vì sandbox không có OpenROAD).
+- Chưa có: nhiều clock, `soc.framework: chipyard`, `flow.sweep` trên cluster. Bước `mem` tự sinh macro bằng OpenRAM.

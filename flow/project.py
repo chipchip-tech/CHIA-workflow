@@ -101,6 +101,15 @@ DEFAULTS = {
         "stage_timeout_s": 3600,        # giới hạn giây mỗi task make của ASIC (synth…finish, DRC, LVS, STA)
         "io_pct": 0.2,
         "config_extra": [],             # dòng thêm vào config.mk tự sinh, ví dụ "export SYNTH_HDL_FRONTEND = slang"
+        # Project SoC LiteX: macro SRAM OpenRAM thay bộ nhớ "sram" ở nhánh ASIC (Sim, FPGA giữ bản hành vi tách ra
+        # rtl/<dut>_sram.v). Tên macro = thư mục trong macro_lib có <tên>.gds .lef .v _TT_1p8V_25C.lib (flow/macro.py).
+        # Không kiểm DRC/LVS bên trong macro: DRC bỏ vi phạm nằm trọn trong khung macro, LVS coi macro là hộp đen.
+        "sram_macro": None,
+        "macro_lib": "~/tools/sram_lib",  # thư viện macro trên máy chạy driver (head); file chép vào thư mục chạy
+        "macro_halo_um": 20,            # MACRO_PLACE_HALO và vùng cắt row của tapcell quanh macro
+        # DRC sau finish: "orfs" (`make drc`, deck của platform) hoặc "precheck" (deck efabless sky130A_mr.drc trong
+        # <macro_lib>/decks/, FEOL + BEOL + offgrid, chạy trên GDS đã chép hình pin sang lớp vẽ: asic/signoff/<dut>.gds)
+        "drc_deck": "orfs",
     },
     "agent": {
         "description": "",              # mô tả thiết kế cho prompt
@@ -129,6 +138,9 @@ KIT_FILES = {
     "soc/fw/linker.ld": "soc/fw/linker.ld",
 }
 
+
+# Biến config.mk của phần gắn macro (flow/macro.py config_lines): cố định với agent khi có asic.sram_macro.
+MACRO_VARS = ["ADDITIONAL_LEFS", "ADDITIONAL_LIBS", "ADDITIONAL_GDS", "MACRO_PLACE_HALO", "TAPCELL_TCL", "PDN_TCL"]
 
 # Dict tự do (khoá do project đặt): không kiểm tên khoá bên trong.
 FREE = {("sim", "plusargs"), ("fpga", "variants"), ("fpga", "opts"), ("agent", "soc_knobs")}
@@ -245,6 +257,9 @@ class Project:
             text = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", (d / s["tb"]).read_text(errors="replace"), flags=re.S))
             m = re.search(rf"\b{re.escape(c['dut'])}\s+(?:#\s*\(.*?\)\s*)?(\w+)\s*\(", text, re.S)
             s["dut_instance"] = m.group(1) if m else "dut"
+        if c["asic"]["sram_macro"]:                      # agent ASIC không được bỏ/đổi phần gắn macro của config.mk
+            c["asic"]["fixed_vars"] = [*c["asic"]["fixed_vars"], *[v for v in MACRO_VARS
+                                                                    if v not in c["asic"]["fixed_vars"]]]
         if f["mode"] is None:
             f["mode"] = "board" if (d / "fpga" / "build.tcl").is_file() else "ooc"
         if f["mode"] == "ooc":
@@ -319,6 +334,16 @@ class Project:
                     err.append(f"sim.metrics {m['key']}: regex cần một nhóm (...) chứa số")
             except re.error as ex:
                 err.append(f"sim.metrics {m['key']}: regex lỗi ({ex})")
+        a = c["asic"]
+        if a["drc_deck"] not in ("orfs", "precheck"):
+            err.append(f"asic.drc_deck phải là orfs hoặc precheck (đang là {a['drc_deck']!r})")
+        if a["sram_macro"] is not None:
+            if soc != "litex" or "asic" not in c["steps"]:
+                err.append("asic.sram_macro chỉ dành cho project SoC LiteX có bước asic")
+            if not isinstance(a["sram_macro"], str) or not re.fullmatch(r"[\w.-]+", a["sram_macro"]):
+                err.append(f"asic.sram_macro phải là tên macro (đang là {a['sram_macro']!r})")
+            if a["platform"] != "sky130hd":
+                err.append("asic.sram_macro mới làm cho sky130hd (macro OpenRAM sky130)")
         if c["fpga"]["mode"] not in ("board", "ooc"):
             err.append("fpga.mode phải là board hoặc ooc")
         hook = c["fpga"]["hook"]

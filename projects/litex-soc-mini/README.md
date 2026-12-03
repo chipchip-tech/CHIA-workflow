@@ -25,7 +25,27 @@ rồi `CHIA FW DONE`. Gate Sim: đủ 3 dòng kiểm + `RESULT: PASS`, không c�
 | gen | litex | LiteX dựng SoC, biên dịch thư viện phần mềm (không BIOS), make firmware → `fw.bin` nạp vào ROM, Verilog + `.init` vào `rtl/` |
 | sim | chipyard → verilator | lint, Verilator, testbench UART tới `CHIA FW DONE`; coverage line/branch toàn SoC |
 | fpga | vivado | out-of-context `xc7a100tcsg324-1`, 100 MHz, SAIF + GLS bằng testbench UART trên netlist |
-| asic | asic (GLS ở chipyard) | ORFS sky130hd, ROM/SRAM thành logic/flip-flop (`SYNTH_MEMORY_MAX_BITS = 65536`), utilization 40 %, density 0,65 (mặc định), mỗi bước make tối đa 8 giờ; DRC ‖ LVS ‖ STA ‖ GLS |
+| asic | asic (GLS ở chipyard) | ORFS sky130hd, ROM thành logic, SRAM là macro OpenRAM (mục dưới), utilization 40 %, density 0,5, mỗi bước make tối đa 8 giờ; DRC (deck precheck) ‖ LVS (macro hộp đen) ‖ STA ‖ GLS |
+
+## Macro SRAM ở ASIC
+
+Từ 03/12/2026 (`asic.sram_macro: sky130_sram_1kbyte_1rw1r_32x256_8`, `asic.drc_deck: precheck`). Chỉ nhánh ASIC đổi;
+Sim và FPGA giữ SRAM hành vi. Cơ chế chung nằm ở `flow/macro.py` (mục SoC của `flow/README.md`):
+
+- gen tách khối SRAM của LiteX ra `rtl/litex_soc_sram.v`; ASIC thay file này bằng wrapper `asic/litex_soc_sram_macro.v`
+  gọi macro (cổng 0 đọc/ghi, cổng 1 tắt). Macro 479,8 × 397,5 µm, halo 20 µm.
+- DRC: deck precheck `sky130A_mr.drc` của efabless (FEOL + BEOL), bỏ vi phạm nằm trong macro (đếm riêng), sửa lỗi m3.6
+  ở chân `rst` bằng cách chép hình pin top sang lớp vẽ trước khi kiểm.
+- LVS: macro là hộp đen (chỉ kiểm dây nối vào chân). GLS ASIC dùng model Verilog của macro.
+
+Thư viện trên máy driver (đã có từ bước kiểm macro):
+
+```
+~/tools/sram_lib/
+  decks/sky130A_mr.drc                    # efabless/mpw_precheck
+  sky130_sram_1kbyte_1rw1r_32x256_8/      # efabless/sky130_sram_macros
+    sky130_sram_1kbyte_1rw1r_32x256_8.gds .lef .v _TT_1p8V_25C.lib
+```
 
 ## Lệnh
 
@@ -130,14 +150,14 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
   - Cùng deck precheck trên GDS baseline `baseline-20261203-134352`: 1 vi phạm m3.6 ở chân `rst` (mép phải die): m3
     drawing chỉ là miếng đệm via 0,13 µm², hình pin 70/16 kéo ra mép mà không có drawing bên dưới. Deck ORFS không thấy vì
     gộp mọi datatype lớp 70 (`70/0-4,6-43,45-*`) trước khi tính diện tích. Deck ORFS còn đặt `FEOL = false`: gate DRC
-    hiện chỉ kiểm kim loại và via. Chưa sửa.
+    hiện chỉ kiểm kim loại và via. Sửa cùng ngày: project này đổi sang deck precheck và chép hình pin (mục Macro SRAM).
   - LVS macro bằng KLayout (deck `sky130.lylvs` của OpenRAM): không khớp. Thử trong sandbox (KLayout 0.28.16) gỡ được ba
     lỗi của cách chạy (netlist viết transistor dạng `X...`, deck trích trùng transistor trong `COREID`,
     `device_scaling(1000000)`), còn lỗi phân cấp (transistor bitcell trích ở cấp mảng, body nfet nối net `gnd` toàn cục).
     Log build của macro ghi Netgen `LVS matches` (Magic báo 10 lỗi DRC).
   - **Người dùng chốt: SoC có macro thì bỏ qua DRC/LVS bên trong macro, chỉ kiểm thiết kế của mình.** DRC loại phần bên
-    trong macro, vẫn kiểm phần xung quanh và chỗ nối; LVS coi macro là hộp đen (chỉ kiểm dây nối vào chân). Áp dụng khi
-    làm bước `mem` và thư viện SRAM (chưa làm).
+    trong macro, vẫn kiểm phần xung quanh và chỗ nối; LVS coi macro là hộp đen (chỉ kiểm dây nối vào chân). Đã áp dụng
+    cho macro gắn tay (mục Macro SRAM); bước `mem` tự sinh macro bằng OpenRAM chưa làm.
 - 03/12/2026 16:38, agent `--rounds 1` chạy thật trên cluster (`agent-20261203-163818`), **người dùng dừng giữa asic-r0**
   sau hơn 6 giờ (route vẫn đang giảm vi phạm nhưng còn vài giờ, sau đó còn asic-r1):
   - sim-r1 NHẬN: Claude (466 s) thêm `soc/fw/cov.c`, `cov.h`, gọi 8 phép kiểm mới sau 3 phép kiểm bắt buộc (giữ nguyên):
@@ -150,3 +170,13 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
     hơn thì ROM to hơn và route lâu hơn: chi phí ASIC phụ thuộc kích thước firmware.
   - Sửa sau lần chạy: trang status ghi bước gen là "inside each round" (trước ghi "disabled"), bỏ "toggle None" khi
     toggle coverage tắt.
+- 03/12/2026, macro SRAM ở nhánh ASIC (mục Macro SRAM), thử trong sandbox, **chưa chạy trên cluster**:
+  - gen tách SRAM, Sim PASS sau 121 111 chu kỳ như trước; RTL + wrapper + model macro (Verilator) cũng PASS, cùng số chu
+    kỳ.
+  - `config.mk`, wrapper, `tapcell.tcl`, `pdn.tcl`, CDL hộp đen sinh đúng; baseline giả (task ASIC giả) `KẾT QUẢ: OK`.
+  - DRC precheck trên GDS tổng hợp: lỗi m3.6 kiểu chân `rst` biến mất sau khi chép hình pin; vi phạm trong khung macro
+    bị lọc.
+  - LVS hộp đen (KLayout 0.28.16, deck `sky130hd.lylvs`, GDS tổng hợp có macro + dây nối từng chân): đúng thì khớp,
+    chập hai net vào chân macro thì không khớp. Chân macro ghép theo tên.
+  - Chưa thử được (sandbox không có OpenROAD): synth với `.lib` macro, floorplan (macro placement, PDN nối
+    `vccd1`/`vssd1`, tapcell cắt row), route quanh macro, `write_cdl` với CDL hộp đen, GLS netlist thật. Cần baseline mới.

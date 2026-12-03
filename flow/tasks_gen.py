@@ -4,6 +4,7 @@ gen_soc  khối litex  chạy <run_dir>/soc/litex_gen.py bằng Python của ven
                      của Ray worker): SoCCore + BIOS (GCC RISC-V) → Verilog. Chép Verilog top, Verilog CPU và file .init
                      vào <run_dir>/rtl/ (các khối sau không cần LiteX). Gate: có Verilog top và ROM có BIOS.
                      soc/knobs.json (nếu có, agent FPGA/ASIC ghi): giá trị trong agent.soc_knobs ghi đè mục soc.
+                     asic.sram_macro: tách khối SRAM ra rtl/<dut>_sram.v (flow/macro.py), nhánh ASIC thay bằng macro.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import re
 from chia.base.ChiaFunction import ChiaFunction
 
 from flow.common import profile_info, run_logged, timed
+from flow.macro import split_sram
 
 
 def litex_env() -> tuple[str, str, dict]:
@@ -52,11 +54,19 @@ def gen_soc(run_dir: str, cfg: dict, timeout_s: int = 1800) -> dict:
     m = re.search(r"^GEN_JSON (\{.*\})$", log, re.M)
     info = json.loads(m.group(1)) if m else {}
     ok = rc == 0 and bool(info.get("rtl")) and info.get("rom_words", 0) > 0
+    split = None
+    if ok and cfg["asic"].get("sram_macro") and "asic" in cfg["steps"]:
+        # Nhánh ASIC thay SRAM bằng macro: tách khối SRAM ra module riêng (Sim, FPGA dùng bản hành vi này).
+        split = split_sram(os.path.join(run_dir, "rtl"), f"{cfg['dut']}.v", cfg["dut"])
+        if split["ok"]:
+            info["rtl"] = [*info["rtl"], split["file"]]
+        else:
+            ok, tail = False, f"tách SRAM cho macro lỗi: {split['error']}\n" + tail
     try:
         tag = open(os.path.join(ldir, "LITEX_TAG")).read().strip()
     except OSError:
         tag = None
     profile_info(step="gen_soc", ok=ok, seconds=sec)
     return {"ok": ok, "rc": rc, "seconds": sec, "framework": soc["framework"], "litex_tag": tag, **info,
-            "knobs": {k: params[k] for k in knobs},
+            "knobs": {k: params[k] for k in knobs}, "sram_split": split,
             "log": os.path.join(sd, "gen.log"), "log_tail": tail if not ok else tail[-600:]}

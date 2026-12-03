@@ -3,8 +3,9 @@
 asic_stage(synth|floorplan|place|cts|route|finish)  `make <stage>` của ORFS, WORK_HOME trong thư mục chạy. finish còn đọc
         số liệu (metrics JSON, 6_finish.rpt, netlist), vẽ ảnh layout, và chuẩn bị GLS (model cell Yosys từ .lib tt).
 Sau finish, các kiểm tra sign-off độc lập nhau chạy CÙNG LÚC (mỗi task xin cfg.asic.check_slots của resource asic):
-asic_drc     `make drc`: KLayout chạy bộ luật DRC đầy đủ của platform trên GDS cuối; gate: 0 vi phạm
-asic_lvs     `make lvs`: KLayout so GDS với netlist CDL; gate: khớp
+asic_drc     `make drc`: KLayout chạy bộ luật DRC đầy đủ của platform trên GDS cuối; gate: 0 vi phạm. asic.drc_deck =
+             precheck: deck efabless sky130A_mr.drc (xem _drc_precheck); có macro thì bỏ vi phạm trong khung macro
+asic_lvs     `make lvs`: KLayout so GDS với netlist CDL; gate: khớp. Có asic.sram_macro: macro là hộp đen
 asic_sta     một corner: kit asic/signoff.tcl qua `make run` (SPEF sau route, derate OCV hoặc .lib corner thật);
              gate: setup và hold slack >= 0, có ít nhất một clock
 asic_gls     (khối chipyard) Verilator chạy asic/gls/tb_gls_<dut>.v trên 6_final.v + model cell; gate: RESULT: PASS
@@ -18,6 +19,7 @@ from pathlib import Path
 
 from chia.base.ChiaFunction import ChiaFunction
 
+from flow import macro
 from flow.common import judge_log, num, profile_info, read, run_logged, sh, timed
 
 ORFS_FLOW = "/OpenROAD-flow-scripts/flow"            # trong khối asic (ORFS của host mount vào đây)
@@ -65,6 +67,14 @@ def asic_stage(run_dir: str, cfg: dict, stage: str, timeout_s: int = 3600) -> di
         if rc == 0 and not os.path.isdir(P["results"]):
             res["ok"] = False
             res["log_tail"] = f"make synth xong nhưng không có {P['results']}: ORFS này không nhận WORK_HOME?\n" + tail
+    if stage == "floorplan" and rc == 0 and cfg["asic"].get("sram_macro"):
+        # PDN_TCL của design phải được ORFS dùng (platform đặt PDN_TCL bằng ?=), nếu không chân nguồn macro bỏ ngỏ.
+        logs = " ".join(read(os.path.join(P["logs"], f)) for f in sorted(os.listdir(P["logs"]))
+                        if f.startswith("2_")) if os.path.isdir(P["logs"]) else ""
+        if "CHIA_MACRO_PDN" not in logs + read(os.path.join(P["asic"], "make", "floorplan.log")):
+            res["ok"] = False
+            res["log_tail"] = ("floorplan xong nhưng log không có CHIA_MACRO_PDN: ORFS không dùng asic/pdn.tcl "
+                               "(platform ghi PDN_TCL bằng =?), chân vccd1/vssd1 của macro chưa nối\n" + tail)
     if stage == "finish" and rc == 0:
         res.update(_metrics(P, cfg))
         g = _gls_prep(P, cfg, timeout_s)
@@ -153,6 +163,13 @@ def _gls_prep(P: dict, cfg: dict, timeout_s: int) -> dict:
     rc, out, _ = sh(f"yosys -q -p 'read_liberty -ignore_miss_func {lib}; write_verilog -noattr cells.v' && "
                     f"cp {net} 6_final.v", b, timeout=timeout_s)
     ok = rc == 0 and os.path.isfile(os.path.join(b, "cells.v")) and os.path.isfile(os.path.join(b, "6_final.v"))
+    name = cfg["asic"].get("sram_macro")
+    if ok and name:                    # model Verilog của macro (nhà cung cấp), tắt in từng lần truy cập (VERBOSE)
+        src = read(os.path.join(P["asic"], "macro", f"{name}.v"))
+        mdl, n = re.subn(r"(parameter\s+VERBOSE\s*=\s*)1\b", r"\g<1>0", src)
+        if n != 1:
+            return {"ok": False, "log_tail": f"model {name}.v: không thấy đúng một dòng 'parameter VERBOSE = 1'"}
+        open(os.path.join(b, "macro_model.v"), "w").write(mdl)
     return {"ok": ok, "log_tail": out[-2000:]}
 
 
@@ -160,11 +177,45 @@ def _gls_prep(P: dict, cfg: dict, timeout_s: int) -> dict:
 @timed
 def asic_drc(run_dir: str, cfg: dict, timeout_s: int = 3600) -> dict:
     P = paths(run_dir, cfg)
-    rc, sec, tail = _make(P, "drc", timeout_s, "drc")
-    res = {"rc": rc, "seconds": sec, "log_tail": tail, **_drc_result(P)}
-    res["ok"] = rc == 0 and res["drc_klayout"] == 0
+    if cfg["asic"]["drc_deck"] == "precheck":
+        res = _drc_precheck(P, cfg, timeout_s)
+    else:
+        rc, sec, tail = _make(P, "drc", timeout_s, "drc")
+        res = {"rc": rc, "seconds": sec, "log_tail": tail, "drc_deck": "orfs", **_drc_result(P)}
+    res["ok"] = res["rc"] == 0 and res["drc_klayout"] == 0
+    sec = res["seconds"]
     profile_info(step="asic_drc", ok=res["ok"], seconds=sec)
     return res
+
+
+def _drc_precheck(P: dict, cfg: dict, timeout_s: int) -> dict:
+    """Deck precheck efabless (sky130A_mr.drc: FEOL, BEOL, offgrid) trên GDS cuối đã chép hình pin sang lớp vẽ
+    (asic/signoff/<dut>.gds, KLayout Ruby asic/signoff/pins_drawn.rb). Có macro thì bỏ vi phạm nằm trọn trong khung
+    macro (đếm riêng drc_in_macro)."""
+    sd = os.path.join(P["asic"], "signoff")
+    os.makedirs(sd, exist_ok=True)
+    dut, name = cfg["dut"], cfg["asic"].get("sram_macro") or ""
+    gds, rb = os.path.join(sd, f"{dut}.gds"), os.path.join(sd, "pins_drawn.rb")
+    open(rb, "w").write(macro.PINS_RB)
+    rc, out, s1 = sh(f"klayout -b -r {rb} -rd input={P['results']}/6_final.gds -rd output={gds} -rd top_cell={dut} "
+                     f"-rd macro={name or '-'}", sd, timeout=timeout_s)
+    boxes = [tuple(map(float, ln.split()[2:6])) for ln in out.splitlines() if ln.startswith("MACRO_BBOX ")]
+    pins = {ln.split()[1]: int(ln.split()[2]) for ln in out.splitlines() if ln.startswith("PINS_DRAWN ")}
+    base = {"drc_deck": "precheck", "drc_gds": gds, "drc_pins_drawn": pins, "drc_macro_boxes": boxes}
+    if rc != 0 or "PINS_DONE" not in out or (name and not boxes):
+        return {"rc": rc or 1, "seconds": s1, "drc_klayout": None, "drc_status": "error", **base,
+                "log_tail": "chép hình pin / tìm macro trong GDS lỗi" + (f" (không thấy instance {name})" if name and
+                                                                          not boxes else "") + ":\n" + out[-1500:]}
+    lyrdb = os.path.join(sd, "drc_precheck.lyrdb")
+    rc, sec, tail = run_logged(["klayout", "-b", "-r", os.path.join(sd, macro.PRECHECK_DECK), "-rd", f"input={gds}",
+                                "-rd", f"report={lyrdb}", "-rd", f"top_cell={dut}", "-rd", "feol=true", "-rd",
+                                "beol=true", "-rd", "offgrid=true", "-rd", "thr=4"], sd, timeout_s,
+                               os.path.join(sd, "drc_precheck.log"))
+    if rc != 0 or not os.path.isfile(lyrdb):
+        return {"rc": rc or 1, "seconds": s1 + sec, "drc_klayout": None, "drc_status": "error", **base, "log_tail": tail}
+    f = macro.drc_filter(lyrdb, boxes)
+    return {"rc": 0, "seconds": round(s1 + sec, 2), **base, **f, "drc_lyrdb": lyrdb,
+            "drc_status": "clean" if f["drc_klayout"] == 0 else "violations", "log_tail": tail[-1500:]}
 
 
 def _drc_result(P: dict) -> dict:
@@ -195,7 +246,32 @@ def asic_lvs(run_dir: str, cfg: dict, timeout_s: int = 3600) -> dict:
     """Deck Python in "Congratulations! Netlists match." hoặc "Netlists don't match" và luôn thoát 0, nên phải đọc
     chữ; deck Ruby ghi trạng thái vào 6_lvs.lvsdb. Không có deck thì ORFS ghi "LVS not supported" vào lvsdb."""
     P = paths(run_dir, cfg)
-    rc, sec, tail = _make(P, "lvs", timeout_s, "lvs")
+    extra, name = [], cfg["asic"].get("sram_macro")
+    if name:                                  # macro là hộp đen: CDL chỉ chân + deck có blank_circuit
+        sd = os.path.join(P["asic"], "signoff")
+        rc, out, _ = sh(f"make -s -C {ORFS_FLOW} DESIGN_CONFIG={P['config']} WORK_HOME={P['work']} "
+                        "print-KLAYOUT_LVS_FILE print-CDL_FILE", ORFS_FLOW, timeout=300)
+        v = dict(re.findall(r"^(KLAYOUT_LVS_FILE|CDL_FILE)\s*[:=]\s*(\S+)\s*$", out, re.M))
+        if len(v) != 2 or not all(os.path.isfile(x) for x in v.values()):
+            return {"ok": False, "rc": 1, "seconds": 0, "lvs": "error", "log_tail": "không đọc được KLAYOUT_LVS_FILE/"
+                    f"CDL_FILE của platform (make print-...):\n{out[-1500:]}"}
+        deck = os.path.join(sd, "lvs_macro_blackbox" + os.path.splitext(v["KLAYOUT_LVS_FILE"])[1])
+        pins, _ = macro.lef_pins(Path(P["asic"], "macro", f"{name}.lef"), name)
+        err = macro.lvs_deck(v["KLAYOUT_LVS_FILE"], name, deck, pins)
+        if err:
+            return {"ok": False, "rc": 1, "seconds": 0, "lvs": "error", "log_tail": err}
+        cdl = os.path.join(sd, "cdl_with_macro.cdl")
+        open(cdl, "w").write(read(v["CDL_FILE"]) + "\n" + read(os.path.join(sd, f"{name}.cdl")))
+        extra = [f"KLAYOUT_LVS_FILE={deck}", f"CDL_FILE={cdl}"]
+        # 6_final.cdl do write_cdl -masters $CDL_FILE sinh và chỉ phụ thuộc 6_final.v: bản cũ (không có CDL macro) phải
+        # xoá để make sinh lại với CDL hộp đen.
+        stale = [os.path.join(P["results"], "6_final.cdl"),
+                 os.path.join(P["work"], "objects", os.path.relpath(P["results"], os.path.join(P["work"], "results")),
+                              "6_final_concat.cdl")]
+        for f in stale:
+            if os.path.isfile(f):
+                os.remove(f)
+    rc, sec, tail = _make(P, "lvs", timeout_s, "lvs", extra)
     lvsdb = os.path.join(P["results"], "6_lvs.lvsdb")
     db = read(lvsdb)
     log = read(os.path.join(P["logs"], "6_lvs.log")) + read(os.path.join(P["asic"], "make", "lvs.log"))
@@ -211,6 +287,7 @@ def asic_lvs(run_dir: str, cfg: dict, timeout_s: int = 3600) -> dict:
         st = {"match": "match", "nomatch": "mismatch", "mismatch": "mismatch"}.get(m.group(1), "unknown") if m \
             else "unknown"
     res = {"rc": rc, "seconds": sec, "lvs": st, "lvsdb": lvsdb if os.path.isfile(lvsdb) else None,
+           "lvs_blackbox": [name] if name else [],
            "lvs_log": os.path.join(P["logs"], "6_lvs.log"), "log_tail": tail, "ok": rc == 0 and st == "match"}
     profile_info(step="asic_lvs", ok=res["ok"], seconds=sec)
     return res
@@ -261,8 +338,9 @@ def asic_gls(run_dir: str, cfg: dict, plusargs: list[str], timeout_s: int = 1800
     top = f"tb_{dut}" if os.path.isfile(own) else s["tb_top"]
     inc = "" if os.path.isfile(own) else "--timescale 1ns/1ps -DGLS " + " ".join(
         f"-I{os.path.join(run_dir, d)}" for d in cfg.get("include_dirs", []))
+    mdl = " macro_model.v" if cfg["asic"].get("sram_macro") else ""
     rc, out, sec = sh(f"verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style {inc} "
-                      f"--top-module {top} -Mdir obj -o Vgls {tb} 6_final.v cells.v ../cells_extra.v > build.log 2>&1 && "
+                      f"--top-module {top} -Mdir obj -o Vgls {tb} 6_final.v cells.v ../cells_extra.v{mdl} > build.log 2>&1 && "
                       f"timeout {cfg['sim'].get('gls_timeout_s', 600)} ./obj/Vgls {' '.join(plusargs)} | tee sim.log; "
                       "rc=${PIPESTATUS[0]}; [ $rc = 124 ] && echo 'GLS_TIMEOUT: mô phỏng netlist quá giờ (testbench treo?)'; "
                       "exit $rc", b, timeout=max(timeout_s, int(cfg["sim"].get("gls_timeout_s", 600)) + 1200))

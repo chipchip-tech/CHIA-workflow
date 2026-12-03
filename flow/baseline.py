@@ -128,10 +128,14 @@ def print_asic(tag: str, sub: dict) -> None:
         print(f"{tag} mô phỏng gate-level ASIC: {sub['asic_gls'].get('gls_result')}", flush=True)
     if "asic_drc" in sub:
         d = sub["asic_drc"]
-        print(f"{tag} drc (KLayout): {d.get('drc_status')} {d.get('drc_klayout')} vi phạm {d.get('drc_rules') or ''}",
-              flush=True)
+        print(f"{tag} drc (KLayout, deck {d.get('drc_deck', 'orfs')}): {d.get('drc_status')} {d.get('drc_klayout')} vi "
+              f"phạm {d.get('drc_rules') or ''}", flush=True)
+        if d.get("drc_macro_boxes"):
+            print(f"{tag} drc: bỏ {d.get('drc_in_macro')} vi phạm nằm trong khung macro {d.get('drc_in_macro_rules') or ''}"
+                  f"; hình pin chép sang lớp vẽ {d.get('drc_pins_drawn')}", flush=True)
     if "asic_lvs" in sub:
-        print(f"{tag} lvs: {sub['asic_lvs'].get('lvs')}", flush=True)
+        bb = sub["asic_lvs"].get("lvs_blackbox")
+        print(f"{tag} lvs: {sub['asic_lvs'].get('lvs')}" + (f" (hộp đen: {', '.join(bb)})" if bb else ""), flush=True)
     r = sub.get("asic_finish", {})
     if "gds" in r:
         print(f"{tag} asic: diện tích {r['area_um2']} um2 (util {r['util_pct']} %), {r['n_logic_cells']} cell (flop "

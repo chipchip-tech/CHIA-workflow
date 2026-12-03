@@ -343,10 +343,13 @@ def gates(step: str, steps: dict, running: set[str], baseline: bool) -> list[tup
                                                  if "gds" in x else None, "0 · 0",
                                                  f"{fin.get('drc_errors')} · {fin.get('antenna_nets')}")))
         d = steps.get("asic_drc") or {}
-        out.append(("DRC sign-off (KLayout)", *st("asic_drc", lambda x: x.get("ok"), "clean",
-                                                   f"{d.get('drc_klayout')} violations")))
-        out.append(("LVS (KLayout)", *st("asic_lvs", lambda x: x.get("ok"), "match",
-                                          (steps.get("asic_lvs") or {}).get("lvs", ""))))
+        deck = "precheck" if d.get("drc_deck") == "precheck" else "KLayout"
+        mac = f" (macro excluded: {d.get('drc_in_macro')})" if d.get("drc_macro_boxes") else ""
+        out.append((f"DRC sign-off ({deck})", *st("asic_drc", lambda x: x.get("ok"), "clean" + mac,
+                                                   f"{d.get('drc_klayout')} violations{mac}")))
+        bb = " (macro black box)" if (steps.get("asic_lvs") or {}).get("lvs_blackbox") else ""
+        out.append(("LVS (KLayout)", *st("asic_lvs", lambda x: x.get("ok"), "match" + bb,
+                                          (steps.get("asic_lvs") or {}).get("lvs", "") + bb)))
         corners = sorted(k for k in set(steps) | running if k.startswith("asic_sta_"))
         for k in corners or ["asic_sta_tt"]:
             c = steps.get(k) or {}

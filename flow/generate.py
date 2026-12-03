@@ -8,10 +8,16 @@ Gọi từ Project.copy_sources. File nào project đã có thì giữ nguyên (
                         PASS khi thấy soc.done (dấu nhắc BIOS `litex>`), FAIL khi quá max_cycles
   fpga/ (mode ooc)      sources.f (RTL), build.tcl (synth_design -mode out_of_context, place, route, báo cáo),
                         sim_cfg.tcl (testbench cho mô phỏng netlist sau route: SAIF + GLS)
+  asic/ (asic.sram_macro)  macro/ (file macro chép từ asic.macro_lib), <dut>_sram_macro.v (wrapper), tapcell.tcl,
+                        pdn.tcl, signoff/<macro>.cdl (CDL hộp đen); config.mk thay SRAM hành vi bằng wrapper và thêm
+                        ADDITIONAL_LEFS/LIBS/GDS, MACRO_PLACE_HALO, TAPCELL_TCL, PDN_TCL (flow/macro.py)
+  asic/signoff/sky130A_mr.drc (asic.drc_deck = precheck)  deck DRC precheck chép từ <macro_lib>/decks/
 """
 from __future__ import annotations
 
 from pathlib import Path
+
+from flow import macro
 
 
 def _write(path: Path, text: str, mode: int | None = None) -> None:
@@ -125,7 +131,10 @@ endmodule
 
 def asic_config(cfg: dict) -> str:
     a = cfg["asic"]
-    files = " \\\n                          ".join(f"$(FLOW_PRJ_DIR)../{r}" for r in rtl_files(cfg))
+    rep, mlines = macro.config_lines(cfg) if a.get("sram_macro") else ({}, [])
+    files = " \\\n                          ".join(f"$(FLOW_PRJ_DIR)../{rep.get(r, r)}" for r in rtl_files(cfg))
+    if rep and not set(rep) <= set(rtl_files(cfg)):
+        raise SystemExit(f"LỖI: asic.sram_macro: RTL không có {', '.join(rep)} (bước gen chưa tách SRAM?)")
     inc = " ".join(f"$(FLOW_PRJ_DIR)../{d}" for d in cfg["include_dirs"])
     extra = "".join(f"{x}\n" for x in a.get("config_extra", []))
     return f"""# config.mk - SINH BỞI flow/generate.py (project không có bản riêng). ORFS {a['platform']}, RTL → GDS.
@@ -141,7 +150,7 @@ export SDC_FILE             = $(FLOW_PRJ_DIR)constraint.sdc
 
 export CORE_UTILIZATION     = {a['utilization']}
 export PLACE_DENSITY        = {a['place_density']}
-{extra}"""
+{"".join(x + chr(10) for x in mlines)}{extra}"""
 
 
 def asic_sdc(cfg: dict) -> str:
@@ -212,6 +221,8 @@ def fill(prj, dst: Path) -> None:
     cfg = prj.cfg
     if cfg["generated"].get("soc_tb"):
         _write(dst / "sim" / f"tb_{cfg['dut']}.v", soc_tb(cfg))
+    if "asic" in cfg["steps"] and (cfg["asic"]["sram_macro"] or cfg["asic"]["drc_deck"] == "precheck"):
+        macro.stage(cfg, dst)                # file macro, deck DRC precheck (chép từ thư viện trên máy driver)
     if not cfg["rtl"]:                       # project SoC trước bước gen: chưa có RTL, after_gen gọi lại
         return
     if cfg["generated"]["run_sim"]:
