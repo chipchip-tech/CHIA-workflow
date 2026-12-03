@@ -89,7 +89,8 @@ python flow/run.py projects/litex-soc-mini baseline
   ở cạnh xuống và gán `dout = x` ở cạnh lên. Bước 0: DRC KLayout trên GDS macro một mình bằng deck của ORFS.
 - 03/12/2026, bước 0 chạy thật (KLayout, `sky130hd.lydrc`, 34 s): GDS macro `64x256_8` một mình có **263 230 vi phạm**
   (m1.4 216 262, li.3 35 134, li.1 4 397, m3.2 2 871, m1.2 2 088, ct.2 780, via.2 779, via2.1a 520, m2.2 386, ct.4 11,
-  li.5 2). Bitcell OpenRAM dùng luật SRAM nới mà deck KLayout không có miễn trừ, và macro dựng với `-n` nên không ai ký
+  li.5 2). Theo cell: khoảng 259 000 vi phạm nằm trong các mảng bitcell (`global_bitcell_array`, `bitcell_array*`,
+  `replica_bitcell_array*`, `local_bitcell_array*`, `replica_column`). Bitcell OpenRAM dùng luật SRAM nới mà deck KLayout không có miễn trừ, và macro dựng với `-n` nên không ai ký
   DRC/LVS. Gate DRC không qua được nếu không đổi quy trình: dừng hướng macro OpenRAM, chờ người dùng quyết. DFFRAM có sẵn
   trong `designs/sky130hd` (chameleon `DFFRAM_4K` 1 090 × 1 389 µm, microwatt `RAM512` 1 584 × 987 µm) lớn hơn cả die
   hiện tại và không kèm CDL cho LVS.
