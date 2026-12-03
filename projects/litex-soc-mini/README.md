@@ -138,3 +138,15 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
   - **Người dùng chốt: SoC có macro thì bỏ qua DRC/LVS bên trong macro, chỉ kiểm thiết kế của mình.** DRC loại phần bên
     trong macro, vẫn kiểm phần xung quanh và chỗ nối; LVS coi macro là hộp đen (chỉ kiểm dây nối vào chân). Áp dụng khi
     làm bước `mem` và thư viện SRAM (chưa làm).
+- 03/12/2026 16:38, agent `--rounds 1` chạy thật trên cluster (`agent-20261203-163818`), **người dùng dừng giữa asic-r0**
+  sau hơn 6 giờ (route vẫn đang giảm vi phạm nhưng còn vài giờ, sau đó còn asic-r1):
+  - sim-r1 NHẬN: Claude (466 s) thêm `soc/fw/cov.c`, `cov.h`, gọi 8 phép kiểm mới sau 3 phép kiểm bắt buộc (giữ nguyên):
+    ALU/nhánh, load/store byte/halfword trên SRAM và ROM, CSR, trap (`ecall`, truy cập lệch, `mret`), ngắt timer thật,
+    timer chế độ lặp, mọi thanh ghi ctrl/UART. Line 520 → 558/825, branch 517 → 619/738. Firmware khoảng 7,5 KiB/8 KiB ROM.
+    Gen + Sim mất 7 s.
+  - fpga-r0 (tham chiếu, ROM mới): P động 25,2 mW (baseline 24,0). fpga-r1 NHẬN: `build.tcl` thêm `power_opt_design`
+    chỉ cho BRAM và các directive Explore: WNS 0,617 → 1,07 ns, P động 25,2 → 23,3 mW, LUT 1 305 → 1 313. Không đổi knob.
+  - asic-r0: synth 52 s, place 62 s, CTS 19 s, route trên 6 giờ (baseline 1,8 giờ). ROM là logic tổ hợp, firmware đầy
+    hơn thì ROM to hơn và route lâu hơn: chi phí ASIC phụ thuộc kích thước firmware.
+  - Sửa sau lần chạy: trang status ghi bước gen là "inside each round" (trước ghi "disabled"), bỏ "toggle None" khi
+    toggle coverage tắt.

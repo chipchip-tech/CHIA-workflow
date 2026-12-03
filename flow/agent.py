@@ -482,7 +482,7 @@ def judge_sim(best: dict, new: dict) -> tuple[bool, str]:
     for name, k in kinds:
         a, b = best.get(k), new.get(k)
         if a is None or b is None:
-            if not (name == "functional" and best.get("fcov_hit") is None):   # project không có fcov: không ghi
+            if a is not None or b is not None:          # loại coverage không đo (fcov, toggle tắt): không ghi
                 notes.append(f"{name} ?")
             continue
         notes.append(f"{name} {a} → {b}")

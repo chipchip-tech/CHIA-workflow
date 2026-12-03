@@ -371,7 +371,7 @@ def step_state(gs: list) -> str:
 
 
 STATE_TXT = {"ok": "passed", "bad": "failed", "run": "running", "wait": "waiting", "warn": "passed, not signed off",
-             "skip": "disabled"}
+             "skip": "disabled", "inner": "inside each round"}
 MARK = {"ok": "✓", "bad": "✗", "run": "●", "wait": "○", "warn": "!"}
 
 
@@ -380,7 +380,7 @@ def step_card(step: str, cfg: dict, state: str, gs: list, blocks: list[str], hea
     lis = "".join(f'<li><span><span class="g g-{s}">{MARK[s]}</span> {e(n)}</span><span class="gv">{e(v)}</span></li>'
                   for n, s, v in gs)
     blk = "".join(f'<span class="blk">{e(b)}</span>' for b in blocks)
-    return (f'<div class="card step s-{state}"><h3>{TITLE[step]} {chip(state if state != "skip" else "wait", STATE_TXT[state])}</h3>'
+    return (f'<div class="card step s-{state}"><h3>{TITLE[step]} {chip(state if state not in ("skip", "inner") else "wait", STATE_TXT[state])}</h3>'
             f'<div class="tool">{e(tool_of(step, cfg))}</div><div class="blocks">{blk}</div>'
             f'<ul class="gates">{lis}</ul>{extra}'
             + (f'<div class="headline">{e(headline)}</div>' if headline else "") + "</div>")
@@ -595,8 +595,11 @@ def headline_agent(step: str, base: dict, best: dict) -> str:
             return "?"
     if step == "sim":
         if base.get("fcov_hit") is None:
-            return (f'line {base.get("cov_line")} → {best.get("cov_line")} · branch {base.get("cov_branch")} → '
-                    f'{best.get("cov_branch")} · toggle {base.get("cov_toggle")} → {best.get("cov_toggle")}')
+            s = (f'line {base.get("cov_line")} → {best.get("cov_line")} · branch {base.get("cov_branch")} → '
+                 f'{best.get("cov_branch")}')
+            if base.get("cov_toggle") is not None or best.get("cov_toggle") is not None:
+                s += f' · toggle {base.get("cov_toggle")} → {best.get("cov_toggle")}'
+            return s
         return f'coverage {base.get("fcov_hit")}/{base.get("fcov_total")} → {best.get("fcov_hit")}/{best.get("fcov_total")} bins'
     if step == "fpga":
         return f'WNS {fmt(base.get("wns_ns"))} → {fmt(best.get("wns_ns"))} ns · dyn. power {pct("power_dynamic_w")}'
@@ -610,6 +613,9 @@ def render_agent(report: dict, final: bool) -> str:
     cards, sections, fails = [], [], []
     for step in STEPS:
         if step not in cfg.get("steps", STEPS):
+            continue
+        if step == "gen":
+            cards.append(step_card(step, cfg, "inner", [], STEP_BLOCKS[step]))
             continue
         if step not in steps:
             cards.append(step_card(step, cfg, "skip", [], STEP_BLOCKS[step]))
