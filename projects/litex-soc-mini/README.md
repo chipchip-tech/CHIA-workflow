@@ -120,3 +120,21 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
   (431 s), LVS khớp (1 366 s), STA tt + OCV 10 % setup 0,341 / hold 0,131 ns, GLS ASIC PASS (88 s). Đây là mốc cho agent.
 - 03/12/2026: agent cho SoC (`fw_keep`, `soc_knobs`) thử trong sandbox: gen + Sim thật, FPGA/ASIC/Claude giả, `KẾT QUẢ:
   OK` (chi tiết trong `flow/README.md`). Chưa chạy trên cluster.
+- 03/12/2026, macro `sky130_sram_1kbyte_1rw1r_32x256_8` (repo `efabless/sky130_sram_macros`, 256 × 32 bit, đúng cỡ SRAM
+  của SoC này, 479,8 × 397,5 µm), chạy thật trên máy, không ảnh hưởng job đang chạy:
+  - DRC deck ORFS: 131 838 vi phạm (m1.4 120 966, li.1 8 524, li.3 2 082, ct.4 264, li.5 2), tất cả trong cell mảng
+    bitcell. GDS có lớp `areaid.ce` (81/2) phủ đúng mảng. Năm luật này theo sách luật SkyWater chỉ áp dụng ngoài
+    `areaid.ce`; deck ORFS không tách vùng nên báo nhầm.
+  - DRC deck precheck của efabless (`sky130A_mr.drc` 2024.2.11_01.09, FEOL + BEOL + offgrid, `sram_exclude=false`):
+    **0 vi phạm**, 35 s.
+  - Cùng deck precheck trên GDS baseline `baseline-20261203-134352`: 1 vi phạm m3.6 ở chân `rst` (mép phải die): m3
+    drawing chỉ là miếng đệm via 0,13 µm², hình pin 70/16 kéo ra mép mà không có drawing bên dưới. Deck ORFS không thấy vì
+    gộp mọi datatype lớp 70 (`70/0-4,6-43,45-*`) trước khi tính diện tích. Deck ORFS còn đặt `FEOL = false`: gate DRC
+    hiện chỉ kiểm kim loại và via. Chưa sửa.
+  - LVS macro bằng KLayout (deck `sky130.lylvs` của OpenRAM): không khớp. Thử trong sandbox (KLayout 0.28.16) gỡ được ba
+    lỗi của cách chạy (netlist viết transistor dạng `X...`, deck trích trùng transistor trong `COREID`,
+    `device_scaling(1000000)`), còn lỗi phân cấp (transistor bitcell trích ở cấp mảng, body nfet nối net `gnd` toàn cục).
+    Log build của macro ghi Netgen `LVS matches` (Magic báo 10 lỗi DRC).
+  - **Người dùng chốt: SoC có macro thì bỏ qua DRC/LVS bên trong macro, chỉ kiểm thiết kế của mình.** DRC loại phần bên
+    trong macro, vẫn kiểm phần xung quanh và chỗ nối; LVS coi macro là hộp đen (chỉ kiểm dây nối vào chân). Áp dụng khi
+    làm bước `mem` và thư viện SRAM (chưa làm).
