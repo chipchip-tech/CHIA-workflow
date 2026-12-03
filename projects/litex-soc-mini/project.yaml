@@ -33,3 +33,12 @@ asic:
   # Sweep 02/12/2026 (README): density 0,65 → 0,5 làm route 4,05 → 1,79 giờ, cell +0,7 %, P +2,3 %, STA tt + OCV setup
   # 0,96 → 0,34 ns. Dưới 0,42 OpenROAD tự nâng lên (GPL-0302).
   place_density: 0.5
+agent:
+  description: >-
+    a small LiteX SoC generated from this configuration: VexRiscv CPU (minimal variant), 8 KiB ROM holding the firmware
+    (no BIOS), 1 KiB SRAM, UART at 1 Mbaud, timer0 and the ctrl CSRs on a 32-bit Wishbone bus, clock 100 MHz.
+  # Phép kiểm bắt buộc của firmware (kit flow/kit/soc/fw/main.c): agent Sim giữ nguyên, chỉ thêm phép kiểm mới.
+  fw_keep: [cpu_test, sram_test, timer_test]
+  # Agent FPGA/ASIC được thử biến thể CPU khác (LiteX sinh lại SoC; firmware phải vẫn PASS).
+  soc_knobs:
+    cpu_variant: [minimal, lite, standard]

@@ -1,7 +1,7 @@
 # litex-soc-mini: SoC LiteX nhỏ, firmware trong ROM, đủ 4 bước
 
 Bản thu nhỏ của `projects/litex-soc/` để chạy được đủ gen → Sim → FPGA → ASIC (GLS và ORFS trong thời gian hợp lý), và
-làm nền cho agent SoC sau này (agent sửa firmware ở bước Sim, cấu hình SoC ở FPGA/ASIC; chưa làm).
+làm nền cho agent SoC (agent sửa firmware ở bước Sim, cấu hình SoC ở FPGA/ASIC; xem mục Agent).
 
 ## Cấu hình
 
@@ -36,6 +36,23 @@ python scripts/chia-up-blocks.py --fpga --asic --litex
 ```bash
 python flow/run.py projects/litex-soc-mini baseline
 ```
+
+```bash
+python flow/run.py projects/litex-soc-mini agent --rounds 1
+```
+
+## Agent
+
+Khai báo trong `project.yaml` (`agent`):
+
+- `fw_keep: [cpu_test, sram_test, timer_test]`: Sim chỉ được thêm phép kiểm vào firmware, ba hàm này giữ nguyên và
+  `report(...)` của chúng phải chạy trước `CHIA FW DONE`. Judge: line/branch coverage toàn SoC.
+- `soc_knobs: {cpu_variant: [minimal, lite, standard]}`: FPGA/ASIC được đổi biến thể VexRiscv qua `soc/knobs.json`,
+  ngoài `build.tcl`/`config.mk`. Đổi knob thì gen lại và qua gate Sim trước khi đo.
+- Nếu Sim nhận firmware mới, FPGA và ASIC mở bằng vòng `r0` đo lại bản đó (không có agent) làm mốc.
+
+Thời gian ước lượng với `--rounds 1`: mỗi vòng ASIC khoảng 2,2 giờ (route 1,8 giờ, LVS 23 phút); nếu sim-r1 được nhận
+thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm một vòng ASIC nữa.
 
 ## Trạng thái
 
@@ -101,3 +118,5 @@ python flow/run.py projects/litex-soc-mini baseline
   định): route 6 427 s (1,79 giờ), router DRC 0, antenna 0, cell 532 108 µm², die 1 159 080 µm² (util 46,2 %), 30 010
   cell (10 831 flop, 2 030 buffer clock), setup WS 1,397 / hold WS 0,328 ns, P 101,9 mW. Sign-off: DRC KLayout sạch
   (431 s), LVS khớp (1 366 s), STA tt + OCV 10 % setup 0,341 / hold 0,131 ns, GLS ASIC PASS (88 s). Đây là mốc cho agent.
+- 03/12/2026: agent cho SoC (`fw_keep`, `soc_knobs`) thử trong sandbox: gen + Sim thật, FPGA/ASIC/Claude giả, `KẾT QUẢ:
+  OK` (chi tiết trong `flow/README.md`). Chưa chạy trên cluster.

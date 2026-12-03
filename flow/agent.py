@@ -21,6 +21,13 @@ Với từng bước (Sim → FPGA → ASIC), tối đa --rounds vòng:
              công suất và tốt hơn quá 1 % ở một
   4. agent không đổi gì (cho là không còn gì đáng sửa) thì dừng bước đó.
 rtl/ không ai sửa: tối ưu riêng của FPGA không mang sang ASIC.
+Project SoC (soc.framework, RTL do bước gen sinh): nguồn của vòng đầu là cây của baseline (có rtl/ do gen sinh).
+       sim   chỉ sửa firmware soc/<firmware>/*.c|h; giữ nguyên các hàm agent.fw_keep và lời gọi report(...) của chúng;
+             mỗi vòng chạy lại gen (firmware vào ROM) rồi Sim; luật nhận như Sim không có fcov (line/branch)
+       fpga  chỉ sửa fpga/build.tcl và soc/knobs.json (giá trị trong agent.soc_knobs); asic: asic/config.mk và
+             soc/knobs.json. Đổi knobs thì gen + Sim chạy lại làm gate trước khi đo bước đó
+       Firmware hay knobs đã nhận làm ROM/RTL khác baseline, nên trước vòng đầu của FPGA/ASIC đo lại bản tốt nhất làm mốc
+       (vòng <step>-r0, không có agent).
 Kết quả: <WORK_DIR>/<group>/<project>/<run_id>/ (source/, <step>-r<k>/, results/agent.json, results/compare.md,
 status.html, profile/). Vòng bị loại được dọn file lớn.
 """
@@ -43,7 +50,8 @@ from chia.trace.profiler import start_collector
 from flow import status as ST
 from flow.baseline import check_cluster, finish_profile, task_logger
 from flow.common import profile_info, sha256, timed
-from flow.orchestrate import Runner, asic_merged, first_failed, run_asic, run_fpga, run_sim
+from flow import generate as GN
+from flow.orchestrate import Runner, asic_merged, first_failed, run_asic, run_fpga, run_gen, run_sim
 from flow.project import Project
 from flow.tasks_fpga import sources
 
@@ -53,6 +61,7 @@ BUILD_FILES = {"layout.png", "xsim.log", "xsim_gls.log"}
 ORFS_HOST = os.path.realpath(os.path.expanduser(os.environ.get("ORFS_DIR", "~/tools/OpenROAD-flow-scripts")))
 NO_CHANGE = "no change by the agent"
 FPGA_FIXED = {"fpga_top.v", "tb_fpga_top.v", "tb_power.v", "tb_gls.v"}
+KNOBS = "soc/knobs.json"                     # project SoC: cấu hình SoC agent FPGA/ASIC được đổi (agent.soc_knobs)
 
 
 def fpga_fixed(cfg: dict) -> set[str]:
@@ -175,6 +184,9 @@ def agent_session(cand: str, prompt: str, model: str, effort: str, max_turns: in
 class Scope:
     def __init__(self, prj: Project):
         self.prj, self.cfg, self.dut = prj, prj.cfg, prj.dut
+        self.soc = bool(prj.cfg["soc"]["framework"])
+        self.fw = f"soc/{prj.cfg['soc']['firmware']}" if self.soc and prj.cfg["soc"]["firmware"] else None
+        self.knobs = prj.cfg["agent"]["soc_knobs"] if self.soc else {}
 
     def snapshot(self, root: Path) -> dict[str, bytes]:
         snap = {}
@@ -186,6 +198,12 @@ class Scope:
         return snap
 
     def allowed(self, step: str, rel: str) -> bool:
+        if self.soc:
+            if step == "sim":
+                return bool(self.fw) and bool(re.fullmatch(re.escape(self.fw) + r"/[\w.-]+\.[ch]", rel))
+            if rel == KNOBS:
+                return bool(self.knobs) and step in ("fpga", "asic")
+            return rel == {"fpga": "fpga/build.tcl", "asic": "asic/config.mk"}.get(step)
         if step == "sim":
             return rel == self.cfg["sim"]["tb"]
         if step == "fpga":
@@ -200,7 +218,12 @@ class Scope:
     def violations(self, step: str, cand: Path, before: dict[str, bytes]) -> list[str]:
         """Kiểm tra nội dung của file được phép sửa (công bằng với baseline: cùng clock, part, design)."""
         bad = []
-        if step == "sim":
+        if self.soc:
+            if step == "sim":
+                bad += self.fw_violations(cand, before)
+            elif (cand / KNOBS).is_file() and self.knobs:
+                bad += knob_violations((cand / KNOBS).read_text(), self.knobs)
+        if step == "sim" and not self.soc:
             tb = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", (cand / self.cfg["sim"]["tb"]).read_text(errors="replace"),
                                                 flags=re.S))
             names = [n for n in ("u_fcov", self.cfg["sim"].get("fcov_module")) if n]
@@ -234,6 +257,49 @@ class Scope:
                     bad.append(f"config.mk changes {k}")
         return bad
 
+    def fw_violations(self, cand: Path, before: dict[str, bytes]) -> list[str]:
+        """Firmware: hàm agent.fw_keep giữ nguyên văn (bỏ qua comment, khoảng trắng); lời gọi report(...) của chúng trong
+        main() giữ nguyên và đứng trước chuỗi soc.done; tên của chúng không được in từ chỗ khác (không giả dòng bắt buộc)."""
+        if not self.fw:
+            return []
+        bad, keep, done = [], self.cfg["agent"]["fw_keep"], str(self.cfg["soc"]["done"])
+        old = c_strip(before.get(f"{self.fw}/main.c", b"").decode(errors="replace"))
+        files = sorted((cand / self.fw).glob("*.[ch]"))
+        new_all = norm_ws(" ".join(c_strip(p.read_text(errors="replace")) for p in files))
+        new_main = c_function(c_strip((cand / self.fw / "main.c").read_text(errors="replace")), "main") \
+            if (cand / self.fw / "main.c").is_file() else None
+        if new_main is None:
+            return [f"{self.fw}/main.c has no main()"]
+        new_main = norm_ws(new_main)
+        old_main = c_function(old, "main") or ""
+        for name in keep:
+            body = c_function(old, name)
+            if body is None:
+                bad.append(f"fw_keep: {name}() is not in the current main.c")
+                continue
+            if norm_ws(body) not in new_all:
+                bad.append(f"firmware changes or removes the required check {name}()")
+        pos = []
+        for ln in old_main.splitlines():
+            if "report(" in ln and any(re.search(rf"\b{n}\s*\(", ln) for n in keep):
+                call = norm_ws(ln)
+                i = new_main.find(call)
+                if i < 0:
+                    bad.append(f"main() no longer runs `{call}`")
+                    continue
+                pos.append(i)
+                tag = re.search(r'report\(\s*"([^"]*)"', ln)
+                if tag and new_all.count(f'"{tag.group(1)}"') != old.count(f'"{tag.group(1)}"'):
+                    bad.append(f'the name "{tag.group(1)}" of a required check is used elsewhere')
+                if tag and f"{tag.group(1)} test" in new_all:
+                    bad.append(f'firmware prints "{tag.group(1)} test" itself')
+        j = new_main.find(done)
+        if j < 0:
+            bad.append(f'main() no longer prints "{done}"')
+        elif pos and max(pos) > j:
+            bad.append(f'a required check runs after "{done}"')
+        return bad
+
     def enforce(self, step: str, cand: Path, before: dict[str, bytes]) -> tuple[list[str], list[str]]:
         """Hoàn lại mọi thay đổi ngoài phạm vi. Trả (file đổi được giữ, file bị hoàn lại)."""
         after = self.snapshot(cand)
@@ -257,6 +323,60 @@ class Scope:
         for sub in self.cfg["src_dirs"]:
             if (src / sub).is_dir():
                 shutil.copytree(src / sub, dst / sub, ignore=ign)
+
+
+def c_strip(text: str) -> str:
+    """Bỏ comment C (không xử lý dấu // nằm trong chuỗi: firmware không có)."""
+    return re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
+
+
+def norm_ws(text: str) -> str:
+    return " ".join(text.split())
+
+
+def c_function(text: str, name: str) -> str | None:
+    """Định nghĩa hàm C `name` (từ đầu dòng khai báo tới dấu } đóng), hoặc None."""
+    m = re.search(rf"^[^\n;{{}}]*\b{re.escape(name)}\s*\([^;{{}}]*\)\s*\{{", text, re.M)
+    if not m:
+        return None
+    depth, i = 0, m.end() - 1
+    while i < len(text):
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        if depth == 0:
+            return text[m.start():i + 1]
+        i += 1
+    return None
+
+
+def knob_violations(text: str, knobs: dict) -> list[str]:
+    try:
+        d = json.loads(text)
+    except ValueError as ex:
+        return [f"{KNOBS} is not valid JSON ({ex})"]
+    if not isinstance(d, dict):
+        return [f"{KNOBS} must be a JSON object"]
+    return [f"{KNOBS}: {k}={v!r} is not allowed (allowed: {knobs.get(k, 'no such knob')})"
+            for k, v in d.items() if k not in knobs or v not in knobs[k]]
+
+
+def hw_sha(d: Path) -> dict:
+    """Băm RTL + nội dung bộ nhớ (.init) của một cây: khác baseline thì FPGA/ASIC phải đo lại làm mốc."""
+    return sha256(sorted(list((d / "rtl").glob("*.v")) + list((d / "rtl").glob("*.init"))))
+
+
+def refresh_rtl_lists(cfg: dict, cand: Path) -> None:
+    """gen đổi danh sách file RTL (ví dụ biến thể CPU khác): sinh lại các chỗ liệt kê file RTL trong thư mục vòng
+    (run_sim.sh, fpga/sources.f của chế độ ooc, khối VERILOG_FILES của config.mk); phần agent sửa được giữ nguyên."""
+    if cfg["generated"]["run_sim"]:
+        (cand / "sim" / "run_sim.sh").write_text(GN.run_sim(cfg))
+    if "fpga" in cfg["steps"] and cfg["fpga"].get("mode") == "ooc" and (cand / "fpga").is_dir():
+        (cand / "fpga" / "sources.f").write_text(GN.fpga_ooc(cfg)["sources.f"])
+    mk = cand / "asic" / "config.mk"
+    if "asic" in cfg["steps"] and cfg["generated"]["asic_config"] and mk.is_file():
+        pat = re.compile(r"^export VERILOG_FILES\s*=(?:[^\n]*\\\n)*[^\n]*\n", re.M)
+        new = pat.search(GN.asic_config(cfg))
+        if new and pat.search(mk.read_text()):
+            mk.write_text(pat.sub(lambda _: new.group(0), mk.read_text(), count=1))
 
 
 def mk_vars(text: str) -> dict[str, str]:
@@ -283,9 +403,32 @@ def diff(cand: Path, before: dict[str, bytes], files: list[str]) -> str:
 # Đo và so sánh
 # ---------------------------------------------------------------------------
 
-def measure(R: Runner, step: str, cand: Path, cfg: dict, prj: Project, params: dict, round_: str) -> dict:
-    """Chạy lại bước trên các khối như baseline. Trả {ok, metrics, sub: {task: kết quả}, failed_at}."""
+def measure(R: Runner, step: str, cand: Path, cfg: dict, prj: Project, params: dict, round_: str,
+            regen: bool = False) -> dict:
+    """Chạy lại bước trên các khối như baseline. Trả {ok, metrics, sub: {task: kết quả}, failed_at, rtl}.
+    regen (project SoC): chạy gen trước (firmware/knobs mới); với FPGA/ASIC thì Sim chạy lại làm gate."""
     d, plus = str(cand), prj.plusargs(params.get("plusargs"))
+    pre = {}
+
+    def result(sub: dict) -> dict:
+        failed = first_failed(sub)
+        last = asic_merged(sub) if step == "asic" else (list(sub.values())[-1] if sub else {})
+        return {"ok": failed is None and bool(sub), "failed_at": failed, "metrics": metrics_of(step, last),
+                "rtl": list(cfg["rtl"]),
+                "sub": {k: {kk: vv for kk, vv in v.items() if kk not in ("metrics_json", "cells")} for k, v in sub.items()}}
+
+    if regen:
+        pre.update(run_gen(R, d, cfg, round_))
+        if not pre["gen_soc"].get("ok"):
+            return result(pre)
+        rtl = [f"rtl/{f}" for f in pre["gen_soc"]["rtl"]]
+        if rtl != list(cfg["rtl"]):
+            cfg = {**cfg, "rtl": rtl}
+            refresh_rtl_lists(cfg, cand)
+        if step != "sim":
+            pre.update(run_sim(R, d, cfg, plus, round_))
+            if first_failed(pre):
+                return result(pre)
     if step == "sim":
         sub = run_sim(R, d, cfg, plus, round_)
     elif step == "fpga":
@@ -303,10 +446,7 @@ def measure(R: Runner, step: str, cand: Path, cfg: dict, prj: Project, params: d
                                  f"critical {f.get('methodology_critical')} {f.get('methodology')}\n") + f.get("log_tail", "")
     else:
         sub = run_asic(R, d, cfg, plus, round_)
-    failed = first_failed(sub)
-    last = asic_merged(sub) if step == "asic" else (list(sub.values())[-1] if sub else {})
-    return {"ok": failed is None and bool(sub), "failed_at": failed, "metrics": metrics_of(step, last),
-            "sub": {k: {kk: vv for kk, vv in v.items() if kk not in ("metrics_json", "cells")} for k, v in sub.items()}}
+    return result({**pre, **sub})
 
 
 SIM_KEYS = ("fcov_hit", "fcov_total", "fcov_miss", "cov_line", "cov_line_total", "cov_toggle", "cov_toggle_total",
@@ -468,6 +608,52 @@ the cell models) passes the testbench. Too high a utilization fails placement or
 }
 
 
+SOC_TEXT = {
+    "sim": """STEP: SIMULATION (firmware). The RTL in rtl/ is generated by LiteX from the SoC configuration and is READ-ONLY;
+the UART testbench {tb} is generated by the flow and FIXED. What you improve is the firmware that runs from ROM:
+{fw}/ (C, built with LiteX's libbase; CSR accessors in agent/context/generated/csr.h, memory map in soc.h/mem.h).
+Goal: increase the structural coverage of the SoC RTL measured by Verilator: line and branch coverage of the generated
+RTL files (metrics.json; agent/context/uncovered.txt lists the RTL lines whose line or branch point was never hit) by
+exercising more of the hardware from firmware: more instruction kinds and corner cases for the CPU, more SRAM access
+patterns (word/half/byte), timer modes, UART and ctrl CSRs. The round is accepted only if no coverage kind decreases and
+at least one increases.
+Allowed files: {fw}/*.c and {fw}/*.h (edit main.c or add files; every .c in that directory is compiled). Not allowed:
+{fw}/Makefile, {fw}/linker.ld and anything outside {fw}/.
+Required checks (FIXED): the functions {fw_keep} in main.c must stay exactly as they are, and their report(...) calls in
+main() must stay and run before the line that prints "{done}". Do not print their names from other code. Every required
+line must still appear: {result_rule}. Add new checks with the same report(name, ok, info) helper and NEW names; a new
+check that prints FAIL fails the round, so compute every expected value exactly (by hand or from the C semantics).
+Limits: the firmware ({fw_bytes} bytes now) must fit in the {rom_kib} KiB ROM, use the {sram_kib} KiB SRAM (stack
+included), and print "{done}" within {max_cycles} cycles (now {cycles}). The CPU is {cpu} ({cpu_variant}); the compiler
+flags already match it: do not use inline assembly for instructions this CPU does not implement.
+Gate: the SoC is regenerated with your firmware (LiteX + GCC), then Verilator lint + build, and the UART testbench must
+print every required line and RESULT: PASS.
+Note: the firmware is part of the hardware (ROM contents), so FPGA and ASIC are re-measured with it afterwards.""",
+    "fpga": """STEP: FPGA. {fpga_tool}, part {part}, clock {mhz} MHz ({period} ns) from fpga/clock.xdc (FIXED). The design is
+the LiteX SoC {dut}, implemented out of context (no board, I/O unconstrained); its RTL is generated by LiteX (READ-ONLY).
+Read the reports of the current best build in agent/context/ (timing, utilization, methodology, warnings,
+power_saif.rpt: power with real activity from simulating the routed netlist with the firmware testbench).
+Goal: improve WNS and/or dynamic power (SAIF) and/or LUT+FF at this clock; WNS and dynamic power must not get worse and
+LUT+FF may grow by at most 3 %. If the current best does not sign off (WNS >= 0, WHS >= 0, no Critical methodology
+warning), make it sign off.
+Allowed files: fpga/build.tcl (synthesis/implementation options and directives; do NOT add or change clocks or timing
+exceptions, do NOT change the part; keep reading clock.xdc and sourcing synth_opts.tcl).{knob_text}
+Gate: {knob_gate}out-of-context implementation completes, WNS >= 0 and WHS >= 0, no Critical Warning/Error in
+report_methodology, SAIF power measured, and the gate-level simulation of the routed netlist passes the firmware test.""",
+}
+
+
+def knob_text(step: str, prj: Project) -> tuple[str, str]:
+    knobs = prj.cfg["agent"]["soc_knobs"]
+    if not knobs:
+        return "", ""
+    allowed = "; ".join(f"{k} in {v} (baseline {prj.cfg['soc'][k]!r})" for k, v in knobs.items())
+    return (f"\n{KNOBS}: SoC generator options you may change (JSON object, current values): {allowed}. Changing one "
+            f"regenerates the SoC (another RTL) for the {step.upper()} flow only; it costs a full extra measurement, so "
+            "change it only with a clear reason from the reports.",
+            f"if {KNOBS} changed: SoC generation and the firmware simulation pass first; ")
+
+
 def build_prompt(step: str, prj: Project, params: dict) -> str:
     c = prj.cfg
     sim, fp = c["sim"], c["fpga"]
@@ -509,8 +695,23 @@ def build_prompt(step: str, prj: Project, params: dict) -> str:
     wrapper = c["agent"]["fpga_wrapper"] or ("The block is implemented out of context (no board wrapper, I/O "
                                              "unconstrained)." if ooc else "")
     fmt["fpga_wrapper"] = wrapper.format(**fmt)
+    text = STEP_TEXT[step]
+    if c["soc"]["framework"]:
+        soc, gen = c["soc"], params.get("gen") or {}
+        kt, kg = knob_text(step, prj)
+        fmt.update({**{k: soc[k] for k in ("rom_kib", "sram_kib", "max_cycles", "done", "cpu")},
+                    "cpu_variant": soc.get("cpu_variant") or "default variant", "fw": f"soc/{soc['firmware']}",
+                    "fw_keep": ", ".join(f"{n}()" for n in c["agent"]["fw_keep"]) or "(none declared)",
+                    "fw_bytes": gen.get("fw_bytes", "?"), "cycles": params.get("cycles", "?"),
+                    "knob_text": kt, "knob_gate": kg})
+        if step == "asic":
+            text = text.replace("Allowed file: asic/config.mk", "Allowed files: asic/config.mk") \
+                .replace("Do NOT change {fixed_vars}.", "Do NOT change {fixed_vars}.{knob_text}") \
+                .replace("Gate: GDS written", "Gate: {knob_gate}GDS written")
+        else:
+            text = SOC_TEXT[step]
     return (COMMON.format(dut=prj.dut, description=c["agent"]["description"], variant=c["agent"]["variant"])
-            + "\n" + STEP_TEXT[step].format(**fmt) + "\n")
+            + "\n" + text.format(**fmt) + "\n")
 
 
 def write_context(step: str, prj: Project, cand: Path, best_dir: Path, best_m: dict, base_m: dict,
@@ -526,6 +727,16 @@ def write_context(step: str, prj: Project, cand: Path, best_dir: Path, best_m: d
 
     if step == "sim":
         put(best_dir / "sim" / "build" / "sim.log", "sim.log")
+        if prj.cfg["soc"]["framework"]:
+            gen = best_dir / "soc" / "build" / "software" / "include" / "generated"
+            for h in ("csr.h", "soc.h", "mem.h"):
+                if (gen / h).is_file():
+                    (c / "generated").mkdir(exist_ok=True)
+                    put(gen / h, f"generated/{h}")
+            unc = uncovered(best_dir / "sim" / "build" / "coverage.dat", {p.name for p in (best_dir / "rtl").glob("*.v")})
+            if unc:
+                (c / "uncovered.txt").write_text(unc)
+                files.append("uncovered.txt")
     elif step == "fpga":
         for f in sorted((best_dir / "fpga" / "reports").glob("*.rpt")):
             put(f, f"fpga_{f.name}")
@@ -557,6 +768,30 @@ def write_context(step: str, prj: Project, cand: Path, best_dir: Path, best_m: d
         "- metrics.json: metrics of the baseline and of the current best version (what you must beat)\n"
         "- history.json: earlier rounds of this agent run (changes, result, accepted or not)\n"
         + "".join(f"- {f}\n" for f in files if f not in ("metrics.json", "history.json")))
+
+
+def uncovered(dat: Path, dut_files: set[str], limit: int = 200_000) -> str:
+    """Điểm line/branch chưa gặp của file RTL (coverage.dat của Verilator), gom theo file: `file: kind dòng,dòng-dòng`."""
+    if not dat.is_file():
+        return ""
+    miss: dict[tuple[str, str], set[int]] = {}
+    for key, n in re.findall(r"^C '(.*)' (\d+)$", dat.read_text(errors="replace"), re.M):
+        f = dict(re.findall(r"\x01([^\x02]+)\x02([^\x01]*)", key))
+        name, kind = os.path.basename(f.get("f", "")), f.get("page", "?").split("/")[0].removeprefix("v_")
+        if name in dut_files and kind in ("line", "branch") and int(n) == 0 and f.get("l", "").isdigit():
+            miss.setdefault((name, kind), set()).add(int(f["l"]))
+
+    def ranges(xs):
+        out, xs = [], sorted(xs)
+        for x in xs:
+            if out and x == out[-1][1] + 1:
+                out[-1][1] = x
+            else:
+                out.append([x, x])
+        return ",".join(f"{a}" if a == b else f"{a}-{b}" for a, b in out)
+    text = "# RTL lines with a line or branch coverage point never hit (Verilator coverage.dat of the current best)\n"
+    text += "".join(f"{f}: {k} {ranges(v)}\n" for (f, k), v in sorted(miss.items()))
+    return text[:limit]
 
 
 def slim(d: Path, prj: Project, keep_outputs: bool) -> None:
@@ -656,8 +891,7 @@ def main() -> None:
     args = ap.parse_args()
 
     prj = Project(args.project)
-    if prj.cfg["soc"]["framework"]:
-        raise SystemExit("LỖI: agent chưa hỗ trợ project SoC (bước gen); mới chạy được baseline")
+    soc = bool(prj.cfg["soc"]["framework"])
     cfg, scope, tag = prj.cfg, Scope(prj), f"[agent {prj.name}]"
     work = Path(args.work_dir)
     base_dir = Path(args.baseline) if args.baseline else latest_baseline(prj, work)
@@ -666,18 +900,32 @@ def main() -> None:
     base_rep = json.loads((base_dir / "results" / "baseline.json").read_text())
     if base_rep.get("cfg") is None:
         raise SystemExit(f"LỖI: {base_dir} là baseline của bản flow cũ (trước flow/): chạy lại baseline")
-    steps = [s.strip() for s in (args.steps or ",".join(prj.steps)).split(",") if s.strip()]
+    steps = [s.strip() for s in (args.steps or ",".join(x for x in prj.steps if x != "gen")).split(",") if s.strip()]
+    if any(s not in ("sim", "fpga", "asic") or s not in prj.steps for s in steps):
+        raise SystemExit(f"LỖI: --steps {steps}: agent chạy sim, fpga, asic trong các bước của project ({prj.steps})")
+    if soc:
+        # RTL do gen sinh: cfg của các task lấy danh sách RTL của baseline. Khai báo SoC/Sim/FPGA/ASIC phải như lúc chạy
+        # baseline (cây nguồn của agent là cây baseline, nên config.mk, testbench... là bản của baseline).
+        cur = json.loads(json.dumps({k: cfg[k] for k in ("dut", "clocks", "soc", "sim", "fpga", "asic")}, default=str))
+        old = {k: base_rep["cfg"].get(k) for k in cur}
+        diff_keys = [k for k in cur if cur[k] != old[k]]
+        if diff_keys:
+            raise SystemExit(f"LỖI: project.yaml khác lúc chạy baseline {base_dir} ở mục {diff_keys}: chạy lại baseline")
+        cfg = {**cfg, "rtl": list(base_rep["cfg"]["rtl"]), "include_dirs": list(base_rep["cfg"].get("include_dirs", []))}
     run_dir = prj.run_root(work) / args.run_id
     if run_dir.exists():
         raise SystemExit(f"LỖI: {run_dir} đã có, chọn --run-id khác")
     (run_dir / "results").mkdir(parents=True)
 
     ray.init(address="auto", ignore_reinit_error=True)
-    check_cluster(steps, [("claude_creds", "claude")])
+    check_cluster(steps + (["gen"] if soc else []), [("claude_creds", "claude")])
     start_collector(log_dir=str(run_dir / "profile"))
 
     base_m = base_metrics(base_rep)
-    params = base_rep["params"]
+    params = dict(base_rep["params"])
+    if soc:
+        params["gen"] = base_rep["steps"].get("gen_soc", {})
+        params["cycles"] = base_rep["steps"].get("sim_run", {}).get("cycles")
     report = {"project": prj.name, "group": prj.group, "demo": prj.name, "dut": prj.dut, "phase": "agent",
               "run_id": args.run_id, "run_dir": str(run_dir), "cfg": cfg, "baseline": str(base_dir), "steps": steps,
               "model": args.model, "effort": args.effort, "rounds": [], "result": {}, "base_metrics": base_m,
@@ -690,17 +938,48 @@ def main() -> None:
 
     # Nguồn của vòng đầu: cây của project (cùng RTL với baseline, kiểm bằng sha256), chuẩn bị như baseline (clock.xdc,
     # sources.f, synth_opts.tcl theo params["fpga"]; cây project để clock mặc định nên không dùng thẳng được).
-    if sha256(sorted((prj.dir / "rtl").glob("*.v"))) != base_rep.get("rtl_sha256"):
-        raise SystemExit(f"LỖI: rtl/ của project khác rtl/ của baseline {base_dir}: chạy lại baseline")
     best_src = run_dir / "source"
-    prj.copy_sources(best_src)
-    if params.get("fpga"):
-        f = params["fpga"]
-        prj.prepare_fpga(best_src, f["period_ns"], f["variant"], f.get("opts"))
+    if soc:
+        # Project SoC: cây của baseline (rtl/ do gen sinh, file flow sinh, clock.xdc/synth_opts.tcl đã chuẩn bị).
+        scope.copy_tree(base_dir, best_src)
+        if scope.knobs and not (best_src / KNOBS).is_file():
+            (best_src / KNOBS).write_text(json.dumps({k: cfg["soc"][k] for k in scope.knobs}, indent=2) + "\n")
+    else:
+        if sha256(sorted((prj.dir / "rtl").glob("*.v"))) != base_rep.get("rtl_sha256"):
+            raise SystemExit(f"LỖI: rtl/ của project khác rtl/ của baseline {base_dir}: chạy lại baseline")
+        prj.copy_sources(best_src)
+        if params.get("fpga"):
+            f = params["fpga"]
+            prj.prepare_fpga(best_src, f["period_ns"], f["variant"], f.get("opts"))
+    best_cfg = cfg
+    base_hw = hw_sha(base_dir) if soc else None
     for step in steps:
         best_m = dict(base_m[step])
-        step_best_src, step_best_dir = best_src, base_dir
+        step_best_src, step_best_dir, step_cfg = best_src, base_dir, best_cfg
         report["result"][step] = {"baseline": base_m[step], "best": best_m, "best_dir": str(step_best_dir)}
+        if soc and step != "sim" and hw_sha(best_src) != base_hw:
+            # Firmware/knobs đã nhận ở bước trước: ROM/RTL khác baseline, đo lại bản tốt nhất làm mốc của bước này.
+            name = f"{step}-r0"
+            cand = run_dir / name
+            scope.copy_tree(best_src, cand)
+            rnd = {"step": step, "round": name, "dir": str(cand), "state": "measure", "accepted": False,
+                   "reference": True, "changed": []}
+            report["rounds"].append(rnd)
+            print(f"{tag} {name}: RTL/ROM khác baseline (đã nhận ở bước trước), đo lại làm mốc ...", flush=True)
+            m = measure(R, step, cand, step_cfg, prj, params, name)
+            rnd.update(measure=m, state="done")
+            if not m["ok"]:
+                rnd["verdict"] = f"reference: gate failed at {m['failed_at']}"
+                rnd["gate_fail_tail"] = m["sub"].get(m["failed_at"], {}).get("log_tail", "")[-1500:]
+                report["stopped"] = f"{name}: {rnd['verdict']}"
+                print(f"{tag} {name}: DỪNG ({rnd['verdict']})", flush=True)
+                write()
+                break
+            best_m, step_best_dir = m["metrics"], cand
+            rnd["verdict"] = "reference: the best version so far, re-measured (new ROM/RTL); later rounds must beat it"
+            report["result"][step] = {"baseline": base_m[step], "best": best_m, "best_dir": str(step_best_dir)}
+            slim(cand, prj, keep_outputs=True)
+            write()
         for k in range(1, args.rounds + 1):
             name = f"{step}-r{k}"
             cand = run_dir / name
@@ -741,7 +1020,8 @@ def main() -> None:
                 write()
                 continue
             rnd["state"] = "measure"
-            m = measure(R, step, cand, cfg, prj, params, name)
+            regen = soc and (step == "sim" or KNOBS in kept)
+            m = measure(R, step, cand, step_cfg, prj, params, name, regen)
             rnd["measure"] = m
             if not m["ok"]:
                 rnd["verdict"] = f"gate failed at {m['failed_at']}"
@@ -753,6 +1033,7 @@ def main() -> None:
                 rnd["accepted"], rnd["verdict"] = ok, why
                 if ok:
                     best_m, step_best_src, step_best_dir = m["metrics"], cand, cand
+                    step_cfg = {**step_cfg, "rtl": m["rtl"]}
                     report["result"][step] = {"baseline": base_m[step], "best": best_m, "best_dir": str(step_best_dir)}
             rnd["state"] = "done"
             print(f"{tag} {name}: {'NHẬN' if rnd['accepted'] else 'LOẠI'} ({rnd['verdict']})", flush=True)
@@ -761,7 +1042,7 @@ def main() -> None:
         report["result"][step] = {"baseline": base_m[step], "best": best_m, "best_dir": str(step_best_dir)}
         report.setdefault("done_steps", []).append(step)
         write()
-        best_src = step_best_src
+        best_src, best_cfg = step_best_src, step_cfg
         if report["stopped"]:
             break
 

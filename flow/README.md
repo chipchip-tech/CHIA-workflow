@@ -75,6 +75,19 @@ Lấy baseline OK mới nhất làm mốc. Mỗi bước, Claude sửa đúng ph
 `config.mk`; RTL cố định), CHIA đo lại qua đủ gate, rồi nhận nếu tốt hơn (Sim: coverage tăng; FPGA: WNS và công suất
 không kém; ASIC: diện tích và công suất không kém), loại nếu không.
 
+Project SoC (bước gen) dùng cùng lệnh, phạm vi sửa khác:
+
+- **Sim**: Claude sửa firmware `soc/fw/*.c|h`. Các hàm trong `agent.fw_keep` phải giữ nguyên thân, lời gọi
+  `report(...)` của chúng phải còn trong `main()` và chạy trước dòng `soc.done`; được thêm phép kiểm mới. Mỗi vòng chạy
+  lại gen (biên dịch firmware, nạp ROM) rồi Sim. Luật nhận: line/branch coverage của toàn SoC tăng. Context có
+  `generated/csr.h|soc.h|mem.h` và `uncovered.txt` (điểm line/branch chưa phủ theo file).
+- **FPGA / ASIC**: `build.tcl` / `config.mk` như khối RTL, cộng thêm `soc/knobs.json` nếu project khai báo
+  `agent.soc_knobs` (ví dụ `cpu_variant: [minimal, lite, standard]`). Đổi knob thì vòng đó chạy gen, cập nhật danh sách
+  RTL (`run_sim.sh`, `sources.f`, `VERILOG_FILES`), qua gate Sim rồi mới đo bước đó.
+- Khi ROM/RTL của bản tốt nhất khác baseline (ví dụ Sim vừa nhận firmware mới), bước FPGA/ASIC mở đầu bằng vòng
+  tham chiếu `<bước>-r0`: đo lại bản tốt nhất, không có agent, làm mốc so sánh cho các vòng sau.
+- Cấu hình `dut`, `clocks`, `soc`, `sim`, `fpga`, `asic` phải trùng baseline; khác thì chạy lại baseline.
+
 ### Bước 4: dọn đĩa
 
 ```bash
@@ -117,8 +130,8 @@ soc:
   rồi hook `init_mems` make firmware và nạp `fw.bin` vào ROM. Gate mặc định khi có firmware: `RESULT: PASS`; project đặt
   thêm dòng kiểm trong `sim.pass_patterns`. `soc.identifier: false` bỏ khối identifier. Project mẫu
   `projects/litex-soc-mini/`.
-- Chưa có: vỏ board cho SoC, agent và sweep FPGA cho SoC (từ chối project SoC), `soc.framework: chipyard`. Sweep ASIC
-  chạy được với SoC (lấy RTL từ baseline).
+- Agent cho SoC: xem Bước 3. Chưa có: vỏ board cho SoC, sweep FPGA cho SoC (từ chối project SoC),
+  `soc.framework: chipyard`. Sweep ASIC chạy được với SoC (lấy RTL từ baseline).
 
 ### Khi bị chặn
 
@@ -239,6 +252,8 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `asic.fixed_vars` | biến `config.mk` agent không được đổi |
 | `asic.utilization`, `asic.place_density`, `asic.io_pct`, `asic.config_extra`, `asic.stage_timeout_s` | cho `config.mk`/SDC tự sinh: CORE_UTILIZATION, PLACE_DENSITY, độ trễ vào/ra (tỉ lệ chu kỳ), dòng thêm (ví dụ `export SYNTH_HDL_FRONTEND = slang`); giới hạn giây mỗi task make của ASIC: synth…finish, DRC, LVS, STA (mặc định 3 600) |
 | `agent.description`, `agent.variant`, `agent.sim_hints`, `agent.fpga_wrapper` | đoạn mô tả đưa vào prompt (`fpga_wrapper` dùng được `{en_thr}`… của info) |
+| `agent.fw_keep` | (SoC) tên hàm C trong firmware agent phải giữ nguyên, kèm lời gọi `report` của chúng |
+| `agent.soc_knobs` | (SoC) khoá `soc` agent được đổi qua `soc/knobs.json` và danh sách giá trị cho phép (phải chứa giá trị hiện tại; không gồm `framework`, `firmware`, `done`, `max_cycles`, `uart_baud`) |
 
 ## Quy ước nguồn khi project tự viết file (chế độ board, như demo ALU)
 
@@ -272,4 +287,9 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
   có toggle coverage: 500 000 chu kỳ mất 14 s (không toggle: 0,74 s), nên tắt toggle cho SoC. Kiểm lại cùng lúc: Sim
   của ASCON, NoCG, CG ra đúng số cũ; khai báo sai (thiếu gen, chipyard, khoá lạ) báo lỗi. Chưa chạy trên
   cluster.
-- Chưa có: nhiều clock, chạy thật FPGA/ASIC cho SoC, agent cho SoC, `soc.framework: chipyard`, `flow.sweep` trên cluster.
+- 03/12/2026, agent cho SoC thử trong sandbox với gen + Sim thật (LiteX, Verilator), FPGA/ASIC/Claude giả
+  (`KẾT QUẢ: OK`): sim-r1 thêm phép kiểm half-word vào firmware, NHẬN (line 699 → 708), sửa tb ngoài phạm vi bị hoàn lại;
+  sim-r2 bỏ phép kiểm timer, LOẠI vì vi phạm luật; fpga-r0/asic-r0 đo lại bản có firmware mới; fpga-r2 đổi knob
+  `cpu_variant: lite`, gen ra `VexRiscv_Lite.v`, danh sách RTL cập nhật, Sim PASS rồi mới đo; asic-r1 knob sai giá trị,
+  LOẠI. Chưa chạy trên cluster.
+- Chưa có: nhiều clock, `soc.framework: chipyard`, `flow.sweep` trên cluster.

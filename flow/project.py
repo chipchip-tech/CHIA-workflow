@@ -23,6 +23,8 @@ DECL = "project.yaml"
 KIT = Path(__file__).resolve().parent / "kit"
 STEPS = ("gen", "sim", "fpga", "asic")
 SOC_FRAMEWORKS = ("litex", "chipyard")
+# Khoá soc agent không được đổi: testbench UART và firmware phụ thuộc vào chúng.
+SOC_FIXED_KEYS = ("framework", "firmware", "done", "max_cycles", "uart_baud")
 
 DEFAULTS = {
     "group": None,                      # thư mục nhóm trong WORK_DIR (mặc định: tên thư mục cha của project)
@@ -105,6 +107,12 @@ DEFAULTS = {
         "variant": "",                  # thêm cho prompt (ví dụ có clock gating)
         "sim_hints": "",                # gợi ý hành vi cần kiểm ở bước sim
         "fpga_wrapper": "",             # mô tả vỏ FPGA (fpga_top) cho prompt; có thể dùng {tên} của info fpga
+        # Project SoC (soc.framework): agent Sim sửa firmware soc/<firmware>/*.c|h; các hàm dưới đây trong main.c phải
+        # giữ nguyên (phép kiểm bắt buộc), cùng lời gọi report(...) của chúng trong main() trước dòng soc.done.
+        "fw_keep": [],
+        # Project SoC: khoá của mục soc agent FPGA/ASIC được đổi (qua soc/knobs.json) -> danh sách giá trị cho phép,
+        # ví dụ {cpu_variant: [minimal, lite]}. Đổi khoá thì gen + Sim chạy lại làm gate trước bước đó. Trống: không đổi.
+        "soc_knobs": {},
     },
 }
 
@@ -123,7 +131,7 @@ KIT_FILES = {
 
 
 # Dict tự do (khoá do project đặt): không kiểm tên khoá bên trong.
-FREE = {("sim", "plusargs"), ("fpga", "variants"), ("fpga", "opts")}
+FREE = {("sim", "plusargs"), ("fpga", "variants"), ("fpga", "opts"), ("agent", "soc_knobs")}
 
 
 def _load_yaml(f: Path, prj_dir: Path, seen: tuple = ()) -> dict:
@@ -278,8 +286,17 @@ class Project:
                 err.append("soc.done phải dài 1-16 ký tự in được, không có \" hay \\")
             if "fpga" in c["steps"] and c["fpga"]["mode"] != "ooc":
                 err.append("project SoC: fpga chỉ chạy chế độ ooc (vỏ board cho SoC là việc sau)")
+            for k, vals in c["agent"]["soc_knobs"].items():
+                if k not in c["soc"] or k in SOC_FIXED_KEYS:
+                    err.append(f"agent.soc_knobs: {k!r} không phải khoá soc đổi được (cấm {', '.join(SOC_FIXED_KEYS)})")
+                elif not isinstance(vals, list) or not vals or c["soc"][k] not in vals:
+                    err.append(f"agent.soc_knobs.{k}: cần danh sách giá trị có cả giá trị hiện tại {c['soc'][k]!r}")
+            if not all(isinstance(x, str) and re.fullmatch(r"[A-Za-z_]\w*", x) for x in c["agent"]["fw_keep"]):
+                err.append("agent.fw_keep: danh sách tên hàm C")
         elif "gen" in c["steps"]:
             err.append("bước gen cần soc.framework (litex)")
+        if not soc and (c["agent"]["soc_knobs"] or c["agent"]["fw_keep"]):
+            err.append("agent.soc_knobs / agent.fw_keep chỉ dành cho project SoC (soc.framework)")
         if c["sim"]["kind"] != "verilator":
             err.append(f"sim.kind={c['sim']['kind']!r} chưa hỗ trợ (mới có 'verilator'; 'chipyard' là việc sau)")
         if "fpga" in c["steps"] and not c["fpga"]["part"]:

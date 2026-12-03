@@ -572,7 +572,9 @@ def round_card(r: dict, report: dict) -> str:
     nochange = r.get("verdict") == "no change by the agent"
     st = "ok" if acc else ("wait" if nochange else "bad")
     word = "ACCEPTED" if acc else ("NO CHANGE" if nochange else "REJECTED")
-    meta = [f'agent {r.get("agent_seconds") or 0:.0f} s']
+    if r.get("reference"):                       # project SoC: đo lại bản tốt nhất (ROM/RTL mới) làm mốc, không có agent
+        st, word = ("wait", "REFERENCE") if (r.get("measure") or {}).get("ok") else ("bad", "REFERENCE FAILED")
+    meta = [f'agent {r.get("agent_seconds") or 0:.0f} s'] if not r.get("reference") else ["no agent"]
     sub = (r.get("measure") or {}).get("sub") or {}
     if sub:
         meta.append(f'measured {sum((v.get("seconds") or 0) for v in sub.values()):.0f} s on {len(sub)} tasks')
@@ -622,6 +624,10 @@ def render_agent(report: dict, final: bool) -> str:
                 gs.append((r["round"], "run", "Claude" if r["state"] == "agent" else "measuring"))
             else:
                 acc, noc = r.get("accepted"), r.get("verdict") == "no change by the agent"
+                if r.get("reference"):
+                    ok = (r.get("measure") or {}).get("ok")
+                    gs.append((r["round"], "wait" if ok else "bad", "reference" if ok else "reference failed"))
+                    continue
                 gs.append((r["round"], "ok" if acc else ("wait" if noc else "bad"),
                            "accepted" if acc else ("no change" if noc else "rejected")))
         n_acc = sum(1 for r in rs if r.get("accepted"))
