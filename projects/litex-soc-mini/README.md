@@ -95,5 +95,9 @@ python flow/run.py projects/litex-soc-mini baseline
   trong `designs/sky130hd` (chameleon `DFFRAM_4K` 1 090 × 1 389 µm, microwatt `RAM512` 1 584 × 987 µm) lớn hơn cả die
   hiện tại và không kèm CDL cho LVS.
 - 03/12/2026: cân nhắc đổi PDK (nangate45, asap7 mất LVS và không sản xuất được; ihp-sg13g2 có SRAM thật của foundry
-  nhưng vẫn 5 lớp route). Người dùng chốt **giữ sky130hd**, SRAM dạng flop, `PLACE_DENSITY` 0,5. Việc tiếp: chạy lại
-  baseline để có mốc mới.
+  nhưng vẫn 5 lớp route). Người dùng chốt **giữ sky130hd**, SRAM dạng flop, `PLACE_DENSITY` 0,5.
+- 03/12/2026 13:43, baseline mới với density 0,5 (`baseline-20261203-134352`, **`KẾT QUẢ: OK`**, 15 task, 136 phút so với
+  271 phút của baseline cũ): gen, Sim (121 103 chu kỳ), FPGA trùng số cũ. ASIC trùng từng số điểm 0,5 của sweep (tất
+  định): route 6 427 s (1,79 giờ), router DRC 0, antenna 0, cell 532 108 µm², die 1 159 080 µm² (util 46,2 %), 30 010
+  cell (10 831 flop, 2 030 buffer clock), setup WS 1,397 / hold WS 0,328 ns, P 101,9 mW. Sign-off: DRC KLayout sạch
+  (431 s), LVS khớp (1 366 s), STA tt + OCV 10 % setup 0,341 / hold 0,131 ns, GLS ASIC PASS (88 s). Đây là mốc cho agent.
