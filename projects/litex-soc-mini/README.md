@@ -94,3 +94,6 @@ python flow/run.py projects/litex-soc-mini baseline
   DRC/LVS. Gate DRC không qua được nếu không đổi quy trình: dừng hướng macro OpenRAM, chờ người dùng quyết. DFFRAM có sẵn
   trong `designs/sky130hd` (chameleon `DFFRAM_4K` 1 090 × 1 389 µm, microwatt `RAM512` 1 584 × 987 µm) lớn hơn cả die
   hiện tại và không kèm CDL cho LVS.
+- 03/12/2026: cân nhắc đổi PDK (nangate45, asap7 mất LVS và không sản xuất được; ihp-sg13g2 có SRAM thật của foundry
+  nhưng vẫn 5 lớp route). Người dùng chốt **giữ sky130hd**, SRAM dạng flop, `PLACE_DENSITY` 0,5. Việc tiếp: chạy lại
+  baseline để có mốc mới.
