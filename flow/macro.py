@@ -8,7 +8,8 @@ Các bước:
                  (rtl/<dut>_sram.v, hành vi y như cũ). Sim và FPGA dùng bản này.
   stage          (driver, khi chép cây nguồn) chép .gds .lef .lib .v của macro từ thư viện (asic.macro_lib) vào
                  <run_dir>/asic/macro/, deck DRC precheck vào asic/signoff/; sinh wrapper asic/<dut>_sram_macro.v (cùng
-                 tên module <dut>_sram, gọi macro), tapcell.tcl, pdn.tcl, CDL hộp đen của macro.
+                 tên module <dut>_sram, gọi một macro, hoặc nhiều macro theo bank khi soc.sram_kib lớn hơn một macro),
+                 tapcell.tcl, pdn.tcl, CDL hộp đen của macro.
   config_lines   dòng thêm vào config.mk: thay rtl/<dut>_sram.v bằng wrapper, ADDITIONAL_LEFS/LIBS/GDS, halo, tapcell, PDN.
   drc_filter     (asic_drc) bỏ vi phạm nằm trọn trong khung một instance macro, đếm riêng.
   lvs_deck       (asic_lvs) bản chép deck LVS Ruby của platform thêm blank_circuit("<macro>").
@@ -144,24 +145,47 @@ def stage(cfg: dict, dst: Path) -> None:
         raise SystemExit(f"LỖI: {name}.v không phải macro OpenRAM 1rw1r (cần cổng {sorted(need)})")
     dw, aw, nm = p["DATA_WIDTH"], p["ADDR_WIDTH"], p["NUM_WMASKS"]
     mod = f"{dut}_sram"
-    _put(dst / "asic" / f"{mod}_macro.v", f"""// {mod}_macro.v - SINH BỞI flow/macro.py: module {mod} (cùng cổng với rtl/{mod}.v) gọi macro
-// {name}. Cổng 0 đọc/ghi: chọn chip luôn bật, ghi khi có byte nào được ghi (web0 = ~|we), wmask0 = we. Macro chốt
-// địa chỉ ở cạnh lên, dữ liệu đọc có trước cạnh lên kế tiếp: cùng độ trễ 1 chu kỳ như SRAM LiteX. Cổng 1 (chỉ đọc)
-// không dùng: csb1 = 1. Chân nguồn vccd1/vssd1 nối bằng PDN (asic/pdn.tcl).
+    # SRAM LiteX: bus 32 bit, sram_kib KiB. Lớn hơn một macro thì ghép nhiều macro (bank), số bank là luỹ thừa của 2.
+    words = int(cfg["soc"]["sram_kib"]) * 1024 // (dw // 8)
+    nb = words // (1 << aw)
+    if dw != 32 or nb < 1 or nb * (1 << aw) != words or nb & (nb - 1):
+        raise SystemExit(f"LỖI: SRAM {cfg['soc']['sram_kib']} KiB không ghép được từ macro {name} "
+                         f"({1 << aw} x {dw} bit): cần bus 32 bit và số macro là luỹ thừa của 2")
+    ab = aw + (nb.bit_length() - 1)                      # số bit địa chỉ của SRAM LiteX
+    hdr = f"""// {mod}_macro.v - SINH BỞI flow/macro.py: module {mod} (cùng cổng với rtl/{mod}.v, {words} x {dw} bit) gọi
+// {nb} macro {name} ({1 << aw} x {dw} bit). Cổng 0 đọc/ghi: ghi khi có byte nào được ghi (web0 = ~|we), wmask0 = we.
+// Macro chốt địa chỉ ở cạnh lên, dữ liệu đọc có trước cạnh lên kế tiếp: cùng độ trễ 1 chu kỳ như SRAM LiteX. Cổng 1
+// (chỉ đọc) không dùng: csb1 = 1. Chân nguồn vccd1/vssd1 nối bằng PDN (asic/pdn.tcl).
 module {mod} (
     input  wire          clk,
-    input  wire [{aw - 1}:0]    adr,
+    input  wire [{ab - 1}:0]    adr,
     input  wire [{nm - 1}:0]    we,
     input  wire [{dw - 1}:0]   dat_w,
     output wire [{dw - 1}:0]   dat_r
 );
-wire [{dw - 1}:0] dout1_unused;
+"""
+    if nb == 1:
+        body = f"""wire [{dw - 1}:0] dout1_unused;
 {name} sram_macro (
     .clk0(clk), .csb0(1'b0), .web0(~|we), .wmask0(we), .addr0(adr), .din0(dat_w), .dout0(dat_r),
     .clk1(clk), .csb1(1'b1), .addr1({aw}'d0), .dout1(dout1_unused)
 );
-endmodule
-""")
+"""
+    else:
+        sb = ab - aw
+        body = (f"// {nb} bank theo bit địa chỉ cao adr[{ab - 1}:{aw}]: chỉ bank được chọn bật chip (csb0 = 0); chọn bank chốt\n"
+                f"// ở cạnh lên để chọn dữ liệu đọc ở chu kỳ sau (khớp độ trễ đọc của macro).\n"
+                f"wire [{sb - 1}:0] bank = adr[{ab - 1}:{aw}];\n"
+                f"reg  [{sb - 1}:0] bank_q;\n"
+                f"always @(posedge clk) bank_q <= bank;\n"
+                f"wire [{nb * dw - 1}:0] dout0, dout1_unused;\n"
+                f"assign dat_r = dout0[bank_q * {dw} +: {dw}];\n")
+        for i in range(nb):
+            body += (f"{name} sram_macro_{i} (\n"
+                     f"    .clk0(clk), .csb0(bank != {sb}'d{i}), .web0(~|we), .wmask0(we), .addr0(adr[{aw - 1}:0]),\n"
+                     f"    .din0(dat_w), .dout0(dout0[{i * dw} +: {dw}]),\n"
+                     f"    .clk1(clk), .csb1(1'b1), .addr1({aw}'d0), .dout1(dout1_unused[{i * dw} +: {dw}])\n);\n")
+    _put(dst / "asic" / f"{mod}_macro.v", hdr + body + "endmodule\n")
     h = float(a["macro_halo_um"])
     base = f'tapcell -distance 14 -tapcell_master "$::env(TAP_CELL_NAME)" -halo_width_x {h:g} -halo_width_y {h:g}'
     _put(dst / "asic" / "tapcell.tcl",

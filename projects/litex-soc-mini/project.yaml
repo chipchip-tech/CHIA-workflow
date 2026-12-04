@@ -1,15 +1,20 @@
-# project.yaml - SoC LiteX nhỏ chạy firmware trong ROM (không BIOS), đủ 4 bước gen → Sim → FPGA → ASIC.
+# project.yaml - SoC LiteX nhỏ (không BIOS), đủ 4 bước gen → Sim → FPGA → ASIC.
+# Từ 04/12/2026: boot từ SPI flash. ROM 1 KiB chỉ chứa boot ROM (flow/kit/soc/boot), firmware nằm trong SPI flash ngoài
+# (LiteSPI 1x), boot ROM chép vào SRAM 4 KiB rồi chạy ở đó. Trước đó firmware nằm trong ROM 8 KiB, tổng hợp thành logic:
+# to, route chậm, là đường critical, và mỗi lần đổi firmware phải chạy lại ASIC.
 # Firmware: soc/fw/ của kit (flow/kit/soc/fw: phép kiểm cpu, sram, timer rồi in "CHIA FW DONE"); project tự viết
-# soc/fw/ thì dùng bản đó. Bus Wishbone 32 bit (mặc định LiteX), ngoại vi: ctrl, UART, timer0; không identifier, không DRAM.
-title: LiteX SoC mini (VexRiscv minimal, 8 KiB ROM firmware, 1 KiB SRAM)
+# soc/fw/ thì dùng bản đó. Bus Wishbone 32 bit (mặc định LiteX), ngoại vi: ctrl, UART, timer0, SPI flash; không
+# identifier, không DRAM.
+title: LiteX SoC mini (VexRiscv minimal, boot from SPI flash, 4 KiB SRAM)
 steps: [gen, sim, fpga, asic]
 clocks: [{port: clk, period_ns: 10}]
 soc:
   framework: litex
   cpu: vexriscv
   cpu_variant: minimal
-  rom_kib: 8
-  sram_kib: 1
+  rom_kib: 1
+  sram_kib: 4
+  boot: spiflash
   uart_baud: 1000000
   identifier: false
   firmware: fw
@@ -41,7 +46,8 @@ asic:
   # Từ 03/12/2026: SRAM 1 KiB là macro OpenRAM của efabless (sky130_sram_macros) thay cho flip-flop, chỉ ở nhánh ASIC
   # (Sim, FPGA dùng bản hành vi rtl/litex_soc_sram.v). Thư viện ~/tools/sram_lib (README). Không kiểm DRC/LVS bên trong
   # macro (quyết định của người dùng): DRC bỏ vi phạm trong khung macro, LVS coi macro là hộp đen.
-  sram_macro: sky130_sram_1kbyte_1rw1r_32x256_8
+  # Từ 04/12/2026 (boot từ SPI flash): SRAM 4 KiB = 2 macro sky130_sram_2kbyte_1rw1r_32x512_8 (flow/macro.py ghép bank).
+  sram_macro: sky130_sram_2kbyte_1rw1r_32x512_8
   # DRC: deck precheck efabless (mặc định của SoC LiteX, flow/project.py).
 agent:
   description: >-

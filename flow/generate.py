@@ -5,7 +5,8 @@ Gọi từ Project.copy_sources. File nào project đã có thì giữ nguyên (
   asic/config.mk        ORFS: platform, DESIGN_NAME, VERILOG_FILES, include, SDC, CORE_UTILIZATION, PLACE_DENSITY
   asic/constraint.sdc   clock chính + độ trễ vào/ra (io_pct × chu kỳ), như designs/*/gcd của ORFS
   sim/tb_<dut>.v        (project SoC, soc.framework) testbench UART: clock + reset, giải mã serial_tx, in ký tự ra log,
-                        PASS khi thấy soc.done (dấu nhắc BIOS `litex>`), FAIL khi quá max_cycles
+                        PASS khi thấy soc.done (dấu nhắc BIOS `litex>`), FAIL khi quá max_cycles; soc.boot = spiflash:
+                        thêm model SPI flash đọc rtl/<dut>_flash.init (ảnh firmware bước gen ghi)
   fpga/ (mode ooc)      sources.f (RTL), build.tcl (synth_design -mode out_of_context, place, route, báo cáo),
                         sim_cfg.tcl (testbench cho mô phỏng netlist sau route: SAIF + GLS)
   asic/ (asic.sram_macro)  macro/ (file macro chép từ asic.macro_lib), <dut>_sram_macro.v (wrapper), tapcell.tcl,
@@ -66,14 +67,47 @@ def soc_tb(cfg: dict) -> str:
     cpb = max(4, round(1e9 / per / soc["uart_baud"]))
     done = str(soc["done"])
     n = len(done)
+    spi = soc.get("boot") == "spiflash"
+    spi_ports = ", .spiflash_clk(sck), .spiflash_cs_n(cs_n), .spiflash_mosi(mosi), .spiflash_miso(miso)" if spi else ""
+    spi_model = f"""
+    // Model SPI flash (soc.boot = spiflash): chế độ SPI 0, lệnh READ 0x03 và FAST READ 0x0B (8 chu kỳ dummy), địa chỉ
+    // 24 bit, đọc liên tục khi cs_n còn thấp. Nội dung: {cfg['dut']}_flash.init (mỗi dòng một byte hex, bước gen ghi),
+    // phần còn lại đọc ra 0xff như flash đã xoá. Lệnh khác: RESULT: FAIL.
+    wire sck, cs_n, mosi;
+    reg  miso = 1'b1;
+    localparam integer FLASH_BYTES = 65536;
+    reg [7:0] flash [0:FLASH_BYTES-1];
+    reg [7:0] f_cmd = 8'h00;
+    reg [23:0] f_addr = 24'h0;
+    integer f_cnt = 0, f_k, f_i;
+    initial begin
+        for (f_i = 0; f_i < FLASH_BYTES; f_i = f_i + 1) flash[f_i] = 8'hff;
+        $readmemh("{cfg['dut']}_flash.init", flash);
+    end
+    always @(posedge cs_n) begin f_cnt = 0; miso = 1'b1; end
+    always @(posedge sck) if (!cs_n) begin
+        if (f_cnt < 8) f_cmd = {{f_cmd[6:0], mosi}};
+        else if (f_cnt < 32) f_addr = {{f_addr[22:0], mosi}};
+        f_cnt = f_cnt + 1;
+        if (f_cnt == 8 && f_cmd != 8'h03 && f_cmd != 8'h0b) begin
+            $display("");
+            $display("RESULT: FAIL spiflash cmd 0x%h unsupported cycles=%0d", f_cmd, cyc);
+            $finish;
+        end
+    end
+    always @(negedge sck) if (!cs_n) begin
+        f_k = f_cnt - (f_cmd == 8'h0b ? 40 : 32);
+        if (f_k >= 0) miso = flash[(f_addr + f_k / 8) % FLASH_BYTES][7 - f_k % 8];
+    end
+""" if spi else ""
     return f"""`timescale 1ns/1ps
 // tb_{cfg['dut']}.v - SINH BỞI flow/generate.py (project SoC không có testbench riêng).
-// Clock {per:g} ns, reset 16 chu kỳ, UART {soc['uart_baud']} baud ({cpb} chu kỳ/bit) trên serial_tx: in từng ký tự ra log.
+// Clock {per:g} ns, reset 16 chu kỳ, {"SPI flash nạp firmware, " if spi else ""}UART {soc['uart_baud']} baud ({cpb} chu kỳ/bit) trên serial_tx: in từng ký tự ra log.
 // Mã màu ANSI (ESC [ ... chữ cái) không tính vào chuỗi so khớp. RESULT: PASS khi chuỗi gần nhất là "{done}"; RESULT: FAIL khi quá +max_cycles. +vcd: ghi wave.vcd (rất lớn).
 module {cfg['sim']['tb_top']};
     reg clk = 1'b0, rst = 1'b1, rx = 1'b1;
     wire tx;
-    {cfg['dut']} {cfg['sim']['dut_instance']} (.{clk['port']}(clk), .rst(rst), .serial_rx(rx), .serial_tx(tx));
+    {cfg['dut']} {cfg['sim']['dut_instance']} (.{clk['port']}(clk), .rst(rst), .serial_rx(rx), .serial_tx(tx){spi_ports});
     always #({per / 2:g}) clk = ~clk;
 
     localparam integer CPB = {cpb};
@@ -83,7 +117,7 @@ module {cfg['sim']['tb_top']};
     reg esc = 1'b0;
     integer cyc = 0, nchar = 0, max_cycles = {int(soc['max_cycles'])}, i;
     always @(posedge clk) cyc <= cyc + 1;
-
+{spi_model}
     initial begin
         if ($value$plusargs("max_cycles=%d", max_cycles)) ;
         if ($test$plusargs("vcd")) begin $dumpfile("wave.vcd"); $dumpvars(0, {cfg['sim']['tb_top']}); end

@@ -8,7 +8,6 @@
 #include <generated/csr.h>
 #include <generated/soc.h>
 
-// isr (crt0 gọi khi có trap) lấy từ libbase của LiteX; firmware không bật ngắt.
 
 static void putch(char c)
 {
@@ -98,6 +97,27 @@ static int timer_test(uint32_t *info)
     timer0_en_write(0);
     *info = (v1 << 16) | (v2 & 0xffffu);
     return v2 < v1 && n < 10000;
+}
+
+// crt0 của LiteX gọi litex_startup_init() trước main và isr() khi có trap. Firmware tự định nghĩa cả hai (không lấy bản
+// của libbase: litex_startup_init gọi irq_init, kéo theo isr.o, printf và driver UART dùng ngắt, khoảng 2,5 KiB, quá lớn
+// khi firmware chạy trong SRAM). Không có constructor C nên không cần init_array. Firmware không bật ngắt: trap nào tới
+// isr cũng là lỗi, in mcause rồi đứng (testbench báo FAIL theo "test: FAIL" hoặc timeout).
+void litex_startup_init(void);
+void litex_startup_init(void)
+{
+}
+
+void isr(void);
+void isr(void)
+{
+    uint32_t cause;
+    __asm__ volatile("csrr %0, mcause" : "=r"(cause));
+    puts_("trap test: FAIL 0x");
+    puthex(cause);
+    putch('\n');
+    for (;;)
+        ;
 }
 
 int main(void)

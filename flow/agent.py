@@ -23,11 +23,13 @@ Với từng bước (Sim → FPGA → ASIC), tối đa --rounds vòng:
 rtl/ không ai sửa: tối ưu riêng của FPGA không mang sang ASIC.
 Project SoC (soc.framework, RTL do bước gen sinh): nguồn của vòng đầu là cây của baseline (có rtl/ do gen sinh).
        sim   chỉ sửa firmware soc/<firmware>/*.c|h; giữ nguyên các hàm agent.fw_keep và lời gọi report(...) của chúng;
-             mỗi vòng chạy lại gen (firmware vào ROM) rồi Sim; luật nhận như Sim không có fcov (line/branch)
+             mỗi vòng chạy lại gen (firmware vào ROM, hoặc vào ảnh SPI flash khi soc.boot = spiflash) rồi Sim; luật
+             nhận như Sim không có fcov (line/branch)
        fpga  chỉ sửa fpga/build.tcl và soc/knobs.json (giá trị trong agent.soc_knobs); asic: asic/config.mk và
              soc/knobs.json. Đổi knobs thì gen + Sim chạy lại làm gate trước khi đo bước đó
        Firmware hay knobs đã nhận làm ROM/RTL khác baseline, nên trước vòng đầu của FPGA/ASIC đo lại bản tốt nhất làm mốc
-       (vòng <step>-r0, không có agent).
+       (vòng <step>-r0, không có agent). soc.boot = spiflash: firmware nằm trong ảnh flash (ngoài chip), không làm
+       phần cứng khác nên không cần đo lại.
 Kết quả: <WORK_DIR>/<group>/<project>/<run_id>/ (source/, <step>-r<k>/, results/agent.json, results/compare.md,
 status.html, profile/). Vòng bị loại được dọn file lớn.
 """
@@ -360,8 +362,10 @@ def knob_violations(text: str, knobs: dict) -> list[str]:
 
 
 def hw_sha(d: Path) -> dict:
-    """Băm RTL + nội dung bộ nhớ (.init) của một cây: khác baseline thì FPGA/ASIC phải đo lại làm mốc."""
-    return sha256(sorted(list((d / "rtl").glob("*.v")) + list((d / "rtl").glob("*.init"))))
+    """Băm RTL + nội dung bộ nhớ (.init) của một cây: khác baseline thì FPGA/ASIC phải đo lại làm mốc. Ảnh SPI flash
+    (rtl/*_flash.init, soc.boot = spiflash) nằm ngoài chip nên không tính."""
+    inits = [f for f in (d / "rtl").glob("*.init") if not f.name.endswith("_flash.init")]
+    return sha256(sorted(list((d / "rtl").glob("*.v")) + inits))
 
 
 def refresh_rtl_lists(cfg: dict, cand: Path) -> None:
@@ -618,7 +622,7 @@ exercising more of the hardware from firmware: more instruction kinds and corner
 patterns (word/half/byte), timer modes, UART and ctrl CSRs. The round is accepted only if no coverage kind decreases and
 at least one increases.
 Allowed files: {fw}/*.c and {fw}/*.h (edit main.c or add files; every .c in that directory is compiled). Not allowed:
-{fw}/Makefile, {fw}/linker.ld and anything outside {fw}/.
+{fw}/Makefile, {fw}/linker*.ld and anything outside {fw}/.
 Required checks (FIXED): the functions {fw_keep} in main.c must stay exactly as they are, and their report(...) calls in
 main() must stay and run before the line that prints "{done}". Do not print their names from other code. Every required
 line must still appear: {result_rule}. Add new checks with the same report(name, ok, info) helper and NEW names; a new
@@ -710,6 +714,16 @@ def build_prompt(step: str, prj: Project, params: dict) -> str:
                 .replace("Gate: GDS written", "Gate: {knob_gate}GDS written")
         else:
             text = SOC_TEXT[step]
+            if step == "sim" and soc.get("boot") == "spiflash":
+                text = text.replace("the firmware that runs from ROM:",
+                                    "the firmware that the boot ROM copies from the external SPI flash into SRAM and runs "
+                                    "there:") \
+                    .replace("must fit in the {rom_kib} KiB ROM, use the {sram_kib} KiB SRAM (stack\nincluded),",
+                             "must fit in the {sram_kib} KiB SRAM together with its .bss and stack,") \
+                    .replace("Note: the firmware is part of the hardware (ROM contents), so FPGA and ASIC are re-measured "
+                             "with it afterwards.",
+                             "Note: the firmware is not part of the hardware (it lives in the external SPI flash), so a "
+                             "firmware change does not re-run FPGA or ASIC.")
     return (COMMON.format(dut=prj.dut, description=c["agent"]["description"], variant=c["agent"]["variant"])
             + "\n" + text.format(**fmt) + "\n")
 

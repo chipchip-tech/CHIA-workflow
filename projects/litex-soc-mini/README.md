@@ -1,4 +1,4 @@
-# litex-soc-mini: SoC LiteX nhỏ, firmware trong ROM, đủ 4 bước
+# litex-soc-mini: SoC LiteX nhỏ, boot từ SPI flash, đủ 4 bước
 
 Bản thu nhỏ của `projects/litex-soc/` để chạy được đủ gen → Sim → FPGA → ASIC (GLS và ORFS trong thời gian hợp lý), và
 làm nền cho agent SoC (agent sửa firmware ở bước Sim, cấu hình SoC ở FPGA/ASIC; xem mục Agent).
@@ -8,13 +8,22 @@ làm nền cho agent SoC (agent sửa firmware ở bước Sim, cấu hình SoC 
 | Thành phần | Giá trị |
 |---|---|
 | CPU | VexRiscv `minimal` (RV32I, không cache, không MUL/DIV) |
-| ROM | 8 KiB ở `0x0`, chứa firmware (không BIOS) |
-| SRAM | 1 KiB ở `0x10000000` (`.data`, `.bss`, stack) |
+| ROM | 1 KiB ở `0x0`, chỉ chứa boot ROM (`flow/kit/soc/boot/boot.S`, 140 byte) |
+| SPI flash | ngoài chip, LiteSPI 1x memory-mapped ở `0x01000000` (16 MiB, model W25Q128JV, FAST READ `0x0B`, SCK 25 MHz); chứa ảnh firmware |
+| SRAM | 4 KiB ở `0x10000000`: firmware (code + dữ liệu), `.bss`, stack |
 | Bus | Wishbone 32 bit (mặc định LiteX), CSR ở `0xf0000000` |
-| Ngoại vi | ctrl, UART 1 Mbaud, timer0; không identifier, không DRAM |
-| Cổng | `clk`, `rst`, `serial_tx`, `serial_rx`; clock 10 ns cho cả Sim, FPGA, ASIC |
+| Ngoại vi | ctrl, UART 1 Mbaud, timer0, SPI flash; không identifier, không DRAM |
+| Cổng | `clk`, `rst`, `serial_tx`, `serial_rx`, `spiflash_cs_n`, `spiflash_clk`, `spiflash_mosi`, `spiflash_miso`; clock 10 ns cho cả Sim, FPGA, ASIC |
 
-Firmware: `flow/kit/soc/fw/` (`main.c`, `Makefile`, `linker.ld`; project tự đặt `soc/fw/` thì dùng bản đó). In
+Boot (`soc.boot: spiflash`, từ 04/12/2026): boot ROM đọc ảnh ở offset 0 của flash (word 0 magic `CHIA`, word 1 số
+byte, rồi `fw.bin`), chép vào đầu SRAM rồi nhảy tới đó; sai magic hoặc ảnh lớn hơn SRAM thì in `BOOT FAIL` và đứng.
+Firmware link vào SRAM (`linker_sram.ld`). Testbench do flow sinh có model SPI flash (chế độ 0, lệnh `0x03`/`0x0B`)
+đọc `rtl/litex_soc_flash.init`. Firmware nằm ngoài chip nên đổi firmware không đổi phần cứng: FPGA/ASIC không phải
+đo lại. Trước 04/12/2026 firmware nằm trong ROM 8 KiB, ROM tổng hợp thành logic và là đường critical của ASIC.
+
+Firmware: `flow/kit/soc/fw/` (`main.c`, `Makefile`, `linker.ld`, `linker_sram.ld`; project tự đặt `soc/fw/` thì dùng
+bản đó). `main.c` tự định nghĩa `litex_startup_init` và `isr` (bản của libbase kéo theo `printf` và driver UART dùng
+ngắt, khoảng 2,5 KiB): firmware còn 1 288 byte, `.bss` 256 byte. In
 `cpu test: ok` (xorshift32 1000 bước), `sram test: ok` (ghi/đọc word và byte), `timer test: ok` (đếm lùi, cờ zero),
 rồi `CHIA FW DONE`. Gate Sim: đủ 3 dòng kiểm + `RESULT: PASS`, không có `test: FAIL`, trong `max_cycles` 500 000.
 
@@ -22,18 +31,22 @@ rồi `CHIA FW DONE`. Gate Sim: đủ 3 dòng kiểm + `RESULT: PASS`, không c�
 
 | Bước | Khối | Việc |
 |---|---|---|
-| gen | litex | LiteX dựng SoC, biên dịch thư viện phần mềm (không BIOS), make firmware → `fw.bin` nạp vào ROM, Verilog + `.init` vào `rtl/` |
+| gen | litex | LiteX dựng SoC, biên dịch thư viện phần mềm (không BIOS), make firmware → ảnh flash `rtl/litex_soc_flash.init`, make boot ROM → ROM, Verilog + `.init` vào `rtl/` |
 | sim | chipyard → verilator | lint, Verilator, testbench UART tới `CHIA FW DONE`; coverage line/branch toàn SoC |
 | fpga | vivado | out-of-context `xc7a100tcsg324-1`, 100 MHz, SAIF + GLS bằng testbench UART trên netlist |
-| asic | asic (GLS ở chipyard) | ORFS sky130hd, ROM thành logic, SRAM là macro OpenRAM (mục dưới), utilization 40 %, density 0,5, mỗi bước make tối đa 8 giờ; DRC (deck precheck) ‖ LVS (macro hộp đen) ‖ STA ‖ GLS |
+| asic | asic (GLS ở chipyard) | ORFS sky130hd, boot ROM thành logic, SRAM là 2 macro OpenRAM (mục dưới), utilization 40 %, density 0,5, mỗi bước make tối đa 8 giờ; DRC (deck precheck) ‖ LVS (macro hộp đen) ‖ STA ‖ GLS |
 
 ## Macro SRAM ở ASIC
 
-Từ 03/12/2026 (`asic.sram_macro: sky130_sram_1kbyte_1rw1r_32x256_8`; DRC deck precheck là mặc định của SoC LiteX). Chỉ nhánh ASIC đổi;
+Từ 03/12/2026 (DRC deck precheck là mặc định của SoC LiteX). Từ 04/12/2026 `asic.sram_macro:
+sky130_sram_2kbyte_1rw1r_32x512_8`: SRAM 4 KiB ghép từ 2 macro 2 KiB (trước đó 1 macro `sky130_sram_1kbyte_1rw1r_32x256_8`
+cho SRAM 1 KiB). Thư viện efabless chỉ có macro 32 bit cỡ 1 KiB (479,8 × 397,5 µm) và 2 KiB (683,1 × 416,5 µm); 2 macro
+2 KiB nhỏ hơn 4 macro 1 KiB. Chỉ nhánh ASIC đổi;
 Sim và FPGA giữ SRAM hành vi. Cơ chế chung nằm ở `flow/macro.py` (mục SoC của `flow/README.md`):
 
 - gen tách khối SRAM của LiteX ra `rtl/litex_soc_sram.v`; ASIC thay file này bằng wrapper `asic/litex_soc_sram_macro.v`
-  gọi macro (cổng 0 đọc/ghi, cổng 1 tắt). Macro 479,8 × 397,5 µm, halo 20 µm.
+  gọi 2 macro theo bank (bit địa chỉ cao chọn bank, chỉ bank được chọn bật `csb0`, chọn bank chốt một chu kỳ để lấy
+  dữ liệu đọc; cổng 1 tắt). Halo 20 µm.
 - DRC: deck precheck `sky130A_mr.drc` của efabless (FEOL + BEOL), bỏ vi phạm nằm trong macro (đếm riêng), sửa lỗi m3.6
   ở chân `rst` bằng cách chép hình pin top sang lớp vẽ trước khi kiểm.
 - LVS: macro là hộp đen (chỉ kiểm dây nối vào chân). GLS ASIC dùng model Verilog của macro.
@@ -43,8 +56,10 @@ Thư viện trên máy driver (đã có từ bước kiểm macro):
 ```
 ~/tools/sram_lib/
   decks/sky130A_mr.drc                    # efabless/mpw_precheck
-  sky130_sram_1kbyte_1rw1r_32x256_8/      # efabless/sky130_sram_macros
+  sky130_sram_1kbyte_1rw1r_32x256_8/      # efabless/sky130_sram_macros (cấu hình trước 04/12/2026)
     sky130_sram_1kbyte_1rw1r_32x256_8.gds .lef .v _TT_1p8V_25C.lib
+  sky130_sram_2kbyte_1rw1r_32x512_8/      # efabless/sky130_sram_macros (từ 04/12/2026)
+    sky130_sram_2kbyte_1rw1r_32x512_8.gds .lef .v _TT_1p8V_25C.lib
 ```
 
 ## Lệnh
@@ -69,7 +84,9 @@ Khai báo trong `project.yaml` (`agent`):
   `report(...)` của chúng phải chạy trước `CHIA FW DONE`. Judge: line/branch coverage toàn SoC.
 - `soc_knobs: {cpu_variant: [minimal, lite, standard]}`: FPGA/ASIC được đổi biến thể VexRiscv qua `soc/knobs.json`,
   ngoài `build.tcl`/`config.mk`. Đổi knob thì gen lại và qua gate Sim trước khi đo.
-- Nếu Sim nhận firmware mới, FPGA và ASIC mở bằng vòng `r0` đo lại bản đó (không có agent) làm mốc.
+- Firmware nằm trong SPI flash (ngoài chip): Sim nhận firmware mới không làm FPGA/ASIC phải đo lại (trước 04/12/2026,
+  firmware trong ROM, FPGA và ASIC mở bằng vòng `r0` đo lại). Giới hạn của agent Sim: firmware + `.bss` + stack vừa
+  SRAM 4 KiB.
 
 Thời gian ước lượng với `--rounds 1`: mỗi vòng ASIC khoảng 2,2 giờ (route 1,8 giờ, LVS 23 phút); nếu sim-r1 được nhận
 thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm một vòng ASIC nữa.
@@ -193,3 +210,15 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
   `rom_dat0[19]` (cây giải mã ROM logic 8 KiB, không qua macro); slack +1,10 ns sau global route, tụt 1,1 ns sau
   detailed route vì dây thật + diode trên net do ô yếu kéo (finish còn 248 max_slew, 33 max_cap). Sửa: thêm
   `SETUP_SLACK_MARGIN = 2.0` (biến chuẩn ORFS, repair ở floorplan/cts/grt), chưa chạy lại.
+- 04/12/2026, boot từ SPI flash (thử trong sandbox: LiteX 2026.08, GCC RISC-V 13.2, Verilator 5.020, Yosys 0.33, không
+  qua Ray; **chưa chạy trên cluster**):
+  - gen: boot ROM 140 byte, firmware 1 288 byte (bản trong ROM trước đây 4,9 KiB, phần lớn là `printf` do `isr` của
+    libbase kéo vào), ảnh flash 1 296 byte, Verilog top 2 441 dòng.
+  - Sim (SRAM hành vi): `RESULT: PASS` sau 169 709 chu kỳ (bản ROM 121 111; thêm phần chép firmware từ flash).
+  - Ảnh flash sai magic: in `BOOT FAIL`, testbench báo `RESULT: FAIL timeout`.
+  - Sim với wrapper 2 macro + model Verilog OpenRAM của `sky130_sram_2kbyte_1rw1r_32x512_8` thay SRAM hành vi: PASS
+    cùng 169 709 chu kỳ (firmware ở bank 0, stack ở cuối bank 1).
+  - Yosys đọc wrapper với `.lib` macro: 2 macro, 1 flop chọn bank, 32 mux.
+  - Chưa thử: ORFS với 2 macro (đặt macro, PDN, route), DRC precheck/LVS hộp đen với 2 instance, GLS ASIC/FPGA với
+    model flash, DRC của bản thân macro 2 KiB theo deck precheck (macro 1 KiB đã sạch 03/12/2026; theo quyết định của
+    người dùng thì vi phạm trong macro không tính).

@@ -82,7 +82,8 @@ def rows(step: str, cfg: dict) -> list:
     inst = (cfg.get("fpga") or {}).get("power_instance") or "instance"
     return {
         "gen": [("BIOS (bytes)" if not soc_fw(cfg) else "Firmware (bytes)", "fw_bytes" if soc_fw(cfg) else "bios_bytes",
-                 1, 0, False), ("ROM words", "rom_words", 1, 0, False),
+                 1, 0, False), ("Boot ROM (bytes)", "boot_bytes", 1, 0, False),
+                ("SPI flash image (bytes)", "flash_bytes", 1, 0, False), ("ROM words", "rom_words", 1, 0, False),
                 ("Top Verilog (lines)", "verilog_lines", 1, 0, False), ("Clock (Hz)", "clk_hz", 1, 0, False),
                 ("UART (baud)", "uart_baud", 1, 0, False)],
         "sim": [("Functional coverage (bins)", "fcov", 1, 0, False), ("Line coverage (DUT)", "cov_line_s", 1, 0, False),
@@ -291,7 +292,8 @@ def gates(step: str, steps: dict, running: set[str], baseline: bool) -> list[tup
         out.append(("SoC Verilog", *st("gen_soc", lambda x: bool(x.get("rtl")),
                                        f"{len(g.get('rtl') or [])} files", "failed")))
         fwk = "fw_bytes" if g.get("firmware") else "bios_bytes"
-        out.append(("Firmware in ROM" if g.get("firmware") else "BIOS in ROM",
+        spi = g.get("boot") == "spiflash"
+        out.append(("Firmware in SPI flash" if spi else "Firmware in ROM" if g.get("firmware") else "BIOS in ROM",
                     *st("gen_soc", lambda x: (x.get("rom_words") or 0) > 0 if x.get("rtl") else None,
                         f"{fmt(g.get(fwk))} bytes", "empty")))
     elif step == "sim":

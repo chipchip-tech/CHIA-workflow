@@ -12,9 +12,11 @@ asic_gls     (khối chipyard) Verilator chạy asic/gls/tb_gls_<dut>.v trên 6_
 """
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 
 from chia.base.ChiaFunction import ChiaFunction
@@ -349,6 +351,9 @@ def asic_gls(run_dir: str, cfg: dict, plusargs: list[str], timeout_s: int = 1800
     inc = "" if os.path.isfile(own) else "--timescale 1ns/1ps -DGLS " + " ".join(
         f"-I{os.path.join(run_dir, d)}" for d in cfg.get("include_dirs", []))
     mdl = " macro_model.v" if cfg["asic"].get("sram_macro") else ""
+    # $readmemh của testbench (ví dụ ảnh SPI flash của SoC LiteX, rtl/<dut>_flash.init) đọc theo thư mục chạy.
+    for f in glob.glob(os.path.join(run_dir, "rtl", "*.init")):
+        shutil.copy2(f, b)
     rc, out, sec = sh(f"verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style {inc} "
                       f"--top-module {top} -Mdir obj -o Vgls {tb} 6_final.v cells.v ../cells_extra.v{mdl} > build.log 2>&1 && "
                       f"timeout {cfg['sim'].get('gls_timeout_s', 600)} ./obj/Vgls {' '.join(plusargs)} | tee sim.log; "

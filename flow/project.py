@@ -24,7 +24,7 @@ KIT = Path(__file__).resolve().parent / "kit"
 STEPS = ("gen", "sim", "fpga", "asic")
 SOC_FRAMEWORKS = ("litex", "chipyard")
 # Khoá soc agent không được đổi: testbench UART và firmware phụ thuộc vào chúng.
-SOC_FIXED_KEYS = ("framework", "firmware", "done", "max_cycles", "uart_baud")
+SOC_FIXED_KEYS = ("framework", "firmware", "done", "max_cycles", "uart_baud", "boot", "spiflash_mhz")
 
 DEFAULTS = {
     "group": None,                      # thư mục nhóm trong WORK_DIR (mặc định: tên thư mục cha của project)
@@ -51,6 +51,11 @@ DEFAULTS = {
         "firmware": None,               # None: ROM chứa BIOS LiteX; "fw": firmware trong soc/fw/ (kit có bản mẫu nếu
                                         # project không có) chạy thẳng trong ROM, không BIOS
         "identifier": True,             # khối identifier của LiteX (ROM chuỗi tên SoC); false: bỏ
+        "boot": "rom",                  # "rom": firmware/BIOS nằm trong ROM. "spiflash": ROM chỉ chứa boot ROM (kit
+                                        # soc/boot), firmware nằm trong SPI flash ngoài (LiteSPI 1x, memory-mapped),
+                                        # boot ROM chép vào SRAM rồi chạy ở đó (cần firmware, SRAM chứa đủ firmware +
+                                        # .bss + stack); testbench có model flash nạp rtl/<dut>_flash.init
+        "spiflash_mhz": 25,             # xung SPI flash (LiteX làm tròn theo bộ chia chẵn của clock hệ thống)
     },
     "sim": {
         "kind": "verilator",            # "verilator": testbench Verilog/SV tự kiểm; "chipyard": chưa làm
@@ -140,6 +145,10 @@ KIT_FILES = {
     "soc/fw/main.c": "soc/fw/main.c",
     "soc/fw/Makefile": "soc/fw/Makefile",
     "soc/fw/linker.ld": "soc/fw/linker.ld",
+    "soc/fw/linker_sram.ld": "soc/fw/linker_sram.ld",
+    "soc/boot/boot.S": "soc/boot/boot.S",
+    "soc/boot/Makefile": "soc/boot/Makefile",
+    "soc/boot/linker.ld": "soc/boot/linker.ld",
 }
 
 
@@ -303,6 +312,10 @@ class Project:
                                    (fw != "fw" and not (self.dir / "soc" / fw / "Makefile").is_file())):
                 err.append(f"soc.firmware phải là \"fw\" (bản mẫu của kit) hoặc thư mục soc/<tên>/ có Makefile "
                            f"(đang là {fw!r})")
+            if c["soc"]["boot"] not in ("rom", "spiflash"):
+                err.append(f"soc.boot phải là rom hoặc spiflash (đang là {c['soc']['boot']!r})")
+            elif c["soc"]["boot"] == "spiflash" and not fw:
+                err.append("soc.boot: spiflash cần soc.firmware (BIOS LiteX không chạy từ SRAM)")
             if not re.fullmatch(r'[ -!#-\[\]-~]{1,16}', str(c["soc"]["done"])):
                 err.append("soc.done phải dài 1-16 ký tự in được, không có \" hay \\")
             if "fpga" in c["steps"] and c["fpga"]["mode"] != "ooc":
@@ -396,7 +409,8 @@ class Project:
             if top not in self.cfg["src_dirs"] or (top not in ("sim", "soc") and top not in self.cfg["steps"]):
                 continue
             if top == "soc" and not (rel.startswith(f"soc/{self.cfg['soc']['framework']}_") or
-                                     (rel.startswith("soc/fw/") and self.cfg["soc"]["firmware"] == "fw")):
+                                     (rel.startswith("soc/fw/") and self.cfg["soc"]["firmware"] == "fw") or
+                                     (rel.startswith("soc/boot/") and self.cfg["soc"]["boot"] == "spiflash")):
                 continue
             target = dst / rel
             k = KIT / kit_rel.format(platform=self.cfg["asic"]["platform"], ooc=ooc)

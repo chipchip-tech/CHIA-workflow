@@ -85,7 +85,8 @@ Project SoC (bước gen) dùng cùng lệnh, phạm vi sửa khác:
   `agent.soc_knobs` (ví dụ `cpu_variant: [minimal, lite, standard]`). Đổi knob thì vòng đó chạy gen, cập nhật danh sách
   RTL (`run_sim.sh`, `sources.f`, `VERILOG_FILES`), qua gate Sim rồi mới đo bước đó.
 - Khi ROM/RTL của bản tốt nhất khác baseline (ví dụ Sim vừa nhận firmware mới), bước FPGA/ASIC mở đầu bằng vòng
-  tham chiếu `<bước>-r0`: đo lại bản tốt nhất, không có agent, làm mốc so sánh cho các vòng sau.
+  tham chiếu `<bước>-r0`: đo lại bản tốt nhất, không có agent, làm mốc so sánh cho các vòng sau. Với `soc.boot:
+  spiflash`, ảnh flash (`rtl/*_flash.init`) không tính vào phần cứng: firmware mới không kéo theo vòng `r0`.
 - Cấu hình `dut`, `clocks`, `soc`, `sim`, `fpga`, `asic` phải trùng baseline; khác thì chạy lại baseline.
 
 ### Bước 4: dọn đĩa
@@ -129,7 +130,16 @@ soc:
   chạy thẳng trong ROM). `litex_gen.py` cho ROM giá trị tạm để Builder không biên dịch BIOS, biên dịch thư viện LiteX,
   rồi hook `init_mems` make firmware và nạp `fw.bin` vào ROM. Gate mặc định khi có firmware: `RESULT: PASS`; project đặt
   thêm dòng kiểm trong `sim.pass_patterns`. `soc.identifier: false` bỏ khối identifier. Project mẫu
-  `projects/litex-soc-mini/`.
+  `projects/litex-soc-mini/`. `main.c` của kit tự định nghĩa `litex_startup_init` và `isr` (bản của libbase kéo theo
+  `printf` và driver UART dùng ngắt, khoảng 2,5 KiB).
+- **Boot từ SPI flash** (`soc.boot: spiflash`, 04/12/2026, thử trong sandbox, chưa chạy trên cluster): `litex_gen.py`
+  thêm SPI flash ngoài (LiteSPI 1x, memory-mapped, model W25Q128JV, lệnh FAST READ `0x0B`, xung `soc.spiflash_mhz`,
+  mặc định 25 MHz; cổng `spiflash_cs_n/clk/mosi/miso`). ROM chỉ chứa boot ROM (`flow/kit/soc/boot/boot.S`, địa chỉ lấy
+  từ `boot_cfg.h` do `litex_gen.py` sinh): đọc ảnh ở offset 0 của flash (magic `CHIA`, số byte, `fw.bin`), chép vào
+  đầu SRAM rồi nhảy tới; sai magic hoặc ảnh lớn hơn SRAM thì in `BOOT FAIL`. Firmware link vào SRAM
+  (`soc/fw/linker_sram.ld`), ảnh ghi ra `rtl/<dut>_flash.init` (mỗi dòng một byte hex). Testbench do flow sinh có model
+  SPI flash (chế độ 0, `0x03`/`0x0B`, đọc liên tục, phần chưa ghi đọc ra `0xff`, lệnh khác là FAIL); Sim, GLS FPGA và
+  GLS ASIC chép `rtl/*.init` vào thư mục chạy. Gate gen thêm: có ảnh flash. Cần `soc.firmware`.
 - **Macro SRAM ở nhánh ASIC** (`asic.sram_macro`, `flow/macro.py`, 03/12/2026): thay bộ nhớ `sram` của SoC LiteX bằng
   macro OpenRAM (sky130) chỉ ở ASIC; quy ước của người dùng: không kiểm DRC/LVS bên trong macro, chỉ kiểm thiết kế
   của mình. Các bước:
@@ -137,7 +147,9 @@ soc:
     khối LiteX khớp chặt, lệch là lỗi). Sim và FPGA dùng bản này.
   - driver (khi chép nguồn): chép `.gds .lef .v _TT_1p8V_25C.lib` của macro từ `asic.macro_lib/<tên>/` (mặc định
     `~/tools/sram_lib`, trên máy chạy driver) vào `asic/macro/`; sinh `asic/<dut>_sram_macro.v` (cùng module
-    `<dut>_sram`, gọi macro: cổng 0 đọc/ghi, `csb0 = 0`, `web0 = ~|we`, `wmask0 = we`; cổng 1 tắt), `asic/tapcell.tcl`
+    `<dut>_sram`, gọi macro: cổng 0 đọc/ghi, `csb0 = 0`, `web0 = ~|we`, `wmask0 = we`; cổng 1 tắt; SRAM lớn hơn một
+    macro thì ghép 2^k macro theo bank: bit địa chỉ cao chọn bank, `csb0` chỉ bật ở bank được chọn, chọn bank chốt
+    một chu kỳ để lấy dữ liệu đọc), `asic/tapcell.tcl`
     (cắt row trong halo `asic.macro_halo_um`), `asic/pdn.tcl` (nối `vccd1`/`vssd1` vào VDD/VSS rồi dùng PDN của
     platform), CDL hộp đen `asic/signoff/<tên>.cdl` (chỉ chân, theo LEF). `config.mk` thay `rtl/<dut>_sram.v` bằng
     wrapper, thêm `ADDITIONAL_LEFS/LIBS/GDS`, `MACRO_PLACE_HALO`, `TAPCELL_TCL`, `PDN_TCL` (các biến này vào
@@ -207,7 +219,7 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 | `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project; quét ASIC: một biến ORFS trên bản baseline (02/12/2026, thử trong sandbox với `run_asic` giả, chưa chạy trên cluster): mỗi điểm chép baseline, chỉ đổi dòng `export <VAR>` của `asic/config.mk`, chạy đủ ASIC và gate, các điểm chạy lần lượt để thời gian route so được; bảng có dòng baseline, số vi phạm DRT mỗi vòng |
 | `run.py`, `clean_runs.py` | submit + mở trang; dọn `WORK_DIR` |
 | `macro.py` | macro SRAM ở nhánh ASIC: tách SRAM LiteX, chép file macro, wrapper/tapcell/PDN/CDL hộp đen, lọc DRC trong macro, deck LVS hộp đen |
-| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py`, `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC) |
+| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py`, `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC), `soc/fw/` (`soc.firmware: fw`), `soc/boot/` (`soc.boot: spiflash`) |
 
 ## Đồ thị task
 
@@ -277,7 +289,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `asic.num_cores` | `NUM_CORES` truyền cho mọi lệnh make ORFS (`openroad -threads`); trống (mặc định) = tự dò số CPU container thấy và dùng 1/5 (20 → 4, tối thiểu 1); đặt số để ghi đè (không vượt số CPU). Phải đặt rõ: Ray đặt `OMP_NUM_THREADS=1` cho task, `nproc` tôn trọng biến này nên ORFS tự dò ra 1 luồng (mọi lần chạy ASIC trước 04/12/2026 đều 1 luồng) |
 | `agent.description`, `agent.variant`, `agent.sim_hints`, `agent.fpga_wrapper` | đoạn mô tả đưa vào prompt (`fpga_wrapper` dùng được `{en_thr}`… của info) |
 | `agent.fw_keep` | (SoC) tên hàm C trong firmware agent phải giữ nguyên, kèm lời gọi `report` của chúng |
-| `agent.soc_knobs` | (SoC) khoá `soc` agent được đổi qua `soc/knobs.json` và danh sách giá trị cho phép (phải chứa giá trị hiện tại; không gồm `framework`, `firmware`, `done`, `max_cycles`, `uart_baud`) |
+| `agent.soc_knobs` | (SoC) khoá `soc` agent được đổi qua `soc/knobs.json` và danh sách giá trị cho phép (phải chứa giá trị hiện tại; không gồm `framework`, `firmware`, `done`, `max_cycles`, `uart_baud`, `boot`, `spiflash_mhz`) |
 
 ## Quy ước nguồn khi project tự viết file (chế độ board, như demo ALU)
 
