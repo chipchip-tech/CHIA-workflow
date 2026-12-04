@@ -10,8 +10,8 @@ set die [$block getDieArea]
 set core [$block getCoreArea]
 puts "MACRO_REPORT die  [um [$die xMin]] [um [$die yMin]] [um [$die xMax]] [um [$die yMax]]"
 puts "MACRO_REPORT core [um [$core xMin]] [um [$core yMin]] [um [$core xMax]] [um [$core yMax]]"
-set cx [expr {($core xMin + $core xMax) / 2.0}]
-set cy [expr {($core yMin + $core yMax) / 2.0}]
+set cx [expr {([$core xMin] + [$core xMax]) / 2.0}]
+set cy [expr {([$core yMin] + [$core yMax]) / 2.0}]
 
 proc report_macro {inst} {
   global block dbu core cx cy
