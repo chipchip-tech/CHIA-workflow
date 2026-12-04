@@ -100,8 +100,8 @@ DEFAULTS = {
         "place_density": 0.65,
         "stage_timeout_s": 3600,        # giới hạn giây mỗi task make của ASIC (synth…finish, DRC, LVS, STA)
         "io_pct": 0.2,
-        "num_cores": 8,                 # NUM_CORES của ORFS (openroad -threads), không quá số CPU container thấy;
-                                        # 8 để laptop (i7-13450HX, 16 luồng) không quá nhiệt khi DRC ‖ LVS ‖ STA ‖ GLS chạy cùng lúc
+        "num_cores": None,              # NUM_CORES của ORFS (openroad -threads). Trống: tự dò số CPU container thấy, dùng
+                                        # 1/5 (20 CPU → 4, tối thiểu 1) để máy không quá nhiệt; đặt số để ghi đè
         "config_extra": [],             # dòng thêm vào config.mk tự sinh, ví dụ "export SYNTH_HDL_FRONTEND = slang"
         # Project SoC LiteX: macro SRAM OpenRAM thay bộ nhớ "sram" ở nhánh ASIC (Sim, FPGA giữ bản hành vi tách ra
         # rtl/<dut>_sram.v). Tên macro = thư mục trong macro_lib có <tên>.gds .lef .v _TT_1p8V_25C.lib (flow/macro.py).

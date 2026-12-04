@@ -36,10 +36,11 @@ def paths(run_dir: str, cfg: dict) -> dict:
 
 def num_cores(cfg: dict) -> int:
     """Số luồng cho OpenROAD/Yosys. Ray đặt OMP_NUM_THREADS=1 cho task và `nproc` tôn trọng biến này, nên ORFS tự dò ra 1
-    (route chạy `openroad -threads 1`, phát hiện 04/12/2026). asic.num_cores (mặc định 8), không quá số CPU thấy được."""
+    (route chạy `openroad -threads 1`, phát hiện 04/12/2026). asic.num_cores nếu có (không quá số CPU thấy được), không
+    thì 1/5 số CPU container thấy (20 → 4), tối thiểu 1."""
     avail = len(os.sched_getaffinity(0))
     n = cfg["asic"].get("num_cores")
-    return max(1, min(int(n), avail)) if n else avail
+    return max(1, min(int(n), avail)) if n else max(1, avail // 5)
 
 
 def _make(P: dict, target: str, timeout_s: int, log_name: str, extra: list[str] | None = None,

@@ -174,7 +174,7 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
 - `chia job logs -f` có thể ngắt kết nối mà job vẫn chạy; dừng job bằng `chia job stop <id>`.
 - Ray đặt `OMP_NUM_THREADS=1` trong task, và GNU `nproc` tôn trọng biến này: công cụ tự dò số lõi bằng `nproc` (ORFS
   `NUM_CORES`) chỉ chạy 1 luồng. Phát hiện 04/12/2026 (route litex-soc-mini `openroad -threads 1`); `flow/` giờ truyền
-  `NUM_CORES` rõ ràng. Mọi số thời gian ASIC trước ngày này là 1 luồng.
+  `NUM_CORES` rõ ràng (mặc định 1/5 số CPU container thấy, `asic.num_cores` để ghi đè). Mọi số thời gian ASIC trước ngày này là 1 luồng.
 
 ## Quy ước làm việc
 
