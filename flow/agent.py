@@ -350,6 +350,16 @@ def c_function(text: str, name: str) -> str | None:
     return None
 
 
+def fail_excerpt(tail: str, n: int = 1500) -> str:
+    """Đoạn log lỗi cho history.json của vòng sau: các dòng báo lỗi (linker, compiler, make) đứng trước, rồi phần
+    cuối log. Chỉ lấy phần cuối thì dễ chỉ còn traceback Python, mất dòng lỗi thật (ví dụ `region sram overflowed`)."""
+    errs = [ln for ln in tail.splitlines()
+            if re.search(r"error|overflow|undefined reference|will not fit|FAIL", ln, re.I)
+            and not ln.lstrip().startswith(("File ", "raise ", "subprocess."))][:15]
+    head = ("error lines:\n" + "\n".join(errs) + "\n...\n") if errs else ""
+    return head + tail[-max(n - len(head), 500):]
+
+
 def knob_violations(text: str, knobs: dict) -> list[str]:
     try:
         d = json.loads(text)
@@ -1041,7 +1051,7 @@ def main() -> None:
                 rnd["verdict"] = f"gate failed at {m['failed_at']}"
                 tail = m["sub"].get(m["failed_at"], {}).get("log_tail", "")
                 (cand / "agent" / "gate_fail.txt").write_text(tail)
-                rnd["gate_fail_tail"] = tail[-1500:]
+                rnd["gate_fail_tail"] = fail_excerpt(tail)
             else:
                 ok, why = judge(step, best_m, m["metrics"])
                 rnd["accepted"], rnd["verdict"] = ok, why
