@@ -26,7 +26,12 @@ asic:
   # ORFS mặc định chặn bộ nhớ > 4096 bit; ROM 8 KiB = 65 536 bit thành logic, SRAM 1 KiB = 8 192 bit thành flip-flop.
   # Baseline 01/12/2026 19:40: sửa antenna sau detailed route giảm 261 → 99 → 55 → 32 → 14 rồi hết vòng mặc định, còn
   # 16 net. Tăng số vòng sửa (biến chuẩn của ORFS, không bỏ gate). Chạy lại 02/12/2026: antenna 0, baseline OK.
-  config_extra: ["export SYNTH_MEMORY_MAX_BITS = 65536", "export MAX_REPAIR_ANTENNAS_ITER_DRT = 12"]
+  # Baseline 04/12/2026 16:47 (macro SRAM): đường dBus → ROM logic có slack +1,10 ns sau global route nhưng −0,018 ns sau
+  # detailed route (dây thật + 295 diode antenna trên net do ô yếu kéo); ORFS không repair timing sau detailed route.
+  # SETUP_SLACK_MARGIN (biến chuẩn, dùng ở floorplan/cts/grt): repair tới slack >= 2 ns để chừa 1,1 ns tụt sau route
+  # và khoảng 1 ns của STA tt + OCV ±10 %. Gate giữ nguyên.
+  config_extra: ["export SYNTH_MEMORY_MAX_BITS = 65536", "export MAX_REPAIR_ANTENNAS_ITER_DRT = 12",
+                 "export SETUP_SLACK_MARGIN = 2.0"]
   # Baseline 01/12/2026: detailed route còn 12 903 vi phạm (phần lớn short met1) sau 3 vòng thì hết 3600 s.
   # Cho mỗi bước make tối đa 8 giờ. Utilization giữ 40.
   stage_timeout_s: 28800

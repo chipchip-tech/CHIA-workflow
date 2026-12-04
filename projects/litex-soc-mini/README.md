@@ -187,3 +187,9 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
   về phía logic, chân cổng 1 (không dùng) quay ra mép die; `vccd1`/`vssd1` nối VDD/VSS, mỗi net 28 via met4–met5 trên
   vòng nguồn macro. 11/106 chân khớp lưới track (`MPL-0002`, do macro OpenRAM). Route chạy 1 luồng (lỗi `NUM_CORES`),
   vi phạm DRT 16 428 → 1 848 sau 7 vòng thì người dùng dừng để chạy lại nhiều luồng.
+- 04/12/2026, baseline `baseline-20261204-164703` (8 luồng): gen, Sim, FPGA PASS. ASIC route 8 644 s (2,4 giờ, khoảng
+  37 vòng route + sửa antenna), DRC router 0, antenna 0 (295 diode), hold +0,32 ns, cell 363 510 µm², 14 627 cell,
+  30,2 mW. Dừng ở `asic_finish` vì setup WS −0,018 ns (1 đường). Đường: `VexRiscv.dBus_cmd_rData_address[7]` →
+  `rom_dat0[19]` (cây giải mã ROM logic 8 KiB, không qua macro); slack +1,10 ns sau global route, tụt 1,1 ns sau
+  detailed route vì dây thật + diode trên net do ô yếu kéo (finish còn 248 max_slew, 33 max_cap). Sửa: thêm
+  `SETUP_SLACK_MARGIN = 2.0` (biến chuẩn ORFS, repair ở floorplan/cts/grt), chưa chạy lại.
