@@ -152,19 +152,13 @@ def _metrics(P: dict, cfg: dict) -> dict:
     png = os.path.join(P["asic"], "layout.png")
     if r["gds"]:
         lyp = next(iter(sorted(Path(ORFS_FLOW, "platforms", cfg["asic"]["platform"]).glob("*.lyp"))), None)
-        zoom = os.path.join(P["asic"], "layout_zoom.png")
-        cmd = f"klayout -zz -r render_gds.py -rd gds={r['gds']} -rd png={png} -rd png_zoom={zoom}" + \
-            (f" -rd lyp={lyp}" if lyp else "")
+        cmd = f"klayout -zz -r render_gds.py -rd gds={r['gds']} -rd png={png}" + (f" -rd lyp={lyp}" if lyp else "")
         # Ảnh toàn chip chỉ vẽ kim loại + via: lớp FEOL của cell và filler phủ kín lõi thành một mảng màu.
         if cfg["asic"]["platform"].startswith("sky130"):
             cmd += " -rd layers=" + ",".join(f"{m}/{d}" for m in range(68, 73) for d in (20, 44) if (m, d) != (72, 44)) \
                 + ",235/4"
         _, out, _ = sh(cmd, P["asic"], timeout=600)
         r["layout_png"] = png if os.path.isfile(png) else None
-        r["layout_zoom_png"] = zoom if os.path.isfile(zoom) else None
-        mz = re.search(r"RENDER_ZOOM \S+ (\S+) (\S+) um", out)
-        r["layout_zoom_box"] = (f"{mz.group(2).replace('x', '×')} µm at ({mz.group(1).replace(',', ', ')}) µm"
-                                if mz else None)
         if not r["layout_png"]:
             r["layout_png_error"] = out[-1000:]
     r["reports"] = P["reports"]

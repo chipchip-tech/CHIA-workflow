@@ -247,6 +247,7 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
   - Gần 3/4 die trống (chỉ filler) vì util 40 % tính cả macro và hai macro xếp dọc chiếm bề rộng. Thu die lại là việc
     của agent ASIC (`CORE_UTILIZATION`, vị trí macro), không chỉnh baseline.
   - Ảnh `asic/layout.png` lần này chỉ thấy macro và một mảng xanh: ở 1 600 px cho 1,33 mm, lớp FEOL của cell và filler
-    phủ kín lõi. `render_gds.py` nay vẽ toàn chip chỉ với kim loại + via, thêm `asic/layout_zoom.png` (80 µm quanh chỗ
-    cell logic dày nhất, đủ lớp). Thử trong sandbox với layout giả dựng từ cell sky130hd thật; chưa chạy trên cluster.
+    phủ kín lõi. `render_gds.py` nay vẽ toàn chip chỉ với kim loại + via. Thử trong sandbox với layout giả dựng từ cell
+    sky130hd thật; người dùng vẽ lại GDS của lần này bằng script mới (ảnh toàn chip ra được). Ảnh phóng to vùng cell
+    từng thêm rồi bỏ theo yêu cầu người dùng.
 

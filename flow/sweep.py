@@ -190,7 +190,7 @@ def table_md(mode: str, res: dict, args, prj: Project) -> str:
 ASIC_KEYS = ("area_um2", "die_area_um2", "util_pct", "n_logic_cells", "n_flop", "n_clkbuf", "setup_ws_ns", "hold_ws_ns",
              "power_total_w", "drc_errors", "antenna_nets", "drc_klayout", "lvs", "sta_setup_ws_min_ns",
              "sta_hold_ws_min_ns", "gls_result")
-COPY_IGNORE = ("build", "orfs", "make", "obj_dir", "*.vcd", "*.fst", "*.saif", "layout.png", "layout_zoom.png", "out", "xsim*", ".Xil")
+COPY_IGNORE = ("build", "orfs", "make", "obj_dir", "*.vcd", "*.fst", "*.saif", "layout.png", "out", "xsim*", ".Xil")
 
 
 def find_baseline(prj: Project, work: Path) -> Path | None:

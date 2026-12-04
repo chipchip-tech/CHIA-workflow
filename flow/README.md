@@ -219,7 +219,7 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 | `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project; quét ASIC: một biến ORFS trên bản baseline (02/12/2026, thử trong sandbox với `run_asic` giả, chưa chạy trên cluster): mỗi điểm chép baseline, chỉ đổi dòng `export <VAR>` của `asic/config.mk`, chạy đủ ASIC và gate, các điểm chạy lần lượt để thời gian route so được; bảng có dòng baseline, số vi phạm DRT mỗi vòng |
 | `run.py`, `clean_runs.py` | submit + mở trang; dọn `WORK_DIR` |
 | `macro.py` | macro SRAM ở nhánh ASIC: tách SRAM LiteX, chép file macro, wrapper/tapcell/PDN/CDL hộp đen, lọc DRC trong macro, deck LVS hộp đen |
-| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py` (ảnh `layout.png` toàn chip chỉ kim loại + via với sky130, `layout_zoom.png` 80 µm quanh chỗ cell logic dày nhất), `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC), `soc/fw/` (`soc.firmware: fw`), `soc/boot/` (`soc.boot: spiflash`) |
+| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py` (ảnh `layout.png` toàn chip, với sky130 chỉ vẽ kim loại + via), `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC), `soc/fw/` (`soc.firmware: fw`), `soc/boot/` (`soc.boot: spiflash`) |
 
 ## Đồ thị task
 

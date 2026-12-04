@@ -59,7 +59,7 @@ from flow.tasks_fpga import sources
 
 # Không chép sang vòng mới (kết quả build), và là thứ được dọn ở vòng bị loại.
 BUILD_NAMES = {"build", "out", "reports", "orfs", "make", "xsim.dir", ".Xil", "agent", "xsim_pw", "xsim_gls"}
-BUILD_FILES = {"layout.png", "layout_zoom.png", "xsim.log", "xsim_gls.log"}
+BUILD_FILES = {"layout.png", "xsim.log", "xsim_gls.log"}
 ORFS_HOST = os.path.realpath(os.path.expanduser(os.environ.get("ORFS_DIR", "~/tools/OpenROAD-flow-scripts")))
 NO_CHANGE = "no change by the agent"
 FPGA_FIXED = {"fpga_top.v", "tb_fpga_top.v", "tb_power.v", "tb_gls.v"}

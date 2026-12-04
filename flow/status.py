@@ -550,11 +550,6 @@ def render_baseline(report: dict, final: bool) -> str:
                 img = f'<figure><a href="{e(rel(run_dir, m["layout_png"]))}"><img src="{e(rel(run_dir, m["layout_png"]))}" ' \
                       f'alt="layout"></a><figcaption>Final layout ' \
                       f'(GDS, metal layers)</figcaption></figure>'
-                if rel(run_dir, m.get("layout_zoom_png")):
-                    z = e(rel(run_dir, m["layout_zoom_png"]))
-                    img += f'<figure><a href="{z}"><img src="{z}" alt="layout zoom"></a><figcaption>' \
-                           f'Zoom on the densest logic area ({e(m.get("layout_zoom_box") or "")}), all layers' \
-                           f'</figcaption></figure>'
             res_cards.append(f'<div class="card"><h4>{TITLE[step]}</h4>{table(step, cfg, m)}{img}</div>')
     for name, r in steps.items():
         if isinstance(r, dict) and r.get("ok") is False and r.get("log_tail"):
