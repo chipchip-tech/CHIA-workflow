@@ -13,8 +13,8 @@ puts "MACRO_REPORT core [um [$core xMin]] [um [$core yMin]] [um [$core xMax]] [u
 set cx [expr {($core xMin + $core xMax) / 2.0}]
 set cy [expr {($core yMin + $core yMax) / 2.0}]
 
-foreach inst [$block getInsts] {
-  if {![[$inst getMaster] isBlock]} { continue }
+proc report_macro {inst} {
+  global block dbu core cx cy
   set bb [$inst getBBox]
   puts "MACRO_REPORT inst [$inst getName] master [[$inst getMaster] getName] orient [$inst getOrient]\
  status [$inst getPlacementStatus]"
@@ -64,4 +64,18 @@ foreach inst [$block getInsts] {
     puts "MACRO_REPORT pdn $nn vias_on_macro (lớp dưới):$txt"
   }
 }
+
+proc is_block {inst} {
+  set m [$inst getMaster]
+  if {![catch {$m getType} ty]} { return [string match "BLOCK*" $ty] }
+  return [$m isBlock]
+}
+set n_block 0
+foreach inst [$block getInsts] {
+  if {[catch {is_block $inst} isb]} { puts "MACRO_REPORT ERR is_block: $isb"; break }
+  if {!$isb} { continue }
+  incr n_block
+  if {[catch {report_macro $inst} err]} { puts "MACRO_REPORT ERR [$inst getName]: $err" }
+}
+puts "MACRO_REPORT blocks $n_block"
 puts "MACRO_REPORT done"
