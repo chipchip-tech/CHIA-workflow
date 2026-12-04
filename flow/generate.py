@@ -107,7 +107,6 @@ def soc_tb(cfg: dict) -> str:
 module {cfg['sim']['tb_top']};
     reg clk = 1'b0, rst = 1'b1, rx = 1'b1;
     wire tx;
-    {cfg['dut']} {cfg['sim']['dut_instance']} (.{clk['port']}(clk), .rst(rst), .serial_rx(rx), .serial_tx(tx){spi_ports});
     always #({per / 2:g}) clk = ~clk;
 
     localparam integer CPB = {cpb};
@@ -118,6 +117,9 @@ module {cfg['sim']['tb_top']};
     integer cyc = 0, nchar = 0, max_cycles = {int(soc['max_cycles'])}, i;
     always @(posedge clk) cyc <= cyc + 1;
 {spi_model}
+    // DUT đặt sau mọi khai báo tín hiệu nó nối tới (xvlog -sv không cho dùng tên trước khi khai báo).
+    {cfg['dut']} {cfg['sim']['dut_instance']} (.{clk['port']}(clk), .rst(rst), .serial_rx(rx), .serial_tx(tx){spi_ports});
+
     initial begin
         if ($value$plusargs("max_cycles=%d", max_cycles)) ;
         if ($test$plusargs("vcd")) begin $dumpfile("wave.vcd"); $dumpvars(0, {cfg['sim']['tb_top']}); end

@@ -222,3 +222,9 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
   - Chưa thử: ORFS với 2 macro (đặt macro, PDN, route), DRC precheck/LVS hộp đen với 2 instance, GLS ASIC/FPGA với
     model flash, DRC của bản thân macro 2 KiB theo deck precheck (macro 1 KiB đã sạch 03/12/2026; theo quyết định của
     người dùng thì vi phạm trong macro không tính).
+- 04/12/2026 19:57, baseline đầu tiên với boot SPI flash (`baseline-20261204-195702`) chạy thật: gen OK (firmware 1 256
+  byte, ảnh flash 1 264, boot ROM 140), Sim PASS 168 365 chu kỳ (line 663/962, branch 593/836), FPGA place/route OK
+  (WNS 1,075 ns, WHS 0,038, LUT 1 638, FF 1 427) nhưng SAIF và GLS hỏng: `xvlog` lỗi khi biên dịch testbench. Nguyên
+  nhân (suy ra, chưa xem `xvlog.log`): testbench sinh nối `sck/cs_n/mosi/miso` vào `dut` trước khi khai báo; Verilator
+  và iverilog chấp nhận, xvlog `-sv` thì không. Sửa: instance `dut` đặt sau mọi khai báo.
+
