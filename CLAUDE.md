@@ -275,8 +275,14 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   `main.c` của kit tự định nghĩa `litex_startup_init`/`isr`: firmware 4,9 → 1,3 KiB (libbase kéo `printf`). litex-soc-mini:
   ROM 1 KiB, SRAM 4 KiB = 2 macro `sky130_sram_2kbyte_1rw1r_32x512_8` (`flow/macro.py` ghép bank; thư viện efabless chỉ có
   macro 32 bit 1 KiB và 2 KiB). Sandbox: Sim PASS 169 709 chu kỳ, cả với wrapper 2 macro + model OpenRAM; ảnh hỏng in
-  `BOOT FAIL`. Ảnh flash không tính vào phần cứng (`hw_sha`): firmware mới không bắt FPGA/ASIC đo lại. Bước tiếp: người
-  dùng tải macro 2 KiB vào `~/tools/sram_lib`, chạy baseline. Chưa: vỏ board, `chipyard`.
+  `BOOT FAIL`. Ảnh flash không tính vào phần cứng (`hw_sha`): firmware mới không bắt FPGA/ASIC đo lại. **Baseline chạy
+  thật 04/12/2026 (`baseline-20261204-201152`), `KẾT QUẢ: OK`, 51,5 phút (cũ 136):** Sim PASS 168 365 chu kỳ, FPGA WNS
+  1,075 ns, P động SAIF 18,75 mW, GLS PASS; ASIC 2 macro (569 077 µm²), route 17 phút, DRC precheck sạch, LVS hộp đen khớp
+  (30 phút, nay là bước dài nhất), setup WS 1,858 ns (tt + OCV 0,916), GLS ASIC PASS. Hai lỗi lộ ra trước đó: xvlog cấm
+  dùng tên trước khai báo (testbench SPI), xsim không thấy `*_flash.init` (chép vào `xsim_pw/`). Ảnh layout
+  (`render_gds.py`): toàn chip chỉ vẽ kim loại + via (FEOL của 120 nghìn filler phủ kín lõi thành một mảng xanh), thêm
+  `layout_zoom.png` 80 µm quanh chỗ cell logic dày nhất; thử trong sandbox với layout giả, chưa chạy trên cluster.
+  Chưa: vỏ board, `chipyard`.
   **Khối litex (01/12/2026, chạy thật: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`, sim tới `litex>` 8 s, bitstream Arty 1,9 phút, WNS 0,605 / WHS 0,047 ns):** LiteX ở `~/tools/litex` như công cụ khác (`scripts/setup-litex.sh`: venv từ
   Python của image + `litex_setup.py` tag 2026.08, SHA trong `litex_frozen.py`); image `chia-litex` (`docker/litex-ray.Dockerfile`
   = `chia-chisel-build` + Verilator 5.020 + GCC RISC-V apt) chỉ chứa công cụ; `chia-up-blocks.py --litex` mount

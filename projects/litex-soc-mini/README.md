@@ -231,4 +231,22 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
   GLS FPGA ra `BOOT FAIL`: xsim không mở được `litex_soc_flash.init` (chạy trong `fpga/xsim_pw/`, file nằm ở `rtl/`), model
   flash đọc toàn 0xff. SAIF lần này vì vậy đo lúc boot hỏng, không dùng làm số. Sửa: `power_saif_ooc.tcl` chép
   `rtl/*.init` vào `xsim_pw/` trước khi biên dịch (cùng cách GLS ASIC đã làm).
+- 04/12/2026 20:11, **`baseline-20261204-201152`: `KẾT QUẢ: OK`**, 51,5 phút (baseline 03/12 với ROM 8 KiB + SRAM flop:
+  136 phút).
+  - Sim PASS 168 365 chu kỳ (firmware 1 256 byte; sandbox 169 709 với bản 1 288 byte), line 663/962, branch 593/836.
+  - FPGA OOC 100 MHz: LUT 1 638, FF 1 427, WNS 1,075 / WHS 0,038 ns, P động SAIF 18,75 mW (net khớp 69 %, độ tin cậy
+    High), GLS PASS cùng số chu kỳ.
+  - ASIC: 2 macro `sky130_sram_2kbyte_1rw1r_32x512_8`, 569 077 µm² (= 2 × 683,1 × 416,54, khớp kích thước macro).
+    Diện tích cell 746 466 µm² gồm cả macro, nên cell chuẩn chỉ khoảng 177 400 µm²; die 1 776 280 µm² (khoảng
+    1 333 µm mỗi cạnh), util 42,27 %, 13 411 cell logic, 2 837 flop, 119 943 filler. Route 17,1 phút, DRC precheck
+    sạch (0 trong macro), LVS hộp đen khớp sau 29,7 phút (KLayout 1 luồng, bước dài nhất), setup WS 1,858 ns, hold
+    0,339; STA tt + OCV 10 % setup 0,916, hold 0,202; P 38,0 mW (ước lượng của OpenROAD, không có hoạt động thật).
+    GLS ASIC PASS cùng 168 365 chu kỳ.
+  - Đối chiếu: FF FPGA 1 427 so với flop ASIC 2 837. Register file 32 × 32 của VexRiscv nằm trong 4 LUTRAM `RAM32M` trên
+    FPGA nhưng thành 1 024 flop trên ASIC, giải thích được khoảng 1 000; khoảng 400 còn lại chưa đối chiếu từng cell.
+  - Gần 3/4 die trống (chỉ filler) vì util 40 % tính cả macro và hai macro xếp dọc chiếm bề rộng. Thu die lại là việc
+    của agent ASIC (`CORE_UTILIZATION`, vị trí macro), không chỉnh baseline.
+  - Ảnh `asic/layout.png` lần này chỉ thấy macro và một mảng xanh: ở 1 600 px cho 1,33 mm, lớp FEOL của cell và filler
+    phủ kín lõi. `render_gds.py` nay vẽ toàn chip chỉ với kim loại + via, thêm `asic/layout_zoom.png` (80 µm quanh chỗ
+    cell logic dày nhất, đủ lớp). Thử trong sandbox với layout giả dựng từ cell sky130hd thật; chưa chạy trên cluster.
 
