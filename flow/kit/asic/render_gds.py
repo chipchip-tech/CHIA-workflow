@@ -43,7 +43,7 @@ print("RENDER_DONE", png)  # noqa: F821
 
 png_zoom = globals().get("png_zoom", "")
 if png_zoom:
-    cv = lv.cellview(lv.active_cellview_index())
+    cv = lv.active_cellview()  # active_cellview_index là hàm ở KLayout 0.28, thuộc tính ở 0.30
     ly, top = cv.layout(), cv.cell
     die = top.dbbox()
     side = min(max(die.width(), die.height()) / 6.0, float(globals().get("zoom_um", 80)))
