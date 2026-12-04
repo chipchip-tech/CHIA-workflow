@@ -227,4 +227,8 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
   (WNS 1,075 ns, WHS 0,038, LUT 1 638, FF 1 427) nhưng SAIF và GLS hỏng: `xvlog` lỗi khi biên dịch testbench. Nguyên
   nhân (xác nhận qua `xvlog.log`: `VRFC 10-2938 'sck' is already implicitly declared`): testbench sinh nối `sck/cs_n/mosi/miso` vào `dut` trước khi khai báo; Verilator
   và iverilog chấp nhận, xvlog `-sv` thì không. Sửa: instance `dut` đặt sau mọi khai báo.
+- 04/12/2026 20:04, chạy lại (`baseline-20261204-200405`): xvlog qua, SAIF ghi được (net khớp 69 %, P động 23,0 mW) nhưng
+  GLS FPGA ra `BOOT FAIL`: xsim không mở được `litex_soc_flash.init` (chạy trong `fpga/xsim_pw/`, file nằm ở `rtl/`), model
+  flash đọc toàn 0xff. SAIF lần này vì vậy đo lúc boot hỏng, không dùng làm số. Sửa: `power_saif_ooc.tcl` chép
+  `rtl/*.init` vào `xsim_pw/` trước khi biên dịch (cùng cách GLS ASIC đã làm).
 

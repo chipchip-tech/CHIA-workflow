@@ -29,6 +29,8 @@ set incs {}
 foreach d $inc_dirs { lappend incs -i $d }
 if {![info exists sim_timeout]} { set sim_timeout 600 }
 cd xsim_pw
+# \$readmemh của testbench (ví dụ ảnh SPI flash rtl/<dut>_flash.init của SoC LiteX) đọc theo thư mục chạy xsim.
+foreach f [glob -nocomplain ../../rtl/*.init] { file copy -force $f . }
 exec xvlog -nolog -sv -d GLS {*}$incs ../out/funcsim.v {*}$tb_files $::env(XILINX_VIVADO)/data/verilog/src/glbl.v >& xvlog.log
 exec xelab -nolog -debug typical --timescale 1ns/1ps -L unisims_ver -s tbp $tb_top glbl >& xelab.log
 # -onfinish stop: $finish của testbench dừng mô phỏng nhưng vẫn chạy tiếp close_saif. timeout: testbench treo trên
