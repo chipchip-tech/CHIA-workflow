@@ -180,3 +180,10 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
     chập hai net vào chân macro thì không khớp. Chân macro ghép theo tên.
   - Chưa thử được (sandbox không có OpenROAD): synth với `.lib` macro, floorplan (macro placement, PDN nối
     `vccd1`/`vssd1`, tapcell cắt row), route quanh macro, `write_cdl` với CDL hộp đen, GLS netlist thật. Cần baseline mới.
+- 04/12/2026, baseline với macro (`baseline-20261204-072513`) chạy thật: gen, Sim, FPGA PASS (WNS 1,011 ns, LUT 1 297).
+  ASIC: die 919,25 × 919,25 µm (845 000 µm², bản SRAM flop 1 159 080). Macro đặt bởi macro placer, kiểm bằng
+  `flow/kit/asic/macro_report.tcl` trên `3_place.odb`: góc dưới trái (cách mép core 40,8 µm trái, 40,3 µm dưới), hướng
+  R180, LOCKED; chân cổng 0 (`din0`, `dout0`, `wmask0`, `clk0` ở cạnh trên, `addr0`, `csb0`, `web0` ở cạnh phải) quay
+  về phía logic, chân cổng 1 (không dùng) quay ra mép die; `vccd1`/`vssd1` nối VDD/VSS, mỗi net 28 via met4–met5 trên
+  vòng nguồn macro. 11/106 chân khớp lưới track (`MPL-0002`, do macro OpenRAM). Route chạy 1 luồng (lỗi `NUM_CORES`),
+  vi phạm DRT 16 428 → 1 848 sau 7 vòng thì người dùng dừng để chạy lại nhiều luồng.
