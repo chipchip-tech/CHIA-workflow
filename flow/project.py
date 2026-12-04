@@ -131,6 +131,10 @@ DEFAULTS = {
         # Project SoC: khoá của mục soc agent FPGA/ASIC được đổi (qua soc/knobs.json) -> danh sách giá trị cho phép,
         # ví dụ {cpu_variant: [minimal, lite]}. Đổi khoá thì gen + Sim chạy lại làm gate trước bước đó. Trống: không đổi.
         "soc_knobs": {},
+        # Luật đổi chác của FPGA/ASIC (chốt 04/12/2026): vòng có chỉ số kém hơn vẫn được nhận nếu mỗi chỉ số kém không
+        # quá max_loss_pct % và chỉ số tốt nhất lợi ít nhất ratio lần tổng phần kém (cùng tính bằng %). ratio 0: tắt
+        # (Pareto chặt như trước). WNS tính % theo chu kỳ clock. Gate (timing, DRC, LVS, GLS) vẫn phải qua.
+        "tradeoff": {"ratio": 5.0, "max_loss_pct": 5.0},
     },
 }
 
@@ -331,6 +335,9 @@ class Project:
             err.append("bước gen cần soc.framework (litex)")
         if not soc and (c["agent"]["soc_knobs"] or c["agent"]["fw_keep"]):
             err.append("agent.soc_knobs / agent.fw_keep chỉ dành cho project SoC (soc.framework)")
+        t = c["agent"]["tradeoff"]
+        if t["ratio"] < 0 or not 0 <= t["max_loss_pct"] <= 50:
+            err.append("agent.tradeoff: ratio >= 0 (0 = tắt), 0 <= max_loss_pct <= 50")
         if c["sim"]["kind"] != "verilator":
             err.append(f"sim.kind={c['sim']['kind']!r} chưa hỗ trợ (mới có 'verilator'; 'chipyard' là việc sau)")
         if "fpga" in c["steps"] and not c["fpga"]["part"]:

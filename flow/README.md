@@ -75,6 +75,12 @@ Lấy baseline OK mới nhất làm mốc. Mỗi bước, Claude sửa đúng ph
 `config.mk`; RTL cố định), CHIA đo lại qua đủ gate, rồi nhận nếu tốt hơn (Sim: coverage tăng; FPGA: WNS và công suất
 không kém; ASIC: diện tích và công suất không kém), loại nếu không.
 
+Luật đổi chác cho FPGA/ASIC (từ 04/12/2026, `agent.tradeoff` trong `project.yaml`, mặc định `ratio: 5`,
+`max_loss_pct: 5`): vòng có chỉ số kém hơn vẫn được nhận khi mỗi chỉ số kém không quá `max_loss_pct` % và chỉ số
+tốt nhất lợi ít nhất `ratio` lần tổng phần kém (cùng tính %, WNS tính theo chu kỳ clock). Gate vẫn phải qua. `ratio: 0`
+trả về Pareto chặt như trước. Ví dụ litex-soc-mini asic-r1 04/12: die −20 %, công suất +2 % → 20 ≥ 5 × 2, nhận.
+FPGA: vòng có checksum route của Vivado trùng bản tốt nhất bị loại vì không đổi gì.
+
 Project SoC (bước gen) dùng cùng lệnh, phạm vi sửa khác:
 
 - **Sim**: Claude sửa firmware `soc/fw/*.c|h`. Các hàm trong `agent.fw_keep` phải giữ nguyên thân, lời gọi

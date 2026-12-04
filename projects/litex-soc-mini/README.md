@@ -262,4 +262,6 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
     và prompt FPGA báo trước điều này.
   - asic-r1: `CORE_UTILIZATION` 40 → 50: die −20 % (1,78 → 1,42 mm²), cell −0,8 %, nhưng công suất +2 % (38,0 → 38,8 mW,
     clock buffer 592 → 638), setup WS 1,86 → 1,26 ns, tt + OCV 0,92 → 0,28 ns: loại vì công suất kém (luật Pareto).
+    Người dùng chốt (04/12/2026): lợi lớn hơn nhiều so với hại thì nhận. Thêm `agent.tradeoff` (mặc định lợi ≥ 5 lần
+    tổng hại, mỗi hại ≤ 5 %); với luật mới vòng này được nhận (thử `judge` trên số liệu của vòng, chưa chạy lại agent).
 

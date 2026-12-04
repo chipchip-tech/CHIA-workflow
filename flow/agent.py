@@ -524,7 +524,7 @@ def judge_sim(best: dict, new: dict) -> tuple[bool, str]:
     return ok, why + " (" + "; ".join(notes) + ")"
 
 
-def judge(step: str, best: dict, new: dict) -> tuple[bool, str]:
+def judge(step: str, best: dict, new: dict, tradeoff: dict | None = None) -> tuple[bool, str]:
     """So bản mới với bản tốt nhất (đã qua gate). Công cụ tất định, nên ngưỡng chỉ bỏ qua sai khác làm tròn."""
     if step == "sim":
         return judge_sim(best, new)
@@ -543,7 +543,8 @@ def judge(step: str, best: dict, new: dict) -> tuple[bool, str]:
     else:
         crit = [("cell area", "area_um2", -1, 0.01), ("die area", "die_area_um2", -1, 0.01),
                 ("power", "power_total_w", -1, 0.01)]
-    worse, better, notes = [], [], []
+    worse, better, notes, pct = [], [], [], {}
+    period = 1000 / new["clock_mhz"] if step == "fpga" and new.get("clock_mhz") else None
     for name, key, sign, tol in crit:
         if key is None:
             a, b = (best.get("lut") or 0) + (best.get("ff") or 0), (new.get("lut") or 0) + (new.get("ff") or 0)
@@ -554,6 +555,8 @@ def judge(step: str, best: dict, new: dict) -> tuple[bool, str]:
                 notes.append(f"{name} ?")
             continue
         delta = (b - a) * sign                                   # > 0: tốt hơn
+        base = period if key == "wns_ns" else abs(a)             # WNS: % theo chu kỳ clock
+        pct[name] = 100 * delta / base if base else 0.0
         if isinstance(tol, tuple):                               # ("pct", x): được kém x, tốt hơn khi vượt 0,5
             if delta < -max(0.5, tol[1] * abs(a)):
                 worse.append(name)
@@ -569,6 +572,18 @@ def judge(step: str, best: dict, new: dict) -> tuple[bool, str]:
         notes.append(f"{name} {a:g} → {b:g}")
     ok = not worse and bool(better)
     why = ("better: " + ", ".join(better)) if ok else (("worse: " + ", ".join(worse)) if worse else "not better")
+    t = tradeoff or {}
+    if worse and better and t.get("ratio", 0) > 0:
+        # Luật đổi chác (chốt 04/12/2026): lợi lớn hơn nhiều so với hại thì nhận.
+        loss = {n: -pct[n] for n in worse}
+        gain_name = max(better, key=lambda n: pct[n])
+        gain, total = pct[gain_name], sum(loss.values())
+        desc = (f"{gain_name} {gain:+.1f} % vs " + ", ".join(f"{n} -{v:.1f} %" for n, v in loss.items())
+                + f"; needs gain >= {t['ratio']:g} x loss, each loss <= {t['max_loss_pct']:g} %")
+        if all(v <= t["max_loss_pct"] for v in loss.values()) and gain >= t["ratio"] * total:
+            ok, why = True, "trade-off accepted: " + desc
+        else:
+            why = "worse: " + ", ".join(worse) + " (trade-off rejected: " + desc + ")"
     return ok, why + " (" + "; ".join(notes) + ")"
 
 
@@ -742,6 +757,12 @@ def build_prompt(step: str, prj: Project, params: dict) -> str:
                              "with it afterwards.",
                              "Note: the firmware is not part of the hardware (it lives in the external SPI flash), so a "
                              "firmware change does not re-run FPGA or ASIC.")
+    t = c["agent"]["tradeoff"]
+    if step in ("fpga", "asic") and t["ratio"] > 0:
+        text += (f"\nTrade-off rule: a round that makes some metric worse is still accepted when each worse metric loses "
+                 f"at most {t['max_loss_pct']:g} % and the best improved metric gains at least {t['ratio']:g} times the "
+                 f"total loss (all in %{', WNS as a percentage of the clock period' if step == 'fpga' else ''}); the "
+                 f"gate must still pass.")
     return (COMMON.format(dut=prj.dut, description=c["agent"]["description"], variant=c["agent"]["variant"])
             + "\n" + text.format(**fmt) + "\n")
 
@@ -1061,7 +1082,7 @@ def main() -> None:
                 (cand / "agent" / "gate_fail.txt").write_text(tail)
                 rnd["gate_fail_tail"] = fail_excerpt(tail)
             else:
-                ok, why = judge(step, best_m, m["metrics"])
+                ok, why = judge(step, best_m, m["metrics"], prj.cfg["agent"]["tradeoff"])
                 rnd["accepted"], rnd["verdict"] = ok, why
                 if ok:
                     best_m, step_best_src, step_best_dir = m["metrics"], cand, cand

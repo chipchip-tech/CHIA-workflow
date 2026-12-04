@@ -281,7 +281,11 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   (30 phút, nay là bước dài nhất), setup WS 1,858 ns (tt + OCV 0,916), GLS ASIC PASS. Hai lỗi lộ ra trước đó: xvlog cấm
   dùng tên trước khai báo (testbench SPI), xsim không thấy `*_flash.init` (chép vào `xsim_pw/`). Ảnh layout
   (`render_gds.py`): toàn chip chỉ vẽ kim loại + via (FEOL của 120 nghìn filler phủ kín lõi thành một mảng xanh); thử
-  trong sandbox với layout giả, chưa chạy trên cluster.
+  trong sandbox với layout giả, chưa chạy trên cluster. Agent `--rounds 1` 04/12/2026 (`agent-20261204-214919`): cả 3
+  vòng loại (firmware tràn SRAM 168 byte; FPGA directive `Explore` ra đúng checksum route cũ; ASIC die −20 % nhưng
+  công suất +2 %). Sau đó: history giữ dòng lỗi linker, FPGA loại vòng trùng checksum, **luật đổi chác** `agent.tradeoff`
+  (người dùng chốt: lợi lớn hơn nhiều so với hại thì nhận; mặc định lợi ≥ 5 × tổng hại, mỗi hại ≤ 5 %, áp cho FPGA/ASIC
+  mọi project). Chưa chạy lại agent.
   Chưa: vỏ board, `chipyard`.
   **Khối litex (01/12/2026, chạy thật: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`, sim tới `litex>` 8 s, bitstream Arty 1,9 phút, WNS 0,605 / WHS 0,047 ns):** LiteX ở `~/tools/litex` như công cụ khác (`scripts/setup-litex.sh`: venv từ
   Python của image + `litex_setup.py` tag 2026.08, SHA trong `litex_frozen.py`); image `chia-litex` (`docker/litex-ray.Dockerfile`
