@@ -30,13 +30,21 @@ def paths(run_dir: str, cfg: dict) -> dict:
     asic = os.path.join(run_dir, "asic")
     work = os.path.join(asic, "orfs")
     sub = os.path.join(cfg["asic"]["platform"], cfg["dut"], "base")
-    return {"asic": asic, "work": work, "config": os.path.join(asic, "config.mk"),
+    return {"asic": asic, "work": work, "config": os.path.join(asic, "config.mk"), "cores": num_cores(cfg),
             **{k: os.path.join(work, k, sub) for k in ("logs", "reports", "results")}}
 
 
+def num_cores(cfg: dict) -> int:
+    """Số luồng cho OpenROAD/Yosys. Ray đặt OMP_NUM_THREADS=1 cho task và `nproc` tôn trọng biến này, nên ORFS tự dò ra 1
+    (route chạy `openroad -threads 1`, phát hiện 04/12/2026). Mặc định: mọi CPU container được dùng."""
+    n = cfg["asic"].get("num_cores")
+    return int(n) if n else len(os.sched_getaffinity(0))
+
+
 def _make(P: dict, target: str, timeout_s: int, log_name: str, extra: list[str] | None = None,
-          env: dict | None = None) -> tuple[int, float, str]:
+          env: dict | None = None, cores: int | None = None) -> tuple[int, float, str]:
     cmd = ["make", "-C", ORFS_FLOW, f"DESIGN_CONFIG={P['config']}", f"WORK_HOME={P['work']}", target, *(extra or [])]
+    env = {**(env or {}), "NUM_CORES": str(cores or P["cores"])}
     return run_logged(cmd, ORFS_FLOW, timeout_s, os.path.join(P["asic"], "make", f"{log_name}.log"), env)
 
 
