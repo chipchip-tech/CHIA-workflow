@@ -108,8 +108,10 @@ DEFAULTS = {
         "macro_lib": "~/tools/sram_lib",  # thư viện macro trên máy chạy driver (head); file chép vào thư mục chạy
         "macro_halo_um": 20,            # MACRO_PLACE_HALO và vùng cắt row của tapcell quanh macro
         # DRC sau finish: "orfs" (`make drc`, deck của platform) hoặc "precheck" (deck efabless sky130A_mr.drc trong
-        # <macro_lib>/decks/, FEOL + BEOL + offgrid, chạy trên GDS đã chép hình pin sang lớp vẽ: asic/signoff/<dut>.gds)
-        "drc_deck": "orfs",
+        # <macro_lib>/decks/, FEOL + BEOL + offgrid, chạy trên GDS đã chép hình pin sang lớp vẽ: asic/signoff/<dut>.gds).
+        # Bỏ trống: SoC LiteX dùng precheck, project khác dùng orfs (quyết định của người dùng 04/12/2026). precheck chỉ
+        # dành cho SoC LiteX.
+        "drc_deck": None,
     },
     "agent": {
         "description": "",              # mô tả thiết kế cho prompt
@@ -257,6 +259,8 @@ class Project:
             text = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", (d / s["tb"]).read_text(errors="replace"), flags=re.S))
             m = re.search(rf"\b{re.escape(c['dut'])}\s+(?:#\s*\(.*?\)\s*)?(\w+)\s*\(", text, re.S)
             s["dut_instance"] = m.group(1) if m else "dut"
+        if c["asic"]["drc_deck"] is None:
+            c["asic"]["drc_deck"] = "precheck" if soc == "litex" else "orfs"
         if c["asic"]["sram_macro"]:                      # agent ASIC không được bỏ/đổi phần gắn macro của config.mk
             c["asic"]["fixed_vars"] = [*c["asic"]["fixed_vars"], *[v for v in MACRO_VARS
                                                                     if v not in c["asic"]["fixed_vars"]]]
@@ -337,6 +341,8 @@ class Project:
         a = c["asic"]
         if a["drc_deck"] not in ("orfs", "precheck"):
             err.append(f"asic.drc_deck phải là orfs hoặc precheck (đang là {a['drc_deck']!r})")
+        elif a["drc_deck"] == "precheck" and soc != "litex":
+            err.append("asic.drc_deck: precheck chỉ dành cho project SoC LiteX (project khác dùng orfs)")
         if a["sram_macro"] is not None:
             if soc != "litex" or "asic" not in c["steps"]:
                 err.append("asic.sram_macro chỉ dành cho project SoC LiteX có bước asic")

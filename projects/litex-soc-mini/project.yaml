@@ -37,8 +37,7 @@ asic:
   # (Sim, FPGA dùng bản hành vi rtl/litex_soc_sram.v). Thư viện ~/tools/sram_lib (README). Không kiểm DRC/LVS bên trong
   # macro (quyết định của người dùng): DRC bỏ vi phạm trong khung macro, LVS coi macro là hộp đen.
   sram_macro: sky130_sram_1kbyte_1rw1r_32x256_8
-  # DRC bằng deck precheck efabless (FEOL + BEOL + offgrid) thay deck ORFS (FEOL tắt, gộp lớp pin vào kim loại).
-  drc_deck: precheck
+  # DRC: deck precheck efabless (mặc định của SoC LiteX, flow/project.py).
 agent:
   description: >-
     a small LiteX SoC generated from this configuration: VexRiscv CPU (minimal variant), 8 KiB ROM holding the firmware

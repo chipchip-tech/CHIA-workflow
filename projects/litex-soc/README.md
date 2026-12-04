@@ -15,7 +15,7 @@ baud, timer, clock 100 MHz. Đạt khi BIOS boot trong mô phỏng Verilator t�
 | gen | litex | `soc/litex_gen.py` (kit): SoCCore trên platform chung (cổng `clk`, `rst`, `serial_tx`, `serial_rx`), BIOS biên dịch vào ROM, Verilog + `.init` chép vào `rtl/` | có Verilog, ROM có BIOS |
 | sim | chipyard → verilator | lint `-Wall` (chế độ `errors`), Verilator build testbench UART do flow sinh, chạy tới `litex>` | `BIOS CRC passed` và `RESULT: PASS` |
 | fpga | vivado | out-of-context `xc7a100tcsg324-1` (flow sinh `build.tcl`, ROM vào BRAM), công suất SAIF + GLS bằng testbench UART trên netlist sau route | route xong, clock đúng, SAIF, GLS PASS |
-| asic | asic (GLS ở chipyard) | ORFS sky130hd, `config.mk` tự sinh + `SYNTH_MEMORY_MAX_BITS` (ROM/SRAM thành logic/flip-flop), DRC ‖ LVS ‖ STA ‖ GLS | như project RTL |
+| asic | asic (GLS ở chipyard) | ORFS sky130hd, `config.mk` tự sinh + `SYNTH_MEMORY_MAX_BITS` (ROM/SRAM thành logic/flip-flop), DRC (deck precheck efabless, cần `~/tools/sram_lib/decks/sky130A_mr.drc`) ‖ LVS ‖ STA ‖ GLS | như project RTL, DRC theo precheck |
 
 Cấu hình mặc định chạy đủ 4 bước để lấy baseline; chưa chạy FPGA/ASIC lần nào. Dự đoán: GLS cần 30,9 triệu chu kỳ
 nên có thể quá `sim.gls_timeout_s` (600 s); ASIC với ROM 128 KiB + SRAM 8 KiB có thể rất lâu hoặc hết RAM, và ở 10 ns

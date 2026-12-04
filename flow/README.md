@@ -142,7 +142,7 @@ soc:
     platform), CDL hộp đen `asic/signoff/<tên>.cdl` (chỉ chân, theo LEF). `config.mk` thay `rtl/<dut>_sram.v` bằng
     wrapper, thêm `ADDITIONAL_LEFS/LIBS/GDS`, `MACRO_PLACE_HALO`, `TAPCELL_TCL`, `PDN_TCL` (các biến này vào
     `asic.fixed_vars`). Floorplan kiểm log có dòng `CHIA_MACRO_PDN` (ORFS dùng đúng `pdn.tcl`).
-  - DRC (`asic.drc_deck: precheck`): deck efabless `sky130A_mr.drc` (chép từ `<macro_lib>/decks/`), FEOL + BEOL +
+  - DRC (`asic.drc_deck: precheck`, mặc định của mọi SoC LiteX, có macro hay không): deck efabless `sky130A_mr.drc` (chép từ `<macro_lib>/decks/`), FEOL + BEOL +
     offgrid, chạy trên `asic/signoff/<dut>.gds` = GDS cuối có hình pin của cell top chép từ datatype 16 sang 20 (ORFS
     ghi pin DEF chỉ ra lớp `.pin`; deck precheck chỉ đọc lớp vẽ). Vi phạm có mọi toạ độ nằm trong khung một instance
     macro bị bỏ và đếm riêng (`drc_in_macro`). Gate: 0 vi phạm còn lại.
@@ -272,7 +272,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `asic.platform`, `asic.cell_prefix`, `asic.tt_lib`, `asic.corner_glob`, `asic.ocv_derate` | platform ORFS, thư viện tt cho GLS, `.lib` corner thật (nếu có), derate OCV |
 | `asic.fixed_vars` | biến `config.mk` agent không được đổi (có `asic.sram_macro` thì thêm các biến gắn macro) |
 | `asic.sram_macro`, `asic.macro_lib`, `asic.macro_halo_um` | (SoC LiteX, sky130hd) tên macro OpenRAM thay SRAM ở ASIC, thư viện macro trên máy driver (mặc định `~/tools/sram_lib`), halo quanh macro (µm, mặc định 20) |
-| `asic.drc_deck` | `orfs` (mặc định, `make drc`) hoặc `precheck` (deck efabless `sky130A_mr.drc` trong `<macro_lib>/decks/`, xem mục SoC) |
+| `asic.drc_deck` | `orfs` (`make drc`) hoặc `precheck` (deck efabless `sky130A_mr.drc` trong `<macro_lib>/decks/`, xem mục SoC). Bỏ trống: SoC LiteX dùng `precheck`, project khác `orfs`; `precheck` chỉ cho SoC LiteX (người dùng chốt 04/12/2026) |
 | `asic.utilization`, `asic.place_density`, `asic.io_pct`, `asic.config_extra`, `asic.stage_timeout_s` | cho `config.mk`/SDC tự sinh: CORE_UTILIZATION, PLACE_DENSITY, độ trễ vào/ra (tỉ lệ chu kỳ), dòng thêm (ví dụ `export SYNTH_HDL_FRONTEND = slang`); giới hạn giây mỗi task make của ASIC: synth…finish, DRC, LVS, STA (mặc định 3 600) |
 | `agent.description`, `agent.variant`, `agent.sim_hints`, `agent.fpga_wrapper` | đoạn mô tả đưa vào prompt (`fpga_wrapper` dùng được `{en_thr}`… của info) |
 | `agent.fw_keep` | (SoC) tên hàm C trong firmware agent phải giữ nguyên, kèm lời gọi `report` của chúng |

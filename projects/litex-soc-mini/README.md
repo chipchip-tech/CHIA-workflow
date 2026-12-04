@@ -29,7 +29,7 @@ rồi `CHIA FW DONE`. Gate Sim: đủ 3 dòng kiểm + `RESULT: PASS`, không c�
 
 ## Macro SRAM ở ASIC
 
-Từ 03/12/2026 (`asic.sram_macro: sky130_sram_1kbyte_1rw1r_32x256_8`, `asic.drc_deck: precheck`). Chỉ nhánh ASIC đổi;
+Từ 03/12/2026 (`asic.sram_macro: sky130_sram_1kbyte_1rw1r_32x256_8`; DRC deck precheck là mặc định của SoC LiteX). Chỉ nhánh ASIC đổi;
 Sim và FPGA giữ SRAM hành vi. Cơ chế chung nằm ở `flow/macro.py` (mục SoC của `flow/README.md`):
 
 - gen tách khối SRAM của LiteX ra `rtl/litex_soc_sram.v`; ASIC thay file này bằng wrapper `asic/litex_soc_sram_macro.v`
