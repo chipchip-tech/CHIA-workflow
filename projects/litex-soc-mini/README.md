@@ -256,7 +256,10 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
     chỉ giữ 1 500 ký tự cuối, toàn traceback Python, mất dòng lỗi của linker. Sửa: `fail_excerpt` đưa các dòng lỗi lên
     trước.
   - fpga-r1: `place/phys_opt/route -directive Explore` mà WNS, LUT, FF, công suất SAIF trùng baseline từng chữ số
-    (cảnh báo 61 → 63). Chưa rõ directive có được áp không; cần xem `vivado.log` của vòng.
+    (cảnh báo 61 → 63). `vivado.log` xác nhận directive được áp, nhưng checksum sau place (`1599e0b30`) và sau route
+    (`219893135`) trùng baseline, `timing.rpt` trùng từng dòng: Vivado ra đúng cùng thiết kế (slack đã dương 1 ns).
+    Flow giờ đọc checksum route (`route_checksum`); vòng trùng checksum bản tốt nhất bị loại với lý do "không đổi gì",
+    và prompt FPGA báo trước điều này.
   - asic-r1: `CORE_UTILIZATION` 40 → 50: die −20 % (1,78 → 1,42 mm²), cell −0,8 %, nhưng công suất +2 % (38,0 → 38,8 mW,
     clock buffer 592 → 638), setup WS 1,86 → 1,26 ns, tt + OCV 0,92 → 0,28 ns: loại vì công suất kém (luật Pareto).
 

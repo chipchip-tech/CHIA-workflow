@@ -109,6 +109,8 @@ def fpga_build(run_dir: str, cfg: dict, timeout_s: int = 3600, power_cycles: int
         "warnings": len(re.findall(r"^WARNING:", log, re.M)),
         "warning_ids": sorted(set(re.findall(r"^(?:CRITICAL )?WARNING: \[([^\]]+)\]", log, re.M))),
         "reports": os.path.join(fpga, "reports"),
+        # Checksum netlist sau route: trùng nhau thì hai lần chạy ra đúng cùng một placement + routing.
+        "route_checksum": (re.findall(r"^Ending Routing Task \| Checksum: (\w+)", log, re.M) or [None])[-1],
     }
     wns, whs = res.get("wns_ns"), res.get("whs_ns")
     res["fmax_est_mhz"] = round(1000 / (period - wns), 1) if period and wns is not None and period - wns > 0 else None

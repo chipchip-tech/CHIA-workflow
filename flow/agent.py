@@ -465,7 +465,7 @@ def measure(R: Runner, step: str, cand: Path, cfg: dict, prj: Project, params: d
 
 SIM_KEYS = ("fcov_hit", "fcov_total", "fcov_miss", "cov_line", "cov_line_total", "cov_toggle", "cov_toggle_total",
             "cov_branch", "cov_branch_total")
-FPGA_KEYS = ("wns_ns", "whs_ns", "tns_ns", "timing_met", "signoff_met", "methodology_critical", "methodology", "gls_ok",
+FPGA_KEYS = ("route_checksum", "wns_ns", "whs_ns", "tns_ns", "timing_met", "signoff_met", "methodology_critical", "methodology", "gls_ok",
              "clock_mhz", "fmax_est_mhz", "lut", "ff", "bufg", "power_total_w", "power_dynamic_w", "power_inst_w",
              "power_dynamic_vl_w", "power_confidence", "saif_nets_matched_pct", "warnings", "critical_warnings",
              "warning_ids", "bitstream")
@@ -533,6 +533,10 @@ def judge(step: str, best: dict, new: dict) -> tuple[bool, str]:
             return True, (f"signs off at {new.get('clock_mhz')} MHz (WNS {best.get('wns_ns')} → {new.get('wns_ns')} "
                           f"ns, methodology critical {best.get('methodology_critical')} → "
                           f"{new.get('methodology_critical')}); the best version did not")
+        ca, cb = best.get("route_checksum"), new.get("route_checksum")
+        if ca and ca == cb:                              # Vivado ra đúng cùng thiết kế sau route (gặp 04/12/2026)
+            return False, (f"same routed design as the current best (Vivado routing checksum {cb}): the edits did not "
+                           "change placement or routing")
         # Công suất động SAIF, ngưỡng 0,02 mW chỉ bỏ qua làm tròn. LUT+FF được kém tối đa 3 % (chốt 25/11/2026).
         crit = [("WNS", "wns_ns", +1, 0.02), ("dynamic power", "power_dynamic_w", -1, 0.00002),
                 ("LUT+FF", None, -1, ("pct", 0.03))]
@@ -606,6 +610,8 @@ exceptions, do NOT change the part), fpga/sources.f (the Verilog files read by V
 fpga/<name>.v (for example an FPGA-specific implementation of a module from rtl/ with the SAME module name and ports;
 then replace the rtl/ file by yours in sources.f). Not allowed: rtl/, {fpga_fixed}fpga/power_saif.tcl,
 fpga/synth_opts.tcl, fpga/sim_cfg.tcl, the .xdc files. build.tcl must keep reading clock.xdc and sourcing synth_opts.tcl.
+Note: with positive slack, implementation directives alone (place/route/phys_opt -directive ...) may reproduce the exact same
+routed design; a round whose Vivado routing checksum equals the current best is rejected as unchanged.
 Gate: {fpga_gate}WNS >= 0 and WHS >= 0 at the clock of clock.xdc, no Critical Warning/Error in report_methodology,
 SAIF power measured, and the gate-level simulation of the routed netlist ({gls_tb}) passes.""",
     "asic": """STEP: ASIC. OpenROAD-flow-scripts, {platform}, RTL -> GDS, clock from asic/constraint.sdc (fixed).
@@ -652,6 +658,8 @@ LUT+FF may grow by at most 3 %. If the current best does not sign off (WNS >= 0,
 warning), make it sign off.
 Allowed files: fpga/build.tcl (synthesis/implementation options and directives; do NOT add or change clocks or timing
 exceptions, do NOT change the part; keep reading clock.xdc and sourcing synth_opts.tcl).{knob_text}
+Note: with positive slack, implementation directives alone (place/route/phys_opt -directive ...) may reproduce the exact same
+routed design; a round whose Vivado routing checksum equals the current best is rejected as unchanged.
 Gate: {knob_gate}out-of-context implementation completes, WNS >= 0 and WHS >= 0, no Critical Warning/Error in
 report_methodology, SAIF power measured, and the gate-level simulation of the routed netlist passes the firmware test.""",
 }
