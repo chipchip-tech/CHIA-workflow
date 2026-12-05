@@ -18,8 +18,8 @@ làm nền cho agent SoC (agent sửa firmware ở bước Sim, cấu hình SoC 
 Boot (`soc.boot: spiflash`, từ 04/12/2026): boot ROM đọc ảnh ở offset 0 của flash (word 0 magic `CHIA`, word 1 số
 byte, rồi `fw.bin`), chép vào đầu SRAM rồi nhảy tới đó; sai magic hoặc ảnh lớn hơn SRAM thì in `BOOT FAIL` và đứng.
 Firmware link vào SRAM (`linker_sram.ld`). Testbench do flow sinh có model SPI flash (chế độ 0, lệnh `0x03`/`0x0B`)
-đọc `rtl/litex_soc_flash.init`. Firmware nằm ngoài chip nên đổi firmware không đổi phần cứng: FPGA/ASIC không phải
-đo lại. Trước 04/12/2026 firmware nằm trong ROM 8 KiB, ROM tổng hợp thành logic và là đường critical của ASIC.
+đọc `rtl/litex_soc_flash.init`. Firmware nằm ngoài chip nên đổi firmware không đổi phần cứng: ASIC không phải đo
+lại; FPGA đo lại (75 s) vì công suất SAIF và GLS chạy firmware. Trước 04/12/2026 firmware nằm trong ROM 8 KiB, ROM tổng hợp thành logic và là đường critical của ASIC.
 
 Firmware: `flow/kit/soc/fw/` (`main.c`, `Makefile`, `linker.ld`, `linker_sram.ld`; project tự đặt `soc/fw/` thì dùng
 bản đó). `main.c` tự định nghĩa `litex_startup_init` và `isr` (bản của libbase kéo theo `printf` và driver UART dùng
@@ -84,12 +84,13 @@ Khai báo trong `project.yaml` (`agent`):
   `report(...)` của chúng phải chạy trước `CHIA FW DONE`. Judge: line/branch coverage toàn SoC.
 - `soc_knobs: {cpu_variant: [minimal, lite, standard]}`: FPGA/ASIC được đổi biến thể VexRiscv qua `soc/knobs.json`,
   ngoài `build.tcl`/`config.mk`. Đổi knob thì gen lại và qua gate Sim trước khi đo.
-- Firmware nằm trong SPI flash (ngoài chip): Sim nhận firmware mới không làm FPGA/ASIC phải đo lại (trước 04/12/2026,
-  firmware trong ROM, FPGA và ASIC mở bằng vòng `r0` đo lại). Giới hạn của agent Sim: firmware + `.bss` + stack vừa
-  SRAM 4 KiB.
+- Firmware nằm trong SPI flash (ngoài chip): Sim nhận firmware mới không làm ASIC phải đo lại; FPGA mở bằng vòng
+  `fpga-r0` (75 s) vì công suất SAIF chạy theo firmware. Giới hạn của agent Sim: firmware + `.bss` + stack vừa SRAM 4 KiB.
 
-Thời gian ước lượng với `--rounds 1`: mỗi vòng ASIC khoảng 2,2 giờ (route 1,8 giờ, LVS 23 phút); nếu sim-r1 được nhận
-thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm một vòng ASIC nữa.
+Thời gian (đo 04/12/2026): mỗi vòng Sim khoảng 8 s đo + Claude 4–7 phút, mỗi vòng FPGA khoảng 80 s, mỗi vòng ASIC khoảng
+50 phút (route 17–19 phút, LVS 25–29 phút). `--rounds 2` khoảng 110 phút.
+
+Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Việc tiếp theo
 

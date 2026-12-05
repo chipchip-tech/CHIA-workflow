@@ -1,0 +1,220 @@
+# litex-soc-mini: báo cáo số liệu
+
+Nguồn số liệu cho session slide. Mọi số dưới đây lấy từ lần chạy thật trên cluster (máy Bazzite, 20 CPU), trừ chỗ ghi
+khác. Chi tiết từng lần chạy, kể cả lần hỏng, nằm trong `README.md` (mục Trạng thái).
+
+- Baseline: `baseline-20261204-201152` (04/12/2026 20:11)
+- Agent: `agent-20261204-225539` (04/12/2026 22:55, `--rounds 2`)
+
+## 1. Mục tiêu và phạm vi
+
+Đưa một SoC sinh bằng LiteX chạy qua đủ 4 bước gen → Sim → FPGA → ASIC trên CHIA, có gate sign-off ở từng bước, rồi cho
+agent (Claude) tối ưu từng bước. CHIA đo lại mọi đề xuất trên công cụ thật và quyết định nhận hay loại.
+
+Báo cáo chỉ nói về `litex-soc-mini`. Bản lớn `projects/litex-soc/` (BIOS LiteX, ROM 128 KiB) mới qua gen, Sim và FPGA;
+GLS FPGA của bản đó ước lượng 10 giờ (BIOS chạy 30,9 triệu chu kỳ), ASIC chưa chạy.
+
+## 2. Kiến trúc SoC
+
+| Thành phần | Giá trị |
+|---|---|
+| CPU | VexRiscv `minimal` (RV32I, không cache, không MUL/DIV) |
+| Boot ROM | 1 KiB ở `0x0`, code 140 byte (`flow/kit/soc/boot/boot.S`) |
+| SPI flash | ngoài chip, LiteSPI 1x memory-mapped ở `0x01000000`, lệnh FAST READ `0x0B`, chứa ảnh firmware |
+| SRAM | 4 KiB ở `0x10000000`: firmware, `.bss`, stack |
+| Ngoại vi | ctrl, UART 1 Mbaud, timer0; bus Wishbone 32 bit, CSR ở `0xf0000000` |
+| Clock | 100 MHz (10 ns) cho cả Sim, FPGA, ASIC |
+| SRAM ở ASIC | 2 macro efabless `sky130_sram_2kbyte_1rw1r_32x512_8` (683,1 × 416,5 µm mỗi macro), ghép theo bank |
+
+Luồng boot: boot ROM đọc ảnh ở đầu flash (word 0 là magic `CHIA`, word 1 là số byte), chép firmware vào SRAM rồi nhảy
+tới. Sai magic hoặc ảnh lớn hơn SRAM thì in `BOOT FAIL`. Firmware in `cpu test: ok`, `sram test: ok`, `timer test: ok`
+rồi `CHIA FW DONE` qua UART.
+
+Sim và FPGA dùng SRAM hành vi; chỉ nhánh ASIC thay bằng macro. Firmware nằm ngoài chip, nên đổi firmware không đổi phần
+cứng ASIC.
+
+## 3. Flow, gate và luật nhận/loại
+
+| Bước | Khối CHIA | Công cụ | Gate |
+|---|---|---|---|
+| gen | litex | LiteX 2026.08, GCC RISC-V 10.2 | SoC + firmware + boot ROM build được, firmware vừa SRAM |
+| Sim | chipyard (build), verilator (chạy) | Verilator 5.022 | lint không lỗi; testbench UART + model SPI flash: đủ 3 dòng kiểm, `CHIA FW DONE`, không `FAIL`, trong 500 000 chu kỳ |
+| FPGA | vivado | Vivado 2025.1, `xc7a100tcsg324-1`, out-of-context | timing (WNS, WHS ≥ 0), methodology không có lỗi critical, công suất SAIF từ testbench Sim, GLS trên netlist sau route |
+| ASIC | asic (GLS ở chipyard) | ORFS (Yosys + OpenROAD) sky130hd, KLayout | router DRC 0, antenna 0, DRC precheck efabless sạch, LVS khớp, STA tt và tt + OCV ±10 % không âm, GLS trên `6_final.v` |
+
+Sau `finish`, DRC, LVS, STA và GLS ASIC chạy song song. ORFS dùng 1/5 số CPU container thấy.
+
+Agent ở mỗi bước, mỗi vòng: Claude đọc báo cáo của bản tốt nhất và lịch sử các vòng trước, sửa file được phép, CHIA đo
+lại qua đủ gate rồi nhận hoặc loại.
+
+| Bước | Agent được sửa | Nhận khi |
+|---|---|---|
+| Sim | `soc/fw/main.c` (giữ nguyên `cpu_test`, `sram_test`, `timer_test`) | qua gate và line hoặc branch coverage tăng, không cái nào giảm |
+| FPGA | `fpga/build.tcl`, `soc/knobs.json` (biến thể CPU) | qua gate và tốt hơn theo luật dưới (WNS, P động SAIF, LUT+FF được kém ≤ 3 %) |
+| ASIC | `asic/config.mk`, `soc/knobs.json` | qua gate và tốt hơn theo luật dưới (diện tích cell, diện tích die, công suất; kém dưới 1 % không tính) |
+
+Luật nhận cho FPGA/ASIC:
+
+1. Pareto: có chỉ số tốt hơn, không chỉ số nào kém hơn.
+2. Đổi chác (từ 04/12/2026, `agent.tradeoff`): có chỉ số kém vẫn nhận nếu mỗi chỉ số kém không quá 5 % và chỉ số lợi
+   nhất lợi ít nhất 5 lần tổng phần kém. WNS tính theo % chu kỳ clock.
+3. FPGA: vòng có checksum route của Vivado trùng bản tốt nhất bị loại (đổi directive mà Vivado ra đúng thiết kế cũ).
+
+Ví dụ thật từ lần chạy agent:
+
+| Vòng | Lợi | Hại | Kết quả |
+|---|---|---|---|
+| fpga-r1 | P động 4,7 % | WNS 0,9 % chu kỳ | nhận (4,7 ≥ 5 × 0,9) |
+| fpga-r2 | P động 1,4 % | WNS 2,5 % chu kỳ | loại |
+| asic-r1 | die 20,0 % | công suất 2,0 % | nhận (lần chạy trước, luật Pareto, vòng này bị loại) |
+
+Khi bản tốt nhất có firmware khác baseline, FPGA mở đầu bằng vòng tham chiếu `fpga-r0`: đo lại bản tốt nhất, không có
+agent, làm mốc cho các vòng sau (công suất SAIF chạy theo firmware).
+
+## 4. Baseline `baseline-20261204-201152`
+
+`KẾT QUẢ: OK`, 51,5 phút, 15 task.
+
+**Sim**
+
+| Chỉ số | Giá trị |
+|---|---|
+| Kết quả | PASS, 168 365 chu kỳ |
+| Firmware / ảnh flash / boot ROM | 1 256 / 1 264 / 140 byte |
+| Line coverage (toàn SoC) | 663/962 |
+| Branch coverage | 593/836 |
+| Lint | không lỗi (389 cảnh báo, chủ yếu của Verilog sinh tự động) |
+
+**FPGA** (out-of-context, 100 MHz)
+
+| Chỉ số | Giá trị |
+|---|---|
+| LUT / FF / BUFG | 1 638 / 1 427 / 0 |
+| WNS / WHS | 1,075 / 0,038 ns (Fmax ước lượng 112 MHz) |
+| Methodology critical | 0 |
+| P động SAIF / tổng | 18,75 / 102,79 mW (20 000 chu kỳ, 69 % net khớp SAIF) |
+| P động vector-less | 25 mW |
+| GLS | PASS |
+
+**ASIC** (sky130hd)
+
+| Chỉ số | Giá trị |
+|---|---|
+| Diện tích cell | 746 466 µm², trong đó 2 macro 569 077 µm², cell chuẩn khoảng 177 400 µm² |
+| Die | 1 776 280 µm² (khoảng 1 333 µm mỗi cạnh), util 42,27 % |
+| Cell logic / flop / buffer clock | 13 411 / 2 837 / 592 |
+| Setup WS / hold WS (tt) | 1,858 / 0,339 ns |
+| STA tt + OCV ±10 % | setup 0,916, hold 0,202 ns |
+| Công suất | 38,0 mW (vector-less của OpenROAD) |
+| Router DRC / antenna | 0 / 0 |
+| DRC precheck efabless | sạch (0 vi phạm, 0 trong macro) |
+| LVS | khớp (macro là hộp đen) |
+| GLS | PASS, cùng 168 365 chu kỳ |
+
+**Thời gian theo khối**
+
+| Khối | Việc | Thời gian |
+|---|---|---|
+| litex | gen | 1,7 s |
+| chipyard + verilator | lint + build, chạy | 6,2 s + 0,1 s |
+| vivado | synth, place, route, SAIF, GLS | 75 s |
+| asic | synth, floorplan, place, CTS | 17 + 11 + 27 + 29 s |
+| asic | route | 1 028 s (17,1 phút) |
+| asic | finish (GDS) | 25 s |
+| asic | DRC ‖ LVS ‖ STA ‖ GLS (song song) | 260 s ‖ 1 784 s (29,7 phút) ‖ 3 s ‖ 39 s |
+
+LVS (KLayout, 1 luồng) là bước dài nhất, dài hơn route.
+
+## 5. Agent `agent-20261204-225539` (`--rounds 2`)
+
+`KẾT QUẢ: OK`, 164,6 phút, 48 task, tối đa 5 task cùng lúc. Model Claude: opus.
+
+**Sim**
+
+| Vòng | Agent sửa | Line | Branch | Chu kỳ | Firmware | Kết quả |
+|---|---|---|---|---|---|---|
+| baseline | | 663 | 593 | 168 365 | 1 256 B | |
+| sim-r1 | thêm kiểm `csr`, `flash`, `alu`, `subword`, `trap` (ECALL, truy cập lệch, ngắt timer/UART) | 685 | 710 | 325 791 | 3 472 B | nhận |
+| sim-r2 | CSR chỉ đọc, ngắt phần mềm MSIP, ngắt giữa lúc đọc flash, chia clock SPI 1–3 | 687 | 723 | 330 361 | 3 592 B | nhận |
+
+Tổng: line 663 → 687 (+3,6 %), branch 593 → 723 (+21,9 %) trên 836. Agent tự ghi phần còn lại phần lớn không chạm được
+từ firmware (giải mã chuỗi debug, tín hiệu nối hằng, UART nhận vì testbench giữ `rx` mức cao).
+
+**FPGA**
+
+| Vòng | Agent sửa | LUT | FF | WNS (ns) | P động SAIF (mW) | Kết quả |
+|---|---|---|---|---|---|---|
+| fpga-r0 | (đo lại với firmware mới) | 1 638 | 1 427 | 1,075 | 18,384 | tham chiếu |
+| fpga-r1 | `power_opt_design`, `phys_opt_design -directive AggressiveExplore`, `route_design -directive Explore` | 1 669 | 1 427 | 0,983 | 17,529 | nhận (đổi chác) |
+| fpga-r2 | thêm `opt_design -directive ExploreWithRemap`, `place_design -directive ExtraTimingOpt`, `phys_opt_design` sau route | 1 681 | 1 427 | 0,735 | 17,279 | loại |
+
+fpga-r0 có phần cứng y như baseline (LUT, FF, WNS trùng), chỉ P động đổi 18,753 → 18,384 mW vì firmware mới chạy khác.
+Phần do agent: P động −4,7 % (18,384 → 17,529), WNS −0,092 ns. Trang status ghi −6,5 % vì so thẳng với baseline, gồm
+cả phần do firmware.
+
+**ASIC**
+
+| Vòng | Agent sửa | Cell (µm²) | Die (µm²) | Util | Buffer clock | Setup tt / OCV (ns) | Hold OCV (ns) | P (mW) | Kết quả |
+|---|---|---|---|---|---|---|---|---|---|
+| asic-r0 | (đo lại) | 746 466 | 1 776 280 | 42,3 % | 592 | 1,858 / 0,916 | 0,202 | 38,04 | tham chiếu |
+| asic-r1 | `CORE_UTILIZATION` 40 → 50 | 740 334 | 1 421 530 | 52,5 % | 638 | 1,260 / 0,283 | 0,139 | 38,79 | nhận (đổi chác) |
+| asic-r2 | `CORE_UTILIZATION` 50 → 62, `PLACE_DENSITY` 0,5 → 0,55 | 735 575 | 1 146 830 | 64,6 % | 654 | 1,717 / 0,884 | 0,146 | 39,03 | nhận |
+
+So với baseline: die −35,4 % (1,78 → 1,15 mm²), cell −1,5 %, công suất +2,6 %. Mọi vòng qua đủ gate: DRC precheck
+sạch, LVS khớp, antenna 0, GLS PASS. asic-r2 tăng công suất 0,6 %, dưới ngưỡng 1 % nên không tính là kém.
+
+**Tính tất định:** fpga-r0 và asic-r0 đo lại đúng phần cứng của baseline trong một job khác và ra trùng từng số (LUT,
+FF, WNS, WHS; diện tích, die, cell, timing, công suất). Riêng công suất SAIF FPGA đổi theo firmware, đúng như mong đợi.
+
+**Thời gian**
+
+| Việc | Thời gian |
+|---|---|
+| Claude, mỗi vòng | Sim 402 s và 263 s; FPGA 37 s và 28 s; ASIC 36 s và 44 s |
+| Đo một vòng Sim (gen + build + chạy) | khoảng 8 s |
+| Đo một vòng FPGA | 75–81 s |
+| Đo một vòng ASIC | khoảng 50 phút (route 17–19 phút, LVS 25–29 phút) |
+
+asic-r0 (53 phút) đáng lẽ không phải chạy: hàm băm phần cứng tính cả dòng `// Date :` LiteX ghi vào Verilog mỗi lần gen,
+nên coi phần cứng là khác. Đã sửa sau lần chạy (ASIC không đo lại khi chỉ đổi firmware), chưa chạy lại; lần chạy sau dự
+kiến khoảng 110 phút.
+
+## 6. Hành trình tối ưu
+
+Cùng SoC, cùng gate; mỗi mốc là một baseline chạy thật.
+
+| Mốc | Cấu hình | Route | Cả flow | Kết quả ASIC |
+|---|---|---|---|---|
+| 02/12 `baseline-20261202-073204` | firmware trong ROM 8 KiB (thành logic), SRAM 1 KiB bằng flop, `PLACE_DENSITY` 0,65 | 4,05 giờ | 271 phút | 29 580 cell, die 1,16 mm², 99,6 mW, OCV setup 0,96 ns |
+| 02/12 sweep `PLACE_DENSITY` | 0,3 / 0,4 / 0,5 | khoảng 1,8 giờ | | 0,3 và 0,4 ra trùng nhau (OpenROAD tự nâng lên 0,42) |
+| 03/12 `baseline-20261203-134352` | như trên, density 0,5 | 1,79 giờ | 136 phút | 30 010 cell, 101,9 mW, OCV setup 0,34 ns |
+| 03/12 thử macro OpenRAM `64x256_8` | | | | 263 230 vi phạm DRC trên macro một mình (bitcell dùng luật SRAM), bỏ hướng này |
+| 04/12 `baseline-20261204-164703` | ROM 8 KiB logic, SRAM 1 KiB = macro efabless | 2,4 giờ | | setup WS −0,018 ns (đường dBus → ROM logic), dừng ở gate |
+| 04/12 `baseline-20261204-201152` | boot từ SPI flash, ROM 1 KiB, SRAM 4 KiB = 2 macro efabless | 17,1 phút | 51,5 phút | 13 411 cell logic, 38,0 mW, OCV setup 0,916 ns, đủ gate |
+| 04/12 agent `--rounds 2` | + firmware và cấu hình agent nhận | 17–19 phút | | die 1,15 mm², 39,0 mW |
+
+Điều rút ra:
+
+- Firmware trong ROM làm ROM thành một khối logic tổ hợp lớn: firmware càng đầy, route càng lâu (lần agent 03/12 thêm
+  firmware làm route asic-r0 quá 6 giờ). Chuyển firmware ra SPI flash làm thời gian ASIC không còn phụ thuộc firmware.
+- SRAM bằng flop chiếm phần lớn cell; macro efabless đã có DRC sạch theo deck precheck. Đổi lại die lớn hơn (2 macro chiếm
+  gần 0,57 mm²) và agent phải thu die lại.
+
+## 7. Giới hạn
+
+- DRC và LVS bỏ qua phần bên trong macro SRAM (quyết định của người dùng 03/12/2026): DRC loại vi phạm trong khung macro,
+  LVS coi macro là hộp đen, chỉ kiểm dây nối vào chân. Macro là bản efabless đã qua precheck.
+- Công suất ASIC là ước lượng vector-less của OpenROAD, không dùng hoạt động thật như SAIF bên FPGA.
+- STA chỉ có thư viện tt; corner thứ hai là tt + OCV ±10 %, không phải ss/ff thật.
+- FPGA chạy out-of-context: chưa có chân I/O, chưa có bitstream cho board, chưa chạy trên board thật.
+- Đối chiếu flop: FPGA 1 427 FF, ASIC 2 837 flop. Register file 32 × 32 của VexRiscv nằm trong LUTRAM trên FPGA nhưng
+  thành khoảng 1 000 flop trên ASIC; khoảng 400 còn lại chưa đối chiếu từng cell.
+- Mỗi cấu hình mới chạy một lần, trừ phần cứng baseline được đo lại trong job agent (trùng từng số).
+- Firmware sau agent dùng 3 592 byte, gần đầy SRAM 4 KiB (còn chỗ cho `.bss` và stack).
+
+## 8. Việc tiếp theo
+
+- Chạy SoC trên board Arty A7-100T: vỏ `fpga_top.v` (clock, reset, UART, SPI flash qua `STARTUPE2`), tham số offset ảnh
+  firmware trong flash (bitstream chiếm đầu flash), gộp bitstream + firmware thành `.mcs`, nạp và đọc UART. Kế hoạch
+  chi tiết trong `README.md`, mục Việc tiếp theo.
+- Chạy lại agent sau khi sửa hàm băm phần cứng để có số thời gian sạch.
