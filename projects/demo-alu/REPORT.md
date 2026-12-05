@@ -402,6 +402,9 @@ Lần agent: NoCG `agent-20261126-082319` (khoảng 16 phút), CG `agent-2026112
   (cell −8,2 %, die −27,5 %); lần này agent đề xuất khác. Công cụ tất định, agent thì không.
 - Mọi vòng ASIC, kể cả vòng bị loại, đều qua gate sign-off: lý do loại chỉ là "kém hơn", không có vòng nào hỏng gate.
 
+Kết quả mục này chấm theo luật Pareto chặt. Từ 04/12/2026 flow có thêm luật đổi chác (`flow/README.md`); người dùng chốt
+05/12/2026 giữ nguyên kết quả cũ, không chấm lại.
+
 ## 10. Mẫu flow dùng chung: thêm một khối RTL thứ hai (26/11/2026)
 
 Mục tiêu: một thiết kế mới chỉ cần đưa RTL và testbench vào là cả ba nhánh chạy được, không sửa mã điều phối. Code của

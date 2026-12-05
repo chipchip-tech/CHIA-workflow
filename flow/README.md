@@ -79,6 +79,8 @@ Luật đổi chác cho FPGA/ASIC (từ 04/12/2026, `agent.tradeoff` trong `proj
 `max_loss_pct: 5`): vòng có chỉ số kém hơn vẫn được nhận khi mỗi chỉ số kém không quá `max_loss_pct` % và chỉ số
 tốt nhất lợi ít nhất `ratio` lần tổng phần kém (cùng tính %, WNS tính theo chu kỳ clock). Gate vẫn phải qua. `ratio: 0`
 trả về Pareto chặt như trước. Ví dụ litex-soc-mini asic-r1 04/12: die −20 %, công suất +2 % → 20 ≥ 5 × 2, nhận.
+Kết quả cũ (ALU, ASCON, chạy trước 04/12/2026) giữ nguyên, chấm theo luật Pareto chặt; người dùng chốt 05/12/2026 không chấm
+lại. Chạy lại agent các project đó thì luật mới tự áp dụng.
 FPGA: vòng có checksum route của Vivado trùng bản tốt nhất bị loại vì không đổi gì.
 
 Project SoC (bước gen) dùng cùng lệnh, phạm vi sửa khác:
