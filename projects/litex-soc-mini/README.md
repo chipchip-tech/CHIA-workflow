@@ -264,4 +264,22 @@ thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm 
     clock buffer 592 → 638), setup WS 1,86 → 1,26 ns, tt + OCV 0,92 → 0,28 ns: loại vì công suất kém (luật Pareto).
     Người dùng chốt (04/12/2026): lợi lớn hơn nhiều so với hại thì nhận. Thêm `agent.tradeoff` (mặc định lợi ≥ 5 lần
     tổng hại, mỗi hại ≤ 5 %); với luật mới vòng này được nhận (thử `judge` trên số liệu của vòng, chưa chạy lại agent).
+- 04/12/2026 22:55, agent `--rounds 2` (`agent-20261204-225539`), `KẾT QUẢ: OK`, 164,6 phút, 48 task:
+  - sim-r1 NHẬN (thêm `csr`, `flash`, `alu`, `subword`, `trap`: ECALL, truy cập lệch, ngắt timer/UART; line 663 → 685,
+    branch 593 → 710; firmware 3 472 byte); sim-r2 NHẬN (CSR chỉ đọc, MSIP, ngắt giữa lúc đọc flash, chia clock SPI
+    1–3; line 687, branch 723; firmware 3 592 byte, gần đầy SRAM 4 KiB).
+  - fpga-r0 đo lại: phần cứng như baseline, chỉ công suất SAIF đổi theo firmware mới (18,753 → 18,384 mW).
+    fpga-r1 NHẬN theo luật đổi chác (`power_opt_design` + `phys_opt_design`: P động −4,7 % so với r0, WNS 1,075 →
+    0,983 ns = 0,9 % chu kỳ, LUT +31). fpga-r2 LOẠI (`ExploreWithRemap` + `ExtraTimingOpt`: P −1,4 %, WNS −2,5 % chu kỳ,
+    lợi chưa đủ 5 lần hại). Cột "Change" của trang status so với baseline nên ghi P động −6,5 %; phần do thiết kế là −4,7 %.
+  - asic-r0 đo lại 53 phút mà ra đúng từng số baseline: lỗi. `hw_sha` băm cả dòng `// Date :` LiteX ghi vào đầu
+    `litex_soc.v` mỗi lần gen, nên mọi vòng Sim (gen lại) đều thành "RTL khác". Sửa: bỏ dòng này khi băm; ASIC chỉ băm
+    phần cứng, FPGA băm thêm ảnh flash (SAIF và GLS chạy firmware, đo lại chỉ mất 75 s).
+  - asic-r1 NHẬN theo luật đổi chác (`CORE_UTILIZATION` 40 → 50: die −20 %, công suất +2 %). asic-r2 NHẬN
+    (`CORE_UTILIZATION` 62, `PLACE_DENSITY` 0,55: die 1,42 → 1,15 mm², công suất +0,6 % dưới ngưỡng 1 % của ASIC).
+    So với baseline: die −35,4 % (1,78 → 1,15 mm²), cell −1,5 %, công suất +2,6 %, setup WS 1,858 → 1,717 ns,
+    tt + OCV 0,916 → 0,884 ns, hold OCV 0,202 → 0,146 ns; DRC, LVS, antenna, GLS sạch. Mỗi vòng ASIC khoảng 50 phút: LVS
+    25–29 phút, route 17–19 phút.
+  - Sửa hiển thị: compare.md ghi vòng r0 là REFERENCE (trước ghi REJECTED); câu đổi chác ghi "gain X % vs loss Y %"
+    thay cho dấu +/−.
 

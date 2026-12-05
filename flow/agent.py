@@ -29,13 +29,14 @@ Project SoC (soc.framework, RTL do bước gen sinh): nguồn của vòng đầu
              soc/knobs.json. Đổi knobs thì gen + Sim chạy lại làm gate trước khi đo bước đó
        Firmware hay knobs đã nhận làm ROM/RTL khác baseline, nên trước vòng đầu của FPGA/ASIC đo lại bản tốt nhất làm mốc
        (vòng <step>-r0, không có agent). soc.boot = spiflash: firmware nằm trong ảnh flash (ngoài chip), không làm
-       phần cứng khác nên không cần đo lại.
+       phần cứng khác nên ASIC không đo lại; FPGA vẫn đo lại (75 s) vì công suất SAIF và GLS chạy firmware.
 Kết quả: <WORK_DIR>/<group>/<project>/<run_id>/ (source/, <step>-r<k>/, results/agent.json, results/compare.md,
 status.html, profile/). Vòng bị loại được dọn file lớn.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -371,11 +372,17 @@ def knob_violations(text: str, knobs: dict) -> list[str]:
             for k, v in d.items() if k not in knobs or v not in knobs[k]]
 
 
-def hw_sha(d: Path) -> dict:
+def hw_sha(d: Path, flash: bool = False) -> dict:
     """Băm RTL + nội dung bộ nhớ (.init) của một cây: khác baseline thì FPGA/ASIC phải đo lại làm mốc. Ảnh SPI flash
-    (rtl/*_flash.init, soc.boot = spiflash) nằm ngoài chip nên không tính."""
-    inits = [f for f in (d / "rtl").glob("*.init") if not f.name.endswith("_flash.init")]
-    return sha256(sorted(list((d / "rtl").glob("*.v")) + inits))
+    (rtl/*_flash.init, soc.boot = spiflash) nằm ngoài chip nên chỉ tính khi flash=True (FPGA: công suất SAIF và GLS
+    chạy firmware, firmware khác thì hoạt động khác). Bỏ dòng `// Date :` LiteX ghi vào đầu file .v mỗi lần gen: không
+    bỏ thì mọi lần gen lại đều thành "RTL khác" và FPGA/ASIC đo lại vô ích (agent-20261204-225539: asic-r0 53 phút ra
+    đúng từng số baseline)."""
+    files = sorted(list((d / "rtl").glob("*.v")) + [f for f in (d / "rtl").glob("*.init")
+                                                     if flash or not f.name.endswith("_flash.init")])
+    date = re.compile(rb"^//\s*Date\s*:.*$", re.M)
+    return {f.name: hashlib.sha256(date.sub(b"", f.read_bytes()) if f.suffix == ".v" else f.read_bytes()).hexdigest()
+            for f in files}
 
 
 def refresh_rtl_lists(cfg: dict, cand: Path) -> None:
@@ -578,7 +585,7 @@ def judge(step: str, best: dict, new: dict, tradeoff: dict | None = None) -> tup
         loss = {n: -pct[n] for n in worse}
         gain_name = max(better, key=lambda n: pct[n])
         gain, total = pct[gain_name], sum(loss.values())
-        desc = (f"{gain_name} {gain:+.1f} % vs " + ", ".join(f"{n} -{v:.1f} %" for n, v in loss.items())
+        desc = (f"gain {gain_name} {gain:.1f} % vs loss " + ", ".join(f"{n} {v:.1f} %" for n, v in loss.items())
                 + f"; needs gain >= {t['ratio']:g} x loss, each loss <= {t['max_loss_pct']:g} %")
         if all(v <= t["max_loss_pct"] for v in loss.values()) and gain >= t["ratio"] * total:
             ok, why = True, "trade-off accepted: " + desc
@@ -918,7 +925,7 @@ def compare_md(report: dict) -> str:
             out.append(f"| {name} | {x if x is not None else '-'} | {y if y is not None else '-'} | {ch} |")
         out.append("")
         for r in [r for r in report["rounds"] if r["step"] == step]:
-            mark = "ACCEPTED" if r.get("accepted") else "REJECTED"
+            mark = "REFERENCE" if r.get("reference") else ("ACCEPTED" if r.get("accepted") else "REJECTED")
             out.append(f"- **{r['round']}** {mark}: {r.get('verdict', '')}  ")
             if r.get("changed"):
                 out.append(f"  changed: {', '.join(r['changed'])}  ")
@@ -1005,12 +1012,11 @@ def main() -> None:
             f = params["fpga"]
             prj.prepare_fpga(best_src, f["period_ns"], f["variant"], f.get("opts"))
     best_cfg = cfg
-    base_hw = hw_sha(base_dir) if soc else None
     for step in steps:
         best_m = dict(base_m[step])
         step_best_src, step_best_dir, step_cfg = best_src, base_dir, best_cfg
         report["result"][step] = {"baseline": base_m[step], "best": best_m, "best_dir": str(step_best_dir)}
-        if soc and step != "sim" and hw_sha(best_src) != base_hw:
+        if soc and step != "sim" and hw_sha(best_src, step == "fpga") != hw_sha(base_dir, step == "fpga"):
             # Firmware/knobs đã nhận ở bước trước: ROM/RTL khác baseline, đo lại bản tốt nhất làm mốc của bước này.
             name = f"{step}-r0"
             cand = run_dir / name
@@ -1029,7 +1035,8 @@ def main() -> None:
                 write()
                 break
             best_m, step_best_dir = m["metrics"], cand
-            rnd["verdict"] = "reference: the best version so far, re-measured (new ROM/RTL); later rounds must beat it"
+            why = "new ROM/RTL" if hw_sha(best_src) != hw_sha(base_dir) else "new firmware: SAIF power depends on it"
+            rnd["verdict"] = f"reference: the best version so far, re-measured ({why}); later rounds must beat it"
             report["result"][step] = {"baseline": base_m[step], "best": best_m, "best_dir": str(step_best_dir)}
             slim(cand, prj, keep_outputs=True)
             write()

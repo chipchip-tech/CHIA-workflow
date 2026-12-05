@@ -92,7 +92,9 @@ Project SoC (bước gen) dùng cùng lệnh, phạm vi sửa khác:
   RTL (`run_sim.sh`, `sources.f`, `VERILOG_FILES`), qua gate Sim rồi mới đo bước đó.
 - Khi ROM/RTL của bản tốt nhất khác baseline (ví dụ Sim vừa nhận firmware mới), bước FPGA/ASIC mở đầu bằng vòng
   tham chiếu `<bước>-r0`: đo lại bản tốt nhất, không có agent, làm mốc so sánh cho các vòng sau. Với `soc.boot:
-  spiflash`, ảnh flash (`rtl/*_flash.init`) không tính vào phần cứng: firmware mới không kéo theo vòng `r0`.
+  spiflash`, ảnh flash (`rtl/*_flash.init`) không tính vào phần cứng: firmware mới không kéo theo `asic-r0`, nhưng
+  vẫn kéo theo `fpga-r0` (công suất SAIF và GLS chạy firmware). Dòng `// Date :` LiteX ghi vào `.v` mỗi lần gen được
+  bỏ khi băm.
 - Cấu hình `dut`, `clocks`, `soc`, `sim`, `fpga`, `asic` phải trùng baseline; khác thì chạy lại baseline.
 
 ### Bước 4: dọn đĩa
