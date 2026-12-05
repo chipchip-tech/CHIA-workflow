@@ -481,7 +481,7 @@ FPGA_KEYS = ("route_checksum", "wns_ns", "whs_ns", "tns_ns", "timing_met", "sign
              "warning_ids", "bitstream")
 ASIC_KEYS = ("area_um2", "die_area_um2", "core_area_um2", "util_pct", "n_logic_cells", "n_flop", "n_icg", "n_clkbuf",
              "setup_ws_ns", "hold_ws_ns", "power_total_w", "drc_errors", "drc_klayout", "lvs", "antenna_nets",
-             "sta_setup_ws_min_ns", "sta_hold_ws_min_ns", "gls_result", "gds", "layout_png")
+             "sta_setup_ws_min_ns", "sta_hold_ws_min_ns", "sta_setup_ws_report_min_ns", "gls_result", "gds", "layout_png")
 
 
 def _int(v):
@@ -648,7 +648,7 @@ Allowed file: asic/config.mk (ORFS variables such as CORE_UTILIZATION, PLACE_DEN
 CTS options). Do NOT change {fixed_vars}.
 Gate: GDS written, setup/hold slack >= 0, router DRC errors = 0, no antenna violation, KLayout DRC sign-off clean (full
 rule deck on the final GDS), LVS clean (KLayout: the layout GDS matches the CDL netlist), post-route STA with
-setup/hold slack >= 0 at every corner ({corners}), and the gate-level simulation of the routed netlist (6_final.v with
+setup/hold slack >= 0 ({corners}), and the gate-level simulation of the routed netlist (6_final.v with
 the cell models) passes the testbench. Too high a utilization fails placement or routing and the round is rejected.""",
 }
 
@@ -742,8 +742,11 @@ def build_prompt(step: str, prj: Project, params: dict) -> str:
            "fpga_gate": ("the out-of-context implementation (synthesis, place, route; no board, no bitstream) completes, "
                          if ooc else f"fpga/tb_{fp['top']}.v in xsim with the UNISIM library prints RESULT: PASS "
                          f"{fp['top']}, the bitstream is written, "),
-           "corners": "tt" + (f" and tt with +/-{c['asic']['ocv_derate'] * 100:g} % OCV derate"
-                              if c["asic"].get("ocv_derate") else "") + ", plus real corner libraries if installed"}
+           "corners": "setup and hold at tt" + (f" and tt with +/-{c['asic']['ocv_derate'] * 100:g} % OCV derate"
+                                                if c["asic"].get("ocv_derate") else "")
+                      + " and at the real corner libraries if installed; at corners matching "
+                      + (", ".join(c["asic"].get("sta_setup_report_only") or []) or "none")
+                      + " only hold is a gate, their setup slack is reported (it may be negative) and is not judged"}
     wrapper = c["agent"]["fpga_wrapper"] or ("The block is implemented out of context (no board wrapper, I/O "
                                              "unconstrained)." if ooc else "")
     fmt["fpga_wrapper"] = wrapper.format(**fmt)
@@ -912,7 +915,8 @@ ROWS = {
              ("Setup WS (ns)", "setup_ws_ns"), ("Hold WS (ns)", "hold_ws_ns"), ("Power (W)", "power_total_w"),
              ("DRC router", "drc_errors"), ("DRC KLayout", "drc_klayout"), ("LVS", "lvs"),
              ("Antenna (nets)", "antenna_nets"), ("STA setup WS min (ns)", "sta_setup_ws_min_ns"),
-             ("STA hold WS min (ns)", "sta_hold_ws_min_ns"), ("GLS", "gls_result")],
+             ("STA hold WS min (ns)", "sta_hold_ws_min_ns"),
+             ("STA setup WS report-only (ns)", "sta_setup_ws_report_min_ns"), ("GLS", "gls_result")],
 }
 
 

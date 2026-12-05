@@ -62,7 +62,10 @@ Trình duyệt tự mở trang status. Flow chạy:
 - **ASIC** (khối asic): synth → floorplan → place → CTS → route → GDS; sau `finish`, DRC KLayout, LVS, STA mỗi corner
   và GLS ASIC chạy song song. STA đọc SPEF sau route; corner: tt, tt + OCV ±10 %, và mọi `.lib` ss/ff có trong
   `platforms/sky130hd/lib` (ORFS chỉ kèm tt; `scripts/setup-sky130-corners.sh` thêm `ss_100C_1v60` và `ff_n40C_1v95`
-  qua ciel). Gate: setup và hold ≥ 0 ở mọi corner. `LIB_FILES` của corner được ghép lại `ADDITIONAL_LIBS` (macro SRAM
+  qua ciel). Gate: hold ≥ 0 ở mọi corner; setup ≥ 0 ở mọi corner trừ các corner khớp `asic.sta_setup_report_only`
+  (mặc định `ss_*`: setup chỉ báo cáo, hiện vàng trên trang status, ghi ở `sta_setup_ws_report_ns`). Người dùng chốt
+  05/12/2026: tần số ASIC ghi "ở tt (gate tt + OCV ±10 %)", số ss ghi kèm; chuẩn sign-off công nghiệp lấy ss làm gate
+  setup, nên tần số tt không phải tần số đảm bảo cho mọi chip. `sta_setup_ws_min_ns` chỉ tính corner gate. `LIB_FILES` của corner được ghép lại `ADDITIONAL_LIBS` (macro SRAM
   chỉ có `.lib` TT, nên ở ss/ff macro vẫn dùng timing TT). GLS ASIC (từ 05/12/2026): Verilator build với
   `--x-initial unique --x-assign unique`, chạy 2 lần giá trị đầu toàn 0 và toàn 1, rồi mỗi seed trong
   `asic.gls_rand_seeds` (mặc định 12345, 99999, 271828) với giá trị ngẫu nhiên; gate: mọi lần PASS. Verilator chỉ có 2
@@ -314,6 +317,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `fpga.opts`, `fpga.sweep_opt` | tham số riêng cho hàm móc; opt được `sweep power` quét |
 | `fpga.fixed` | file `.v` trong `fpga/` agent không được sửa (ngoài `fpga_top.v`, `tb_*.v`) |
 | `asic.platform`, `asic.cell_prefix`, `asic.tt_lib`, `asic.corner_glob`, `asic.ocv_derate` | platform ORFS, thư viện tt cho GLS, `.lib` corner thật (nếu có), derate OCV |
+| `asic.sta_setup_report_only` | glob tên corner chỉ báo cáo setup, hold vẫn là gate (mặc định `["ss_*"]`; `[]` để ss chặn gate như chuẩn sign-off) |
 | `asic.gls_rand_seeds` | seed của các lần GLS ASIC với giá trị đầu ngẫu nhiên, ngoài 2 lần toàn 0 và toàn 1 (mặc định `[12345, 99999, 271828]`; Verilator 5.020 với seed nhỏ cho giá trị gần toàn 1) |
 | `asic.fixed_vars` | biến `config.mk` agent không được đổi (có `asic.sram_macro` thì thêm các biến gắn macro) |
 | `asic.sram_macro`, `asic.macro_lib`, `asic.macro_halo_um` | (SoC LiteX, sky130hd) tên macro OpenRAM thay SRAM ở ASIC, thư viện macro trên máy driver (mặc định `~/tools/sram_lib`), halo quanh macro (µm, mặc định 20) |

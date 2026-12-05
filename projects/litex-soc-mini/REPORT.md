@@ -206,6 +206,10 @@ Cùng SoC, cùng gate; mỗi mốc là một baseline chạy thật.
   LVS coi macro là hộp đen, chỉ kiểm dây nối vào chân. Macro là bản efabless đã qua precheck.
 - Công suất ASIC là ước lượng vector-less của OpenROAD, không dùng hoạt động thật như SAIF bên FPGA.
 - STA chỉ có thư viện tt; corner thứ hai là tt + OCV ±10 %, không phải ss/ff thật.
+- Từ 05/12/2026 có `.lib` ss/ff thật. Baseline `baseline-20261205-210651`: ss_100C_1v60 setup −4,25 ns ở 100 MHz
+  (đường dài nhất 14,25 ns, tương đương khoảng 70 MHz), hold đạt mọi corner. Người dùng chốt ss chỉ báo cáo setup:
+  100 MHz là tần số ở tt (gate tt + OCV ±10 %), không phải tần số đảm bảo cho chip chậm nhất như chuẩn sign-off.
+  Macro SRAM chỉ có `.lib` TT, nên số ss còn lạc quan nếu đường critical đi qua SRAM.
 - FPGA chạy out-of-context: chưa có chân I/O, chưa có bitstream cho board, chưa chạy trên board thật.
 - Đối chiếu flop: FPGA 1 427 FF, ASIC 2 837 flop. Register file 32 × 32 của VexRiscv nằm trong LUTRAM trên FPGA nhưng
   thành khoảng 1 000 flop trên ASIC; khoảng 400 còn lại chưa đối chiếu từng cell.

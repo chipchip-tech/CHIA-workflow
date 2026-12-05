@@ -125,7 +125,9 @@ def print_asic(tag: str, sub: dict) -> None:
     for k, c in sub.items():
         if k.startswith("asic_sta_"):
             print(f"{tag} sta {c.get('corner', k):10s} setup WS={r3(c.get('setup_ws_ns'))} hold WS={r3(c.get('hold_ws_ns'))} "
-                  f"ns ({c.get('parasitics')}, {'đạt' if c.get('ok') else 'KHÔNG đạt'})", flush=True)
+                  f"ns ({c.get('parasitics')}, {'đạt' if c.get('ok') else 'KHÔNG đạt'}"
+                  + (f"; setup chỉ báo cáo, {'đạt' if c.get('setup_met') else 'không đạt'}"
+                     if c.get('setup_report_only') else "") + ")", flush=True)
     if "asic_gls" in sub:
         print(f"{tag} mô phỏng gate-level ASIC: {sub['asic_gls'].get('gls_result')}", flush=True)
     if "asic_drc" in sub:

@@ -12,6 +12,7 @@ asic_gls     (khối chipyard) Verilator chạy asic/gls/tb_gls_<dut>.v trên 6_
 """
 from __future__ import annotations
 
+import fnmatch
 import glob
 import json
 import os
@@ -326,6 +327,11 @@ def asic_lvs(run_dir: str, cfg: dict, timeout_s: int = 3600) -> dict:
     return res
 
 
+def setup_report_only(cfg: dict, corner: str) -> bool:
+    """Corner chỉ báo cáo setup (asic.sta_setup_report_only, glob theo tên corner); hold ở corner đó vẫn là gate."""
+    return any(fnmatch.fnmatch(corner, g) for g in cfg["asic"].get("sta_setup_report_only") or [])
+
+
 @ChiaFunction(resources={"asic": 1})
 @timed
 def asic_sta(run_dir: str, cfg: dict, corner: list, timeout_s: int = 3600) -> dict:
@@ -364,7 +370,10 @@ def asic_sta(run_dir: str, cfg: dict, corner: list, timeout_s: int = 3600) -> di
         wh = re.findall(r"^worst slack min (-?[\d.]+)", text, re.M)
         c["setup_ws_ns"] = float(ws[0]) if ws else None
         c["hold_ws_ns"] = c.get("hold_ws_ns") or (float(wh[0]) if wh else None)
-    c["ok"] = rc == 0 and c.get("setup_ws_ns") is not None and c["setup_ws_ns"] >= 0 and \
+    # Corner trong asic.sta_setup_report_only (mặc định ss_*): setup chỉ báo cáo, hold vẫn chặn gate.
+    c["setup_report_only"] = setup_report_only(cfg, name)
+    c["setup_met"] = c.get("setup_ws_ns") is not None and c["setup_ws_ns"] >= 0
+    c["ok"] = rc == 0 and c.get("setup_ws_ns") is not None and (c["setup_met"] or c["setup_report_only"]) and \
         c.get("hold_ws_ns") is not None and c["hold_ws_ns"] >= 0 and c.get("clocks", 1) > 0
     c["log_tail"] = "" if c["ok"] else tail[-1500:]
     profile_info(step=f"asic_sta_{name}", ok=c["ok"], seconds=sec)
@@ -425,9 +434,14 @@ def asic_gls(run_dir: str, cfg: dict, plusargs: list[str], timeout_s: int = 1800
 
 
 def sta_summary(corners: dict) -> dict:
-    """Gộp kết quả các task asic_sta thành số liệu của bước (corner xấu nhất)."""
-    worst = lambda k: min((c[k] for c in corners.values() if c.get(k) is not None), default=None)
+    """Gộp kết quả các task asic_sta thành số liệu của bước (corner xấu nhất). Setup xấu nhất chỉ tính corner gate;
+    corner chỉ báo cáo setup (ss) ghi riêng ở sta_setup_ws_report_ns."""
+    worst = lambda k, cs: min((c[k] for c in cs if c.get(k) is not None), default=None)
+    gate = [c for c in corners.values() if not c.get("setup_report_only")]
+    rep = {k: c.get("setup_ws_ns") for k, c in corners.items() if c.get("setup_report_only")}
     return {"sta_corners": {k: {kk: vv for kk, vv in v.items() if kk != "log_tail"} for k, v in corners.items()},
-            "sta_setup_ws_min_ns": worst("setup_ws_ns"), "sta_hold_ws_min_ns": worst("hold_ws_ns"),
+            "sta_setup_ws_min_ns": worst("setup_ws_ns", gate), "sta_hold_ws_min_ns": worst("hold_ws_ns", corners.values()),
+            "sta_setup_ws_report_ns": rep,
+            "sta_setup_ws_report_min_ns": min((v for v in rep.values() if v is not None), default=None),
             "sta_real_corners": [k for k, v in corners.items() if v.get("lib") != "LIB_FILES của flow"],
             "sta_ok": bool(corners) and all(c.get("ok") for c in corners.values())}

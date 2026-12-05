@@ -97,7 +97,9 @@ DEFAULTS = {
         "cell_prefix": "sky130_fd_sc_hd__",
         "tt_lib": "sky130_fd_sc_hd__tt_025C_1v80.lib",
         "corner_glob": "sky130_fd_sc_hd__[sf][sf]_*.lib",   # .lib corner thật (nếu có trong platforms/<p>/lib)
-        "ocv_derate": 0.10,             # corner tt + OCV ±x khi không có .lib corner thật
+        "ocv_derate": 0.10,             # corner tt + OCV ±x (gate setup chính của tt)
+        "sta_setup_report_only": ["ss_*"],  # corner (glob theo tên) chỉ báo cáo setup, không chặn gate; hold vẫn chặn.
+                                        # Người dùng chốt 05/12/2026: ss_100C_1v60 chỉ báo cáo (tần số ghi rõ "ở tt").
         "icg_cell": "dlclkp",           # đếm ICG trong netlist
         "fixed_vars": ["PLATFORM", "DESIGN_NAME", "DESIGN_NICKNAME", "VERILOG_FILES", "VERILOG_INCLUDE_DIRS", "SDC_FILE"],
         "check_slots": 0.25,            # resource asic mỗi task kiểm tra sau finish (DRC, LVS, STA chạy song song)

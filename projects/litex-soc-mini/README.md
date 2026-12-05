@@ -109,6 +109,14 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Trạng thái
 
+- 05/12/2026 21:06, baseline đầu tiên sau rà soát (`baseline-20261205-210651`, 43,9 phút): gen (firmware 1 432 byte),
+  Sim PASS 6/6 sau 264 180 chu kỳ (có reset giữa chừng và UART RX), FPGA OK (WNS 0,79 ns, LUT 1 638, FF 1 428, P động
+  SAIF tải cố định 18,154 mW, GLS PASS), ASIC: route 8,4 phút, DRC precheck + mật độ sạch, LVS khớp (29,7 phút), GLS
+  5 kiểu PASS, STA tt +1,89 / tt + OCV +1,32 / ff +2,95 ns, **ss_100C_1v60 setup −4,25 ns** (TNS −1 067 ns; đường dài
+  nhất 8,1 ns ở tt thành 14,25 ns ở ss, chậm 1,76 lần), hold đạt cả 4 corner (ss +0,040 ns). `KẾT QUẢ: DỪNG ở
+  asic_sta_ss_100C_1v60`. Người dùng chốt: gate setup là tt + OCV (và ff), ss chỉ báo cáo setup, hold ss vẫn là gate
+  (`asic.sta_setup_report_only`, mặc định `ss_*`). Theo số này SoC chạy 100 MHz ở tt, khoảng 70 MHz ở ss. Phải chạy
+  lại baseline với luật mới.
 - 05/12/2026, rà soát theo chuẩn thiết kế, sửa trong code (thử trong sandbox, **chưa chạy trên cluster**, phải chạy lại
   baseline rồi agent):
   - Gen: CRG riêng, reset qua bộ đồng bộ 2 flop `chia_rst_sync.v` (thay CRG LiteX lấy mẫu `rst` qua 1 flop có init = 1).

@@ -105,6 +105,7 @@ def rows(step: str, cfg: dict) -> list:
                  ("Setup WS (ns)", "setup_ws_ns", 1, +1, True), ("Hold WS (ns)", "hold_ws_ns", 1, +1, True),
                  ("STA setup WS, worst corner (ns)", "sta_setup_ws_min_ns", 1, +1, True),
                  ("STA hold WS, worst corner (ns)", "sta_hold_ws_min_ns", 1, +1, True),
+                 ("STA setup WS, report-only corner (ns)", "sta_setup_ws_report_min_ns", 1, +1, False),
                  ("Power (mW)", "power_total_w", 1000, -1, False)],
     }[step] + ([(m.get("label") or m["key"], f"x_{m['key']}", 1, int(m.get("better", 0)), False)
                 for m in (cfg.get("sim") or {}).get("metrics") or []] if step == "sim" else [])
@@ -355,9 +356,17 @@ def gates(step: str, steps: dict, running: set[str], baseline: bool) -> list[tup
         corners = sorted(k for k in set(steps) | running if k.startswith("asic_sta_"))
         for k in corners or ["asic_sta_tt"]:
             c = steps.get(k) or {}
-            out.append((f"STA {k.removeprefix('asic_sta_')}", *st(k, lambda x: x.get("ok"),
-                                                                  f"setup {fmt(c.get('setup_ws_ns'))} ns",
-                                                                  f"setup {fmt(c.get('setup_ws_ns'))} ns")))
+            name = f"STA {k.removeprefix('asic_sta_')}"
+            if c.get("setup_report_only"):
+                # setup chỉ báo cáo (asic.sta_setup_report_only): gate là hold; setup âm hiện vàng, không chặn
+                stt, val = st(k, lambda x: x.get("ok"), "", f"hold {fmt(c.get('hold_ws_ns'))} ns")
+                if stt == "ok":
+                    val = f"setup {fmt(c.get('setup_ws_ns'))} ns (report only)"
+                    stt = "ok" if c.get("setup_met") else "warn"
+                out.append((name + " (hold gate)", stt, val))
+                continue
+            out.append((name, *st(k, lambda x: x.get("ok"), f"setup {fmt(c.get('setup_ws_ns'))} ns",
+                                  f"setup {fmt(c.get('setup_ws_ns'))} ns")))
         out.append(("Gate-level sim", *st("asic_gls", lambda x: x.get("ok"), "PASS", "FAIL")))
     return out
 
