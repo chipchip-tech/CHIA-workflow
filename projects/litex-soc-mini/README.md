@@ -91,6 +91,14 @@ Khai báo trong `project.yaml` (`agent`):
 Thời gian ước lượng với `--rounds 1`: mỗi vòng ASIC khoảng 2,2 giờ (route 1,8 giờ, LVS 23 phút); nếu sim-r1 được nhận
 thì có thêm fpga-r0 và asic-r0, tổng khoảng 5 giờ. `--rounds 2` thêm một vòng ASIC nữa.
 
+## Việc tiếp theo
+
+- **Vỏ board Arty A7-100T** (để sau, 05/12/2026): chạy SoC trên board thật làm bằng chứng flow ra phần cứng chạy được
+  (UART in `CHIA FW DONE`). Cần: `fpga_top.v` (clock E3 100 MHz, reset `ck_rst`, UART TX, SPI flash qua `STARTUPE2`, DQ2/DQ3
+  giữ mức cao), tham số `soc.flash_offset` (bitstream 100T khoảng 3,8 MB chiếm đầu flash, ảnh firmware đặt ở 4 MiB; đổi ROM
+  nên phải chạy lại baseline), kiểm lệnh FAST READ với loại flash thật trên board, `write_cfgmem` gộp `.bit` + ảnh firmware
+  thành `.mcs`, nạp từ host, udev rule cáp Digilent + quyền `dialout` trên Bazzite. Cần biết đời board trước khi làm.
+
 ## Trạng thái
 
 - 01/12/2026: thử gen + Sim trong sandbox (LiteX 2026.08, GCC RISC-V 13.2, Verilator 5.020, không qua Ray): firmware

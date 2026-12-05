@@ -305,4 +305,5 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
 4. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại.
 5. Chạy thử `examples/rtl_agent_loop.py` (đang trỏ `/home/ray/chipyard` của image; muốn dùng Chipyard trên host thì
    đổi sang `~/tools/chipyard` và resource `chipyard` của cluster theo khối).
-6. Khi có máy thứ hai: làm theo `docs/usage-remote.md`, kiểm chứng `cluster-lan.yaml`.
+6. `litex-soc-mini` lên board Arty A7-100T (vỏ `fpga_top.v`, `soc.flash_offset`, `.mcs`); kế hoạch trong README của project.
+7. Khi có máy thứ hai: làm theo `docs/usage-remote.md`, kiểm chứng `cluster-lan.yaml`.
