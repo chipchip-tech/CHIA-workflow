@@ -71,8 +71,9 @@ def soc_tb(cfg: dict) -> str:
     spi_ports = ", .spiflash_clk(sck), .spiflash_cs_n(cs_n), .spiflash_mosi(mosi), .spiflash_miso(miso)" if spi else ""
     spi_model = f"""
     // Model SPI flash (soc.boot = spiflash): chế độ SPI 0, lệnh READ 0x03 và FAST READ 0x0B (8 chu kỳ dummy), địa chỉ
-    // 24 bit, đọc liên tục khi cs_n còn thấp. Nội dung: {cfg['dut']}_flash.init (mỗi dòng một byte hex, bước gen ghi),
-    // phần còn lại đọc ra 0xff như flash đã xoá. Lệnh khác: RESULT: FAIL.
+    // 24 bit, đọc liên tục khi cs_n còn thấp. Nội dung: {cfg['dut']}_flash.init (mỗi dòng một byte hex, bước gen ghi;
+    // +flash=<file> chọn ảnh khác, ví dụ ảnh tải công suất {cfg['dut']}_flash_power.init của SAIF), phần còn lại đọc ra
+    // 0xff như flash đã xoá. Lệnh khác: RESULT: FAIL.
     wire sck, cs_n, mosi;
     reg  miso = 1'b1;
     localparam integer FLASH_BYTES = 65536;
@@ -80,9 +81,12 @@ def soc_tb(cfg: dict) -> str:
     reg [7:0] f_cmd = 8'h00;
     reg [23:0] f_addr = 24'h0;
     integer f_cnt = 0, f_k, f_i;
+    reg [8*96-1:0] flash_file;
     initial begin
         for (f_i = 0; f_i < FLASH_BYTES; f_i = f_i + 1) flash[f_i] = 8'hff;
-        $readmemh("{cfg['dut']}_flash.init", flash);
+        if (!$value$plusargs("flash=%s", flash_file)) flash_file = "{cfg['dut']}_flash.init";
+        $display("TB: flash image %0s", flash_file);
+        $readmemh(flash_file, flash);
     end
     always @(posedge cs_n) begin f_cnt = 0; miso = 1'b1; end
     always @(posedge sck) if (!cs_n) begin
@@ -102,7 +106,8 @@ def soc_tb(cfg: dict) -> str:
 """ if spi else ""
     return f"""`timescale 1ns/1ps
 // tb_{cfg['dut']}.v - SINH BỞI flow/generate.py (project SoC không có testbench riêng).
-// Clock {per:g} ns, reset 16 chu kỳ, {"SPI flash nạp firmware, " if spi else ""}UART {soc['uart_baud']} baud ({cpb} chu kỳ/bit) trên serial_tx: in từng ký tự ra log.
+// Clock {per:g} ns, reset 16 chu kỳ, {"SPI flash nạp firmware, " if spi else ""}UART {soc['uart_baud']} baud ({cpb} chu kỳ/bit) trên serial_tx: in từng ký tự ra log;
+// thấy "RX?" thì gửi "CHIA" vào serial_rx; sau ký tự thứ 8 reset SoC giữa chừng (+no_midrst: bỏ).
 // Mã màu ANSI (ESC [ ... chữ cái) không tính vào chuỗi so khớp. RESULT: PASS khi chuỗi gần nhất là "{done}"; RESULT: FAIL khi quá +max_cycles. +vcd: ghi wave.vcd (rất lớn).
 module {cfg['sim']['tb_top']};
     reg clk = 1'b0, rst = 1'b1, rx = 1'b1;
@@ -116,6 +121,40 @@ module {cfg['sim']['tb_top']};
     reg esc = 1'b0;
     integer cyc = 0, nchar = 0, max_cycles = {int(soc['max_cycles'])}, i;
     always @(posedge clk) cyc <= cyc + 1;
+
+    // Reset giữa chừng: sau ký tự thứ RST_AT trên serial_tx, giữ rst RST_LEN chu kỳ rồi nhả; SoC phải boot lại từ đầu
+    // (các dòng kiểm bắt buộc in sau lần reset này). +no_midrst: bỏ.
+    localparam integer RST_AT = 8, RST_LEN = 16;
+    reg mid_go = 1'b0;
+    always @(posedge mid_go) begin
+        @(posedge clk);
+        rst = 1'b1;
+        repeat (RST_LEN) @(posedge clk);
+        rst = 1'b0;
+        $display("");
+        $display("TB: mid-run reset done at cycle %0d", cyc);
+    end
+
+    // UART RX: thấy RX_PROMPT trên serial_tx thì gửi RX_DATA vào serial_rx (8N1, cùng baud, byte đầu chuỗi gửi trước).
+    // Firmware của kit (uart_rx_test) in RX_PROMPT rồi đọc lại đúng RX_DATA.
+    localparam [8*3-1:0] RX_PROMPT = "RX?";
+    localparam [8*4-1:0] RX_DATA = "CHIA";
+    reg [8*3-1:0] last_p = 0;
+    reg rx_go = 1'b0;
+    integer rb, rbit;
+    always @(posedge rx_go) begin
+        for (rb = 3; rb >= 0; rb = rb - 1) begin
+            rx = 1'b0;
+            repeat (CPB) @(posedge clk);
+            for (rbit = 0; rbit < 8; rbit = rbit + 1) begin
+                rx = RX_DATA[8*rb + rbit];
+                repeat (CPB) @(posedge clk);
+            end
+            rx = 1'b1;
+            repeat (CPB) @(posedge clk);
+        end
+        rx_go = 1'b0;
+    end
 {spi_model}
     // DUT đặt sau mọi khai báo tín hiệu nó nối tới (xvlog -sv không cho dùng tên trước khi khai báo).
     {cfg['dut']} {cfg['sim']['dut_instance']} (.{clk['port']}(clk), .rst(rst), .serial_rx(rx), .serial_tx(tx){spi_ports});
@@ -141,10 +180,13 @@ module {cfg['sim']['tb_top']};
                 repeat (CPB) @(posedge clk);
                 $write("%c", ch);
                 nchar = nchar + 1;
+                if (nchar == RST_AT && !mid_go && !$test$plusargs("no_midrst")) mid_go = 1'b1;
                 if (ch == 8'h1b) esc = 1'b1;
                 else if (esc) begin
                     if ((ch >= "A" && ch <= "Z") || (ch >= "a" && ch <= "z")) esc = 1'b0;
                 end else begin
+                    last_p = {{last_p[15:0], ch}};
+                    if (last_p == RX_PROMPT) rx_go = 1'b1;
                     last = {"ch" if n == 1 else f"{{last[8*{n}-9:0], ch}}"};
                     if (last == DONE) begin
                         $display("");
@@ -202,7 +244,14 @@ create_clock -name $clk_name -period $clk_period $clk_port
 set non_clock_inputs [lsearch -inline -all -not -exact [all_inputs] $clk_port]
 set_input_delay  [expr $clk_period * $clk_io_pct] -clock $clk_name $non_clock_inputs
 set_output_delay [expr $clk_period * $clk_io_pct] -clock $clk_name [all_outputs]
-"""
+""" + ("""# SoC LiteX (từ 05/12/2026): tín hiệu bất đồng bộ với clock, đã có bộ đồng bộ 2 flop trong thiết kế: rst (chia_rst_sync
+# của litex_gen.py), serial_rx (MultiReg của LiteX UART); serial_tx là UART, bên nhận lấy mẫu theo baud của nó. Không
+# kiểm timing từ/tới các chân này; từ đầu ra bộ đồng bộ vào thiết kế là đường đồng bộ, STA vẫn kiểm. SPI flash giữ độ
+# trễ I/O theo chu kỳ ở trên: LiteSPI
+# tạo SCK bằng flop chạy clock sys và lấy mẫu MISO bằng clock sys, nên ràng buộc theo clock sys là đúng mô hình.
+set_false_path -from [get_ports -quiet {rst serial_rx}]
+set_false_path -to   [get_ports -quiet {serial_tx}]
+""" if (cfg.get("soc") or {}).get("framework") == "litex" else "")
 
 
 def fpga_ooc(cfg: dict) -> dict[str, str]:

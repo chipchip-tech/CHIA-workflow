@@ -22,6 +22,10 @@ import shutil
 from pathlib import Path
 
 PRECHECK_DECK = "sky130A_mr.drc"           # efabless mpw_precheck, bản 2024.2.11_01.09 (decks/ của thư viện macro)
+# Mật độ kim loại tối đa (clear-area density, li1..met5): check klayout_met_min_ca_density của efabless mpw_precheck
+# (checks/drc_checks/klayout/met_min_ca_density.lydrc, commit 0941bdc 14/09/2024, Apache-2.0), chép nguyên văn vào kit.
+DENSITY_DECK = "met_min_ca_density.lydrc"
+KIT_ASIC = Path(__file__).resolve().parent / "kit" / "asic"
 MACRO_EXT = (".gds", ".lef", ".v", "_TT_1p8V_25C.lib")
 
 # Khối LiteX sinh cho SRAM tích hợp (litex 2026.08, Migen → Verilog). Sai một dòng là báo lỗi, không đoán.
@@ -128,6 +132,8 @@ def stage(cfg: dict, dst: Path) -> None:
         if not f.is_file():
             raise SystemExit(f"LỖI: thiếu deck DRC precheck {f}")
         shutil.copy2(f, sdir / PRECHECK_DECK)
+    if a["drc_deck"] == "precheck" and not (sdir / DENSITY_DECK).is_file():
+        shutil.copy2(KIT_ASIC / DENSITY_DECK, sdir / DENSITY_DECK)
     if not name:
         return
     src = lib_dir(cfg) / name

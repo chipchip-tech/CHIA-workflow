@@ -68,6 +68,12 @@ Thư viện trên máy driver (đã có từ bước kiểm macro):
 python scripts/chia-up-blocks.py --fpga --asic --litex
 ```
 
+Một lần, để STA có corner ss/ff (thêm 2 `.lib` vào ORFS trên host):
+
+```bash
+scripts/setup-sky130-corners.sh
+```
+
 ```bash
 python flow/run.py projects/litex-soc-mini baseline
 ```
@@ -80,12 +86,13 @@ python flow/run.py projects/litex-soc-mini agent --rounds 1
 
 Khai báo trong `project.yaml` (`agent`):
 
-- `fw_keep: [cpu_test, sram_test, timer_test]`: Sim chỉ được thêm phép kiểm vào firmware, ba hàm này giữ nguyên và
+- `fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test]`: Sim chỉ được thêm phép kiểm vào firmware, bốn hàm này giữ nguyên và
   `report(...)` của chúng phải chạy trước `CHIA FW DONE`. Judge: line/branch coverage toàn SoC.
 - `soc_knobs: {cpu_variant: [minimal, lite, standard]}`: FPGA/ASIC được đổi biến thể VexRiscv qua `soc/knobs.json`,
   ngoài `build.tcl`/`config.mk`. Đổi knob thì gen lại và qua gate Sim trước khi đo.
-- Firmware nằm trong SPI flash (ngoài chip): Sim nhận firmware mới không làm ASIC phải đo lại; FPGA mở bằng vòng
-  `fpga-r0` (75 s) vì công suất SAIF chạy theo firmware. Giới hạn của agent Sim: firmware + `.bss` + stack vừa SRAM 4 KiB.
+- Firmware nằm trong SPI flash (ngoài chip): Sim nhận firmware mới không làm ASIC phải đo lại. Từ 05/12/2026 SAIF của
+  FPGA chạy tải cố định `soc/power_fw` (bản chép firmware lúc baseline) nên FPGA cũng không đo lại; baseline trước ngày
+  này không có tải đó thì FPGA mở bằng `fpga-r0` (75 s). Giới hạn của agent Sim: firmware + `.bss` + stack vừa SRAM 4 KiB.
 
 Thời gian (đo 04/12/2026): mỗi vòng Sim khoảng 8 s đo + Claude 4–7 phút, mỗi vòng FPGA khoảng 80 s, mỗi vòng ASIC khoảng
 50 phút (route 17–19 phút, LVS 25–29 phút). `--rounds 2` khoảng 110 phút.
@@ -101,6 +108,19 @@ Báo cáo số liệu cho slide: `REPORT.md`.
   thành `.mcs`, nạp từ host, udev rule cáp Digilent + quyền `dialout` trên Bazzite. Cần biết đời board trước khi làm.
 
 ## Trạng thái
+
+- 05/12/2026, rà soát theo chuẩn thiết kế, sửa trong code (thử trong sandbox, **chưa chạy trên cluster**, phải chạy lại
+  baseline rồi agent):
+  - Gen: CRG riêng, reset qua bộ đồng bộ 2 flop `chia_rst_sync.v` (thay CRG LiteX lấy mẫu `rst` qua 1 flop có init = 1).
+  - Sim: test UART RX (`uart_rx_test`, testbench trả lời `RX?` bằng `CHIA`), reset giữa chừng sau ký tự UART thứ 8;
+    `max_cycles` 500 000 → 1 000 000. Sandbox: firmware 1 488 byte, PASS sau 268 578 chu kỳ (trước 168 365); ca âm gửi
+    sai byte ra `uart_rx test: FAIL 0x00000342`.
+  - FPGA: SAIF chạy tải cố định `soc/power_fw`, GLS chạy firmware test (2 lần xsim).
+  - ASIC: SDC false path `rst`, `serial_rx`, `serial_tx`; STA thêm corner ss/ff khi có `.lib`
+    (`scripts/setup-sky130-corners.sh`); GLS 5 lần (toàn 0, toàn 1, 3 seed ngẫu nhiên); DRC thêm check mật độ kim loại
+    của efabless. Sandbox: Yosys tổng hợp SoC ra cell sky130 tt (2 `dfstp` của bộ đồng bộ, 2 836 `dfxtp`, 2 macro), GLS
+    PASS cả 5 kiểu giá trị đầu, mỗi lần khoảng 4 s; bỏ reset lúc khởi động thì lần toàn 0 treo (bắt được lỗi).
+  - Đã kiểm từ kết quả cũ: STA của baseline và agent 04/12/2026 đều đọc SPEF (`parasitics=spef`).
 
 - 01/12/2026: thử gen + Sim trong sandbox (LiteX 2026.08, GCC RISC-V 13.2, Verilator 5.020, không qua Ray): firmware
   4 912 byte (ROM 2 048 từ, phần lớn là `isr` của libbase), RTL `litex_soc.v` + `VexRiscv_Min.v`; Sim PASS 4/4,

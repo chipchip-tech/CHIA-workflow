@@ -99,6 +99,31 @@ static int timer_test(uint32_t *info)
     return v2 < v1 && n < 10000;
 }
 
+// UART RX: in "RX?" (testbench của flow thấy chuỗi này thì gửi "CHIA" vào serial_rx), rồi đọc lại 4 byte qua FIFO RX
+// (thăm dò rxempty, lấy ký tự bằng ghi ev_pending bit RX như uart_read của libbase). Quá hạn hoặc sai byte: FAIL.
+static int uart_rx_test(uint32_t *info)
+{
+    static const char want[4] = {'C', 'H', 'I', 'A'};
+    puts_("RX?");
+    for (uint32_t k = 0; k < 4; k++) {
+        int n = 0;
+        while (uart_rxempty_read() && n < 5000)
+            n++;
+        if (n >= 5000) {
+            *info = 0x100u + k;
+            return 0;
+        }
+        uint32_t c = uart_rxtx_read() & 0xffu;
+        uart_ev_pending_write(2);           // UART_EV_RX
+        if (c != (uint8_t)want[k]) {
+            *info = (k << 8) | c;
+            return 0;
+        }
+    }
+    putch('\n');
+    return 1;
+}
+
 // crt0 của LiteX gọi litex_startup_init() trước main và isr() khi có trap. Firmware tự định nghĩa cả hai (không lấy bản
 // của libbase: litex_startup_init gọi irq_init, kéo theo isr.o, printf và driver UART dùng ngắt, khoảng 2,5 KiB, quá lớn
 // khi firmware chạy trong SRAM). Không có constructor C nên không cần init_array. Firmware không bật ngắt: trap nào tới
@@ -127,6 +152,7 @@ int main(void)
     report("cpu", cpu_test(&info), info);
     report("sram", sram_test(&info), info);
     report("timer", timer_test(&info), info);
+    report("uart_rx", uart_rx_test(&info), info);
     puts_("CHIA FW DONE\n");
     for (;;)
         ;

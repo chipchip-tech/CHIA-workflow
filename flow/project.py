@@ -105,6 +105,8 @@ DEFAULTS = {
         "place_density": 0.65,
         "stage_timeout_s": 3600,        # giới hạn giây mỗi task make của ASIC (synth…finish, DRC, LVS, STA)
         "io_pct": 0.2,
+        "gls_rand_seeds": [12345, 99999, 271828],  # GLS ASIC: ngoài 2 lần giá trị đầu toàn 0, toàn 1, thêm mỗi seed (ngẫu nhiên)
+                                        # (Verilator --x-initial unique); bắt lỗi thiếu reset mà 2 trạng thái che mất
         "num_cores": None,              # NUM_CORES của ORFS (openroad -threads). Trống: tự dò số CPU container thấy, dùng
                                         # 1/5 (20 CPU → 4, tối thiểu 1) để máy không quá nhiệt; đặt số để ghi đè
         "config_extra": [],             # dòng thêm vào config.mk tự sinh, ví dụ "export SYNTH_HDL_FRONTEND = slang"
@@ -424,6 +426,12 @@ class Project:
             if not target.exists() and k.is_file():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(k, target)
+        soc = self.cfg.get("soc") or {}
+        fw = soc.get("firmware")
+        if fw and soc.get("boot") == "spiflash" and (dst / "soc" / fw).is_dir() and not (dst / "soc" / "power_fw").exists():
+            # Tải đo công suất cố định: bản chép firmware của project lúc baseline. Agent chỉ sửa soc/<firmware>, cây của
+            # vòng agent chép từ baseline nên giữ nguyên power_fw; SAIF của FPGA chạy ảnh này (litex_gen.py).
+            shutil.copytree(dst / "soc" / fw, dst / "soc" / "power_fw", ignore=shutil.ignore_patterns(*ignore))
         from flow import generate
         generate.fill(self, dst)
 

@@ -97,6 +97,7 @@ song) và `ASIC_MEM=20g`.
 **Chưa chạy thử** (viết từ docs và mã nguồn CHIA):
 - `configs/cluster-lan.yaml`, `prepare-remote-worker.sh`, `check-remote-worker.sh`.
 - `examples/rtl_agent_loop.py`: mới qua `py_compile`, API đã đối chiếu với mã nguồn CHIA 2.0.1.
+- `scripts/setup-sky130-corners.sh` (05/12/2026): sandbox không tải được PDK (proxy chặn máy chủ ciel); cú pháp ciel 3.3.0 đã đối chiếu.
 - Phần linger trong `check-bazzite-env.sh` (thêm sau lần chạy script).
 - Tailscale/`tailnet:`, phương án Podman rootless.
 
@@ -285,7 +286,7 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   vòng loại (firmware tràn SRAM 168 byte; FPGA directive `Explore` ra đúng checksum route cũ; ASIC die −20 % nhưng
   công suất +2 %). Sau đó: history giữ dòng lỗi linker, FPGA loại vòng trùng checksum, **luật đổi chác** `agent.tradeoff`
   (người dùng chốt: lợi lớn hơn nhiều so với hại thì nhận; mặc định lợi ≥ 5 × tổng hại, mỗi hại ≤ 5 %, áp cho FPGA/ASIC
-  mọi project). Agent `--rounds 2` chạy thật 04/12/2026 (`agent-20261204-225539`, `KẾT QUẢ: OK`, 165 phút): nhận sim-r1, sim-r2 (branch 593 → 723), fpga-r1 (đổi chác: P động −4,7 %, WNS −0,9 % chu kỳ), asic-r1 (đổi chác), asic-r2 (die −35,4 % so với baseline, công suất +2,6 %). Lộ lỗi: `hw_sha` băm cả dòng `// Date :` LiteX ghi vào `.v`, nên asic-r0 đo lại 53 phút vô ích; sửa bỏ dòng này, ASIC không tính ảnh flash, FPGA tính (SAIF chạy firmware). Chưa chạy lại sau lần sửa. Báo cáo số liệu cho slide: `projects/litex-soc-mini/REPORT.md` (05/12/2026).
+  mọi project). Agent `--rounds 2` chạy thật 04/12/2026 (`agent-20261204-225539`, `KẾT QUẢ: OK`, 165 phút): nhận sim-r1, sim-r2 (branch 593 → 723), fpga-r1 (đổi chác: P động −4,7 %, WNS −0,9 % chu kỳ), asic-r1 (đổi chác), asic-r2 (die −35,4 % so với baseline, công suất +2,6 %). Lộ lỗi: `hw_sha` băm cả dòng `// Date :` LiteX ghi vào `.v`, nên asic-r0 đo lại 53 phút vô ích; sửa bỏ dòng này, ASIC không tính ảnh flash, FPGA tính (SAIF chạy firmware). Chưa chạy lại sau lần sửa. Báo cáo số liệu cho slide: `projects/litex-soc-mini/REPORT.md` (05/12/2026). Rà soát theo chuẩn thiết kế 05/12/2026 (thử trong sandbox, **chưa chạy trên cluster**): CRG riêng với bộ đồng bộ reset 2 flop (`chia_rst_sync.v`; CRG LiteX chỉ 1 flop có init = 1); testbench SoC trả lời `RX?` bằng `CHIA` (firmware kit thêm `uart_rx_test`) và reset SoC giữa chừng sau ký tự UART thứ 8; SAIF FPGA chạy tải cố định `soc/power_fw` (GLS chạy firmware test); SDC SoC false path `rst`/`serial_rx`/`serial_tx`; STA thêm corner ss/ff khi có `.lib` (`scripts/setup-sky130-corners.sh`, ciel; `LIB_FILES` ghép lại `.lib` macro); GLS ASIC mọi project chạy 5 kiểu giá trị đầu (toàn 0, toàn 1, 3 seed; `asic.gls_rand_seeds`); DRC precheck thêm check mật độ kim loại của efabless (`flow/kit/asic/met_min_ca_density.lydrc`). Đã kiểm: STA cũ đọc SPEF. Sandbox: Sim PASS 268 578 chu kỳ, GLS trên netlist Yosys sky130 PASS cả 5 kiểu, bỏ reset thì lần toàn 0 treo. Phải chạy lại baseline + agent.
   Chưa: vỏ board, `chipyard`.
   **Khối litex (01/12/2026, chạy thật: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`, sim tới `litex>` 8 s, bitstream Arty 1,9 phút, WNS 0,605 / WHS 0,047 ns):** LiteX ở `~/tools/litex` như công cụ khác (`scripts/setup-litex.sh`: venv từ
   Python của image + `litex_setup.py` tag 2026.08, SHA trong `litex_frozen.py`); image `chia-litex` (`docker/litex-ray.Dockerfile`

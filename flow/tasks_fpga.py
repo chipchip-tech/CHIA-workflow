@@ -122,7 +122,8 @@ def fpga_build(run_dir: str, cfg: dict, timeout_s: int = 3600, power_cycles: int
     if res["routed"] and power_cycles > 0:
         # Mô phỏng netlist trong power_saif.tcl tự dừng sau sim.gls_timeout_s; chừa thêm 15 phút cho mở checkpoint,
         # biên dịch xsim và report_power.
-        ptime = max(timeout_s, int(cfg["sim"].get("gls_timeout_s", 600)) + 900)
+        # Có ảnh tải công suất (SoC LiteX) thì xsim chạy 2 lần (GLS + SAIF), mỗi lần tối đa gls_timeout_s.
+        ptime = max(timeout_s, 2 * int(cfg["sim"].get("gls_timeout_s", 600)) + 900)
         prc, pout, psec = sh(f"vivado -mode batch -nojournal -log out/power.log -source power_saif.tcl "
                              f"-tclargs {period} {power_cycles}", fpga, timeout=ptime)
         p = power(rep("power_saif.rpt"), f.get("power_instance"))
@@ -150,6 +151,16 @@ def fpga_build(run_dir: str, cfg: dict, timeout_s: int = 3600, power_cycles: int
         res.update({"gls_ok": gls_ok, "gls_result": gres})
         if not gls_ok:
             tail += "\n--- mô phỏng gate-level (testbench Sim trên netlist sau route) ---\n" + glog[-2000:]
+        plog_f = os.path.join(fpga, "xsim_pw", "xsim_power.log")
+        res["power_workload"] = "soc/power_fw (fixed)" if os.path.isfile(plog_f) else "sim testbench"
+        if os.path.isfile(plog_f):
+            # SAIF chạy ảnh tải cố định: lần chạy đó cũng phải PASS, công suất của một lần chạy hỏng không dùng được.
+            plog = read(plog_f)
+            pok, pres, _ = judge_log(plog, cfg)
+            res["power_run_result"] = pres
+            if not pok:
+                gls_ok = res["gls_ok"] = False
+                tail += "\n--- lần chạy tải công suất (soc/power_fw trên netlist sau route) ---\n" + plog[-2000:]
     elif power_ok and power_cycles > 0 and os.path.isfile(os.path.join(fpga, "out", "funcsim.v")):
         ps = int(round(period * 1000 / 2)) * 2
         grc, gout, gsec = sh("rm -rf xsim_gls && mkdir xsim_gls && cd xsim_gls && "

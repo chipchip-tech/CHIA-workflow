@@ -211,10 +211,25 @@ Cùng SoC, cùng gate; mỗi mốc là một baseline chạy thật.
   thành khoảng 1 000 flop trên ASIC; khoảng 400 còn lại chưa đối chiếu từng cell.
 - Mỗi cấu hình mới chạy một lần, trừ phần cứng baseline được đo lại trong job agent (trùng từng số).
 - Firmware sau agent dùng 3 592 byte, gần đầy SRAM 4 KiB (còn chỗ cho `.bss` và stack).
+- STA đã đọc SPEF sau route (`parasitics=spef` ở mọi corner, baseline và agent).
+- GLS ASIC chạy Verilator: zero-delay, 2 trạng thái, giá trị đầu 0. Chưa có LEC giữa RTL và netlist.
+- Sim mới có một kịch bản firmware; UART RX chưa được kích thích (testbench giữ `rx = 1`); chưa thử reset giữa chừng.
+- Reset qua 1 flop (CRG mặc định của LiteX), dựa vào giá trị khởi tạo `int_rst = 1` mà ASIC không có.
+- SDC: mọi chân I/O dùng chung độ trễ 20 % chu kỳ, kể cả `rst` và UART (tín hiệu bất đồng bộ).
+- Công suất SAIF của FPGA chạy chính firmware agent sửa, nên số công suất giữa các vòng gồm cả phần do firmware.
+- Chưa có padframe (GDS là hard macro, chưa phải chip), chưa phân tích IR drop, chưa có DFT, chưa kiểm mật độ kim loại.
+
+Sửa trong code 05/12/2026, thử trong sandbox, chưa chạy lại trên cluster (số liệu ở báo cáo này là trước khi sửa): bộ
+đồng bộ reset 2 flop; test UART RX và reset giữa chừng; SAIF chạy tải cố định `soc/power_fw`; SDC false path cho `rst`,
+`serial_rx`, `serial_tx`; STA corner ss/ff (cần `scripts/setup-sky130-corners.sh` trên máy); GLS 5 kiểu giá trị đầu
+(toàn 0, toàn 1, 3 seed ngẫu nhiên); check mật độ kim loại của efabless. Chi tiết trong `README.md`, mục Trạng thái.
 
 ## 8. Việc tiếp theo
 
 - Chạy SoC trên board Arty A7-100T: vỏ `fpga_top.v` (clock, reset, UART, SPI flash qua `STARTUPE2`), tham số offset ảnh
   firmware trong flash (bitstream chiếm đầu flash), gộp bitstream + firmware thành `.mcs`, nạp và đọc UART. Kế hoạch
   chi tiết trong `README.md`, mục Việc tiếp theo.
-- Chạy lại agent sau khi sửa hàm băm phần cứng để có số thời gian sạch.
+- Cài `.lib` ss/ff, chạy lại baseline rồi agent với các sửa đổi 05/12/2026 (cũng cho số thời gian sạch sau khi sửa
+  hàm băm phần cứng).
+- Sau đó: công suất ASIC từ VCD của GLS thay vector-less, IR drop (PSM của OpenROAD), đối chiếu 400 flop, thử LEC bằng
+  `eqy`. Việc lớn, làm khi có mục tiêu: padframe/Caravel, DFT.

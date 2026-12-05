@@ -60,7 +60,14 @@ Trình duyệt tự mở trang status. Flow chạy:
 - **FPGA** (khối vivado): synth + place & route out-of-context theo part khai báo, clock 10 ns; WNS/WHS, methodology,
   LUT/FF; chạy chính tb trên netlist sau route để lấy GLS và SAIF, ra công suất động.
 - **ASIC** (khối asic): synth → floorplan → place → CTS → route → GDS; sau `finish`, DRC KLayout, LVS, STA mỗi corner
-  và GLS ASIC chạy song song.
+  và GLS ASIC chạy song song. STA đọc SPEF sau route; corner: tt, tt + OCV ±10 %, và mọi `.lib` ss/ff có trong
+  `platforms/sky130hd/lib` (ORFS chỉ kèm tt; `scripts/setup-sky130-corners.sh` thêm `ss_100C_1v60` và `ff_n40C_1v95`
+  qua ciel). Gate: setup và hold ≥ 0 ở mọi corner. `LIB_FILES` của corner được ghép lại `ADDITIONAL_LIBS` (macro SRAM
+  chỉ có `.lib` TT, nên ở ss/ff macro vẫn dùng timing TT). GLS ASIC (từ 05/12/2026): Verilator build với
+  `--x-initial unique --x-assign unique`, chạy 2 lần giá trị đầu toàn 0 và toàn 1, rồi mỗi seed trong
+  `asic.gls_rand_seeds` (mặc định 12345, 99999, 271828) với giá trị ngẫu nhiên; gate: mọi lần PASS. Verilator chỉ có 2
+  trạng thái, nên đây là cách bắt flop thiếu reset (sandbox: bỏ reset lúc khởi động thì lần toàn 0 treo, lần toàn 1 và
+  ngẫu nhiên lại PASS).
 
 `KẾT QUẢ: OK` là qua mọi gate. Kết quả ở `~/chia_demo/my-block/baseline-<giờ>/`. Khối cỡ ASCON mất khoảng 13 phút,
 phần lớn là route.
@@ -94,9 +101,10 @@ Project SoC (bước gen) dùng cùng lệnh, phạm vi sửa khác:
   RTL (`run_sim.sh`, `sources.f`, `VERILOG_FILES`), qua gate Sim rồi mới đo bước đó.
 - Khi ROM/RTL của bản tốt nhất khác baseline (ví dụ Sim vừa nhận firmware mới), bước FPGA/ASIC mở đầu bằng vòng
   tham chiếu `<bước>-r0`: đo lại bản tốt nhất, không có agent, làm mốc so sánh cho các vòng sau. Với `soc.boot:
-  spiflash`, ảnh flash (`rtl/*_flash.init`) không tính vào phần cứng: firmware mới không kéo theo `asic-r0`, nhưng
-  vẫn kéo theo `fpga-r0` (công suất SAIF và GLS chạy firmware). Dòng `// Date :` LiteX ghi vào `.v` mỗi lần gen được
-  bỏ khi băm.
+  spiflash`, ảnh flash (`rtl/*_flash.init`) không tính vào phần cứng: firmware mới không kéo theo `asic-r0`. Từ
+  05/12/2026 SAIF của FPGA chạy ảnh tải cố định `rtl/*_flash_power.init` (firmware `soc/power_fw`, chép từ firmware
+  của project lúc baseline, agent không sửa), nên firmware mới cũng không kéo theo `fpga-r0`; baseline cũ chưa có ảnh
+  này thì vẫn đo lại. Dòng `// Date :` LiteX ghi vào `.v` mỗi lần gen được bỏ khi băm.
 - Cấu hình `dut`, `clocks`, `soc`, `sim`, `fpga`, `asic` phải trùng baseline; khác thì chạy lại baseline.
 
 ### Bước 4: dọn đĩa
@@ -119,7 +127,9 @@ soc:
 
 - **gen** (khối litex, `flow/tasks_gen.py`): chạy `soc/litex_gen.py` của kit bằng Python của venv LiteX
   (`$LITEX_DIR/.venv`). SoCCore trên platform chung (cổng `clk`, `rst` mức cao, `serial_tx`, `serial_rx`; CRG không
-  dùng primitive hãng), BIOS biên dịch bằng GCC RISC-V và nạp vào ROM, Verilog top + Verilog CPU (từ
+  dùng primitive hãng; từ 05/12/2026 CRG riêng: reset qua bộ đồng bộ 2 flop `chia_rst_sync.v`, assert bất đồng bộ,
+  nhả đồng bộ, không dựa vào giá trị khởi tạo; CRG của LiteX chỉ lấy mẫu `rst` qua 1 flop có init = 1, ASIC không có
+  init), BIOS biên dịch bằng GCC RISC-V và nạp vào ROM, Verilog top + Verilog CPU (từ
   `pythondata-cpu-*`) + file `.init` chép vào `<run_dir>/rtl/`. Gate: có Verilog, ROM có BIOS. Sau đó flow sinh
   `sim/run_sim.sh` theo danh sách RTL vừa có.
 - **sim**: như khối RTL, testbench do flow sinh (`sim/tb_<dut>.v`): clock, reset, giải mã UART 8N1 trên `serial_tx`,
@@ -148,8 +158,17 @@ soc:
   từ `boot_cfg.h` do `litex_gen.py` sinh): đọc ảnh ở offset 0 của flash (magic `CHIA`, số byte, `fw.bin`), chép vào
   đầu SRAM rồi nhảy tới; sai magic hoặc ảnh lớn hơn SRAM thì in `BOOT FAIL`. Firmware link vào SRAM
   (`soc/fw/linker_sram.ld`), ảnh ghi ra `rtl/<dut>_flash.init` (mỗi dòng một byte hex). Testbench do flow sinh có model
-  SPI flash (chế độ 0, `0x03`/`0x0B`, đọc liên tục, phần chưa ghi đọc ra `0xff`, lệnh khác là FAIL); Sim, GLS FPGA và
-  GLS ASIC chép `rtl/*.init` vào thư mục chạy. Gate gen thêm: có ảnh flash. Cần `soc.firmware`.
+  SPI flash (chế độ 0, `0x03`/`0x0B`, đọc liên tục, phần chưa ghi đọc ra `0xff`, lệnh khác là FAIL; `+flash=<file>`
+  chọn ảnh khác); Sim, GLS FPGA và GLS ASIC chép `rtl/*.init` vào thư mục chạy. Gate gen thêm: có ảnh flash. Cần
+  `soc.firmware`. Có `soc/power_fw/` thì gen build thêm ảnh tải công suất `rtl/<dut>_flash_power.init`;
+  `power_saif.tcl` (OOC) khi thấy ảnh này chạy xsim 2 lần: GLS với firmware test (`xsim_pw/xsim.log`) và SAIF với
+  `-testplusarg flash=<ảnh tải>` (`xsim_pw/xsim_power.log`, cũng phải PASS).
+- **Testbench SoC (từ 05/12/2026)**: thấy `RX?` trên `serial_tx` thì gửi `CHIA` vào `serial_rx` (8N1, cùng baud);
+  firmware kit có `uart_rx_test` đọc lại qua FIFO RX. Sau ký tự UART thứ 8, testbench giữ `rst` 16 chu kỳ rồi nhả
+  (in `TB: mid-run reset done`), SoC phải boot lại từ đầu; `+no_midrst` bỏ. SDC ASIC của SoC LiteX thêm
+  `set_false_path` từ `rst`, `serial_rx` (đã có bộ đồng bộ 2 flop) và tới `serial_tx`; SPI flash giữ độ trễ I/O theo
+  chu kỳ (LiteSPI tạo SCK và lấy mẫu MISO bằng clock sys). Chưa làm: test truy cập địa chỉ không tồn tại (bus timeout
+  mặc định của LiteX 10^6 chu kỳ, gấp 4 lần cả bài test).
 - **Macro SRAM ở nhánh ASIC** (`asic.sram_macro`, `flow/macro.py`, 03/12/2026): thay bộ nhớ `sram` của SoC LiteX bằng
   macro OpenRAM (sky130) chỉ ở ASIC; quy ước của người dùng: không kiểm DRC/LVS bên trong macro, chỉ kiểm thiết kế
   của mình. Các bước:
@@ -167,7 +186,10 @@ soc:
   - DRC (`asic.drc_deck: precheck`, mặc định của mọi SoC LiteX, có macro hay không): deck efabless `sky130A_mr.drc` (chép từ `<macro_lib>/decks/`), FEOL + BEOL +
     offgrid, chạy trên `asic/signoff/<dut>.gds` = GDS cuối có hình pin của cell top chép từ datatype 16 sang 20 (ORFS
     ghi pin DEF chỉ ra lớp `.pin`; deck precheck chỉ đọc lớp vẽ). Vi phạm có mọi toạ độ nằm trong khung một instance
-    macro bị bỏ và đếm riêng (`drc_in_macro`). Gate: 0 vi phạm còn lại.
+    macro bị bỏ và đếm riêng (`drc_in_macro`). Từ 05/12/2026 chạy thêm check mật độ kim loại của efabless
+    (`met_min_ca_density.lydrc` của `mpw_precheck`, commit `0941bdc`, Apache-2.0, chép nguyên văn vào
+    `flow/kit/asic/`): clear-area density li1..met4 ≥ 0,4, met5 ≥ 0,24 trên cả khối (tính cả macro); mật độ từng lớp
+    ghi vào `drc_ca_density`, vi phạm cộng vào số DRC. Gate: 0 vi phạm còn lại.
   - LVS: `make lvs` với `CDL_FILE` = CDL platform + CDL hộp đen và bản chép deck Ruby có `blank_circuit` cho tên macro
     (thường và viết hoa: netlist CDL bị viết hoa), chèn trước `align`; chân của macro bên layout không có trong LEF
     (body toàn cục `VNB` do deck đặt) bị bỏ. Hai phía đều là circuit "abstract" nên KLayout ghép chân theo tên.
@@ -292,6 +314,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `fpga.opts`, `fpga.sweep_opt` | tham số riêng cho hàm móc; opt được `sweep power` quét |
 | `fpga.fixed` | file `.v` trong `fpga/` agent không được sửa (ngoài `fpga_top.v`, `tb_*.v`) |
 | `asic.platform`, `asic.cell_prefix`, `asic.tt_lib`, `asic.corner_glob`, `asic.ocv_derate` | platform ORFS, thư viện tt cho GLS, `.lib` corner thật (nếu có), derate OCV |
+| `asic.gls_rand_seeds` | seed của các lần GLS ASIC với giá trị đầu ngẫu nhiên, ngoài 2 lần toàn 0 và toàn 1 (mặc định `[12345, 99999, 271828]`; Verilator 5.020 với seed nhỏ cho giá trị gần toàn 1) |
 | `asic.fixed_vars` | biến `config.mk` agent không được đổi (có `asic.sram_macro` thì thêm các biến gắn macro) |
 | `asic.sram_macro`, `asic.macro_lib`, `asic.macro_halo_um` | (SoC LiteX, sky130hd) tên macro OpenRAM thay SRAM ở ASIC, thư viện macro trên máy driver (mặc định `~/tools/sram_lib`), halo quanh macro (µm, mặc định 20) |
 | `asic.drc_deck` | `orfs` (`make drc`) hoặc `precheck` (deck efabless `sky130A_mr.drc` trong `<macro_lib>/decks/`, xem mục SoC). Bỏ trống: SoC LiteX dùng `precheck`, project khác `orfs`; `precheck` chỉ cho SoC LiteX (người dùng chốt 04/12/2026) |

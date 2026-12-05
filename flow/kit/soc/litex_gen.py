@@ -6,7 +6,9 @@ Flow chép file này vào <run_dir>/soc/ (project có soc/litex_gen.py riêng th
 params.json là mục `soc` của project.yaml cộng `dut` (tên module top) và `clk_hz` (clock chính).
 
 SoC: SoCCore của LiteX trên một platform chung (không gắn hãng FPGA): cổng clk, rst (tích cực mức cao), serial_tx,
-serial_rx; CRG không dùng primitive của hãng (litex.build.io.CRG), nên Verilog đọc được bằng Verilator, Vivado, Yosys.
+serial_rx; CRG không dùng primitive của hãng, nên Verilog đọc được bằng Verilator, Vivado, Yosys. CRG riêng (từ
+05/12/2026, thay litex.build.io.CRG): reset sys qua bộ đồng bộ 2 flop chia_rst_sync.v (assert bất đồng bộ, nhả đồng bộ;
+không dựa vào giá trị khởi tạo của flop, ASIC không có). CRG của LiteX lấy mẫu rst qua đúng 1 flop có init = 1.
 ROM chứa BIOS LiteX (mặc định), hoặc firmware của project khi params có `firmware` (thư mục trong soc/, ví dụ fw):
 Builder biên dịch thư viện phần mềm LiteX (không BIOS), rồi make firmware (Makefile của thư mục đó) thành fw.bin và
 nạp vào ROM (hook init_mems của Builder, trước khi ghi Verilog). Không gọi công cụ FPGA nào.
@@ -14,7 +16,8 @@ nạp vào ROM (hook init_mems của Builder, trước khi ghi Verilog). Không 
 `boot: spiflash`: thêm SPI flash ngoài (LiteSPI 1x, đọc qua cửa sổ memory-mapped, lệnh FAST READ 0x0B, model W25Q128JV),
 cổng spiflash_cs_n/clk/mosi/miso. ROM chỉ chứa boot ROM (soc/boot/boot.S: chép firmware từ flash sang SRAM rồi nhảy
 tới đầu SRAM); firmware link vào SRAM (soc/fw/linker_sram.ld) và ghi thành ảnh flash rtl/<dut>_flash.init (mỗi dòng
-một byte hex: magic "CHIA", số byte, fw.bin) cho model flash của testbench.
+một byte hex: magic "CHIA", số byte, fw.bin) cho model flash của testbench. Có soc/power_fw/ (tải đo công suất cố
+định, flow chép lúc baseline): thêm ảnh rtl/<dut>_flash_power.init, SAIF của FPGA chạy ảnh này.
 Chép vào <rtl>: Verilog top (<dut>.v), Verilog của CPU (từ pythondata-cpu-* trong LITEX_DIR) và file .init của bộ nhớ,
 để các khối khác không cần LiteX. In một dòng `GEN_JSON {...}` tóm tắt kết quả.
 """
@@ -26,9 +29,8 @@ import shutil
 import subprocess
 import sys
 
-from migen import ClockDomain  # noqa: F401  (kiểm migen có trong venv)
+from migen import ClockDomain, Instance, Module
 from litex.build.generic_platform import GenericPlatform, Pins, Subsignal
-from litex.build.io import CRG
 from litex.soc.integration.builder import Builder
 from litex.soc.integration.common import get_mem_data
 from litex.soc.integration.soc_core import SoCCore
@@ -47,6 +49,37 @@ SPIFLASH_IOS = [
 BOOT_MAGIC = 0x43484941                 # "CHIA", khớp boot.S
 
 
+RST_SYNC_V = """// chia_rst_sync.v - SINH BỞI litex_gen.py (kit flow/kit/soc). Bộ đồng bộ reset 2 flop: rst_in lên thì rst_out lên
+// ngay (bất đồng bộ, không cần clock), rst_in xuống thì rst_out xuống sau 2 cạnh lên của clk (đồng bộ, chống metastable).
+// Không có giá trị khởi tạo: lúc bật nguồn rst_out đúng nhờ chân rst, không nhờ init của flop.
+module chia_rst_sync (
+    input  wire clk,
+    input  wire rst_in,
+    output wire rst_out
+);
+    (* ASYNC_REG = "TRUE" *) reg [1:0] sync;
+    always @(posedge clk or posedge rst_in)
+        if (rst_in) sync <= 2'b11;
+        else        sync <= {sync[0], 1'b0};
+    assign rst_out = sync[1];
+endmodule
+"""
+
+
+class CRG(Module):
+    """Một miền clock sys; reset = rst ngoài qua chia_rst_sync (đồng bộ 2 flop), dùng làm reset đồng bộ của LiteX."""
+
+    def __init__(self, platform, clk, rst, out_dir):
+        self.clock_domains.cd_sys = ClockDomain("sys")
+        self.comb += self.cd_sys.clk.eq(clk)
+        self.specials += Instance("chia_rst_sync", i_clk=clk, i_rst_in=rst, o_rst_out=self.cd_sys.rst)
+        os.makedirs(out_dir, exist_ok=True)
+        path = os.path.join(out_dir, "chia_rst_sync.v")
+        with open(path, "w") as f:
+            f.write(RST_SYNC_V)
+        platform.add_source(path)
+
+
 class Platform(GenericPlatform):
     """Platform không gắn hãng: build() chỉ ghi Verilog (cách litex_soc_gen.py của LiteX làm)."""
 
@@ -61,12 +94,14 @@ class Platform(GenericPlatform):
 
 
 class SoC(SoCCore):
-    def __init__(self, p, fw_src=None, out="", boot_src=None, rtl=""):
+    def __init__(self, p, fw_src=None, out="", boot_src=None, rtl="", power_src=None):
         spi = p.get("boot", "rom") == "spiflash"
         platform = Platform(device="", io=IOS + (SPIFLASH_IOS if spi else []))
         platform.name = p["dut"]
         self.fw_src, self.fw_out, self.fw_bytes = fw_src, out, 0
         self.boot_src, self.boot_bytes, self.rtl, self.dut = (boot_src if spi else None), 0, rtl, p["dut"]
+        # soc/power_fw (Project.copy_sources chép từ firmware của project lúc baseline): ảnh tải công suất cố định.
+        self.power_src = power_src if spi else None
         SoCCore.__init__(self, platform, int(p["clk_hz"]),
                          ident=f"CHIA flow {p['dut']}" if p.get("identifier", True) else "", ident_version=True,
                          # Có firmware: ROM "đã nạp" (giá trị tạm) để Builder không biên dịch BIOS; init_mems nạp thật.
@@ -76,18 +111,33 @@ class SoC(SoCCore):
                          integrated_sram_size=int(p["sram_kib"]) * 1024,
                          integrated_main_ram_size=int(p["main_ram_kib"]) * 1024,
                          uart_name="serial", uart_baudrate=int(p["uart_baud"]))
-        self.crg = CRG(platform.request("clk"), platform.request("rst"))
+        self.crg = CRG(platform, platform.request("clk"), platform.request("rst"), out)
         if spi:
             from litespi.modules import W25Q128JV
             from litespi.opcodes import SpiNorFlashOpCodes
             self.add_spi_flash(mode="1x", module=W25Q128JV(SpiNorFlashOpCodes.READ_1_1_1_FAST),
                                clk_freq=float(p.get("spiflash_mhz", 25)) * 1e6, with_master=False)
 
-    def _make(self, name, src, *args):
+    def _make(self, name, src, *args, binname=None):
         b = os.path.join(self.fw_out, name)
         os.makedirs(b, exist_ok=True)
         subprocess.check_call(["make", "-C", b, "-f", os.path.join(src, "Makefile"), f"BUILD_DIR={self.fw_out}", *args])
-        return os.path.join(b, f"{name}.bin")
+        return os.path.join(b, binname or f"{name}.bin")
+
+    def _flash_image(self, binf, suffix):
+        """Ảnh SPI flash rtl/<dut><suffix>.init (mỗi dòng một byte hex: magic "CHIA", số byte, firmware). Trả số byte."""
+        sram = self.bus.regions["sram"].size
+        fw = open(binf, "rb").read()
+        fw += b"\0" * (-len(fw) % 4)
+        # Firmware + .bss + stack phải nằm trong SRAM: kiểm phần ảnh, phần còn lại do linker (_end < _fstack).
+        if len(fw) > sram:
+            raise SystemExit(f"firmware {os.path.basename(os.path.dirname(binf))} {len(fw)} byte lớn hơn SRAM {sram} byte "
+                             "(tăng soc.sram_kib)")
+        img = BOOT_MAGIC.to_bytes(4, "little") + len(fw).to_bytes(4, "little") + fw
+        os.makedirs(self.rtl, exist_ok=True)
+        with open(os.path.join(self.rtl, f"{self.dut}{suffix}.init"), "w") as f:
+            f.write("".join(f"{x:02x}\n" for x in img))
+        return len(img)
 
     def _boot_cfg(self):
         """boot_cfg.h cho boot.S: địa chỉ dạng số thuần (csr.h/mem.h của LiteX có code C và hậu tố L, assembler không đọc
@@ -113,17 +163,11 @@ class SoC(SoCCore):
         self.fw_bytes = os.path.getsize(binf)
         rom_bin = binf
         if self.boot_src:
-            sram = self.bus.regions["sram"].size
-            fw = open(binf, "rb").read()
-            fw += b"\0" * (-len(fw) % 4)
-            # Firmware + .bss + stack phải nằm trong SRAM: kiểm phần ảnh, phần còn lại do linker (_end < _fstack).
-            if len(fw) > sram:
-                raise SystemExit(f"firmware {len(fw)} byte lớn hơn SRAM {sram} byte (tăng soc.sram_kib)")
-            img = BOOT_MAGIC.to_bytes(4, "little") + len(fw).to_bytes(4, "little") + fw
-            os.makedirs(self.rtl, exist_ok=True)
-            with open(os.path.join(self.rtl, f"{self.dut}_flash.init"), "w") as f:
-                f.write("".join(f"{x:02x}\n" for x in img))
-            self.flash_bytes = len(img)
+            self.flash_bytes = self._flash_image(binf, "_flash")
+            if self.power_src:          # tải đo công suất cố định (agent không sửa): ảnh riêng cho SAIF
+                pbin = self._make("power_fw", self.power_src, f"FW_SRC={self.power_src}", *ld, binname="fw.bin")
+                self.power_fw_bytes = os.path.getsize(pbin)
+                self.power_flash_bytes = self._flash_image(pbin, "_flash_power")
             self._boot_cfg()
             rom_bin = self._make("boot", self.boot_src, f"BOOT_SRC={self.boot_src}")
             self.boot_bytes = os.path.getsize(rom_bin)
@@ -153,7 +197,8 @@ def main() -> None:
         raise SystemExit("boot: spiflash cần firmware")
     if boot and not os.path.isfile(os.path.join(boot, "Makefile")):
         raise SystemExit(f"không có {boot}/Makefile (boot ROM)")
-    soc = SoC(p, fw_src, out, boot, rtl)
+    power = os.path.abspath("power_fw") if boot and os.path.isfile(os.path.join("power_fw", "Makefile")) else None
+    soc = SoC(p, fw_src, out, boot, rtl, power)
     gw = os.path.join(out, "gateware")
     builder = Builder(soc, output_dir=out, gateware_dir=gw, compile_software=True, compile_gateware=False,
                       csr_json=os.path.join(out, "csr.json"))
@@ -178,6 +223,7 @@ def main() -> None:
         "bios_bytes": os.path.getsize(bios) if os.path.isfile(bios) and not fw_src else 0,
         "firmware": fw, "fw_bytes": soc.fw_bytes, "boot": p.get("boot", "rom"), "boot_bytes": soc.boot_bytes,
         "flash_bytes": getattr(soc, "flash_bytes", 0),
+        "power_fw_bytes": getattr(soc, "power_fw_bytes", 0), "power_flash_bytes": getattr(soc, "power_flash_bytes", 0),
         "rom_words": sum(1 for _ in open(os.path.join(gw, f"{p['dut']}_rom.init"))) if f"{p['dut']}_rom.init" in inits else 0,
         "verilog_lines": sum(1 for _ in open(top)),
         "python": sys.version.split()[0]}), flush=True)

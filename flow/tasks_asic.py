@@ -230,7 +230,24 @@ def _drc_precheck(P: dict, cfg: dict, timeout_s: int) -> dict:
     if rc != 0 or not os.path.isfile(lyrdb):
         return {"rc": rc or 1, "seconds": s1 + sec, "drc_klayout": None, "drc_status": "error", **base, "log_tail": tail}
     f = macro.drc_filter(lyrdb, boxes)
-    return {"rc": 0, "seconds": round(s1 + sec, 2), **base, **f, "drc_lyrdb": lyrdb,
+    # Mật độ kim loại tối đa trên toàn khối (check riêng của efabless precheck, không bỏ phần macro: mật độ tính cả khối).
+    dens_db = os.path.join(sd, "density.lyrdb")
+    rc2, sec2, tail2 = run_logged(["klayout", "-b", "-r", os.path.join(sd, macro.DENSITY_DECK), "-rd", f"input={gds}",
+                                   "-rd", f"top_cell={dut}", "-rd", f"report={dens_db}"], sd, timeout_s,
+                                  os.path.join(sd, "density.log"))
+    dlog = read(os.path.join(sd, "density.log"))
+    dens = {m.group(1): round(float(m.group(2)), 4) for m in re.finditer(r"(\w+)_ca_density is ([\d.eE+-]+)", dlog)}
+    if rc2 != 0 or not os.path.isfile(dens_db) or len(dens) < 6:
+        return {"rc": rc2 or 1, "seconds": round(s1 + sec + sec2, 2), "drc_klayout": None, "drc_status": "error", **base,
+                **f, "log_tail": "kiểm mật độ kim loại (met_min_ca_density.lydrc) lỗi:\n" + tail2[-1500:]}
+    nd = read(dens_db).count("<item>")
+    f["drc_main"], f["drc_density_violations"], f["drc_ca_density"] = f["drc_klayout"], nd, dens
+    f["drc_klayout"] += nd
+    if nd:
+        f.setdefault("drc_rules", {})
+        for r in re.findall(r"<category>'?([^<']+)'?</category>", read(dens_db).split("<items>", 1)[-1]):
+            f["drc_rules"][r] = f["drc_rules"].get(r, 0) + 1
+    return {"rc": 0, "seconds": round(s1 + sec + sec2, 2), **base, **f, "drc_lyrdb": lyrdb, "drc_density_lyrdb": dens_db,
             "drc_status": "clean" if f["drc_klayout"] == 0 else "violations", "log_tail": tail[-1500:]}
 
 
@@ -316,8 +333,18 @@ def asic_sta(run_dir: str, cfg: dict, corner: list, timeout_s: int = 3600) -> di
     name, lib, derate = corner
     P = paths(run_dir, cfg)
     extra = [f"RUN_SCRIPT={os.path.join(P['asic'], 'signoff.tcl')}", f"RUN_LOG_NAME_STEM=sta_{name}"]
+    addl = []
     if lib:
-        extra.append(f"LIB_FILES={lib}")
+        # LIB_FILES trên dòng lệnh make ghi đè cả phần `+= $(ADDITIONAL_LIBS)` của platform: phải ghép lại .lib của macro
+        # (macro SRAM efabless chỉ có .lib TT, nên ở corner ss/ff macro vẫn dùng timing TT; ghi vào kết quả).
+        rc0, out0, _ = sh(f"make -s -C {ORFS_FLOW} DESIGN_CONFIG={P['config']} WORK_HOME={P['work']} "
+                          "print-ADDITIONAL_LIBS", ORFS_FLOW, timeout=300)
+        mm = re.search(r"^ADDITIONAL_LIBS\s*[:=]\s*(.*)$", out0, re.M)
+        if cfg["asic"].get("sram_macro") and not (mm and mm.group(1).split()):
+            return {"corner": name, "lib": lib, "derate": derate, "rc": 1, "seconds": 0, "ok": False,
+                    "log_tail": f"không đọc được ADDITIONAL_LIBS (make print-ADDITIONAL_LIBS):\n{out0[-1500:]}"}
+        addl = mm.group(1).split() if mm else []
+        extra.append("LIB_FILES=" + " ".join([lib, *addl]))
     rc, sec, tail = _make(P, "run", timeout_s, f"sta_{name}", extra,
                           env={"SIGNOFF_CORNER": name, "SIGNOFF_DERATE": str(derate)})
     text = read(os.path.join(P["asic"], "make", f"sta_{name}.log"))
@@ -325,6 +352,8 @@ def asic_sta(run_dir: str, cfg: dict, corner: list, timeout_s: int = 3600) -> di
                   r"setup_ws=(\S+) setup_tns=(\S+) hold_ws=(\S+) hold_tns=(\S+)", text, re.M)
     f = lambda x: None if x in (None, "NA") else float(x)
     c = {"corner": name, "lib": lib or "LIB_FILES của flow", "derate": derate, "rc": rc, "seconds": sec}
+    if addl:
+        c["extra_libs"] = [os.path.basename(x) for x in addl]
     if m:
         c.update({"parasitics": m.group(1), "setup_ws_ns": f(m.group(3)), "setup_tns_ns": f(m.group(4)),
                   "hold_ws_ns": f(m.group(5)), "hold_tns_ns": f(m.group(6))})
@@ -358,15 +387,39 @@ def asic_gls(run_dir: str, cfg: dict, plusargs: list[str], timeout_s: int = 1800
     # $readmemh của testbench (ví dụ ảnh SPI flash của SoC LiteX, rtl/<dut>_flash.init) đọc theo thư mục chạy.
     for f in glob.glob(os.path.join(run_dir, "rtl", "*.init")):
         shutil.copy2(f, b)
-    rc, out, sec = sh(f"verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style {inc} "
-                      f"--top-module {top} -Mdir obj -o Vgls {tb} 6_final.v cells.v ../cells_extra.v{mdl} > build.log 2>&1 && "
-                      f"timeout {cfg['sim'].get('gls_timeout_s', 600)} ./obj/Vgls {' '.join(plusargs)} | tee sim.log; "
-                      "rc=${PIPESTATUS[0]}; [ $rc = 124 ] && echo 'GLS_TIMEOUT: mô phỏng netlist quá giờ (testbench treo?)'; "
-                      "exit $rc", b, timeout=max(timeout_s, int(cfg["sim"].get("gls_timeout_s", 600)) + 1200))
-    passed, result, fields = judge_log(out, cfg)
-    res = {"ok": rc == 0 and passed, "rc": rc, "seconds": sec, "gls_result": result,
-           "gls_checked": fields.get("checked"),
-           "log_tail": out[-2000:] if result else read(os.path.join(b, "build.log"))[-2000:]}
+    # Verilator chỉ có 2 trạng thái: flop và latch không có giá trị đầu (model cell, macro) mặc định thành 0, che lỗi
+    # thiếu reset. Build với --x-initial/--x-assign unique rồi chạy: "zero" (mọi giá trị đầu 0, như trước), "ones" (mọi
+    # bit 1) và mỗi seed trong asic.gls_rand_seeds (giá trị ngẫu nhiên, +verilator+rand+reset+2; Verilator 5.020 với seed
+    # nhỏ cho giá trị gần toàn 1, nên dùng seed lớn). Gate: mọi lần PASS.
+    tmo = int(cfg["sim"].get("gls_timeout_s", 600))
+    rc, out, sec = sh(f"verilator --binary --timing --x-initial unique --x-assign unique -Wno-fatal -Wno-lint -Wno-style "
+                      f"{inc} --top-module {top} -Mdir obj -o Vgls {tb} 6_final.v cells.v ../cells_extra.v{mdl} "
+                      "> build.log 2>&1", b, timeout=max(timeout_s, 1200))
+    if rc != 0:
+        res = {"ok": False, "rc": rc, "seconds": sec, "gls_result": None,
+               "log_tail": read(os.path.join(b, "build.log"))[-2000:]}
+        profile_info(step="asic_gls", ok=False, seconds=sec)
+        return res
+    runs = [("zero", "+verilator+rand+reset+0"), ("ones", "+verilator+rand+reset+1")] + [
+        (f"seed{n}", f"+verilator+rand+reset+2 +verilator+seed+{int(n)}") for n in cfg["asic"].get("gls_rand_seeds", [])]
+    per, first = {}, None
+    for name, init in runs:
+        log = "sim.log" if name == "zero" else f"sim_{name}.log"
+        r, o, t = sh(f"timeout {tmo} ./obj/Vgls {init} {' '.join(plusargs)} | tee {log}; "
+                     "rc=${PIPESTATUS[0]}; [ $rc = 124 ] && echo 'GLS_TIMEOUT: mô phỏng netlist quá giờ (testbench treo?)'; "
+                     "exit $rc", b, timeout=tmo + 300)
+        passed, result, fields = judge_log(o, cfg)
+        per[name] = {"ok": r == 0 and passed, "rc": r, "seconds": t, "gls_result": result}
+        sec += t
+        if first is None or (first[0]["ok"] and not per[name]["ok"]):
+            first = (per[name], fields, o)                 # kết quả hiển thị: lần zero, hoặc lần hỏng đầu tiên
+    bad = [k for k, v in per.items() if not v["ok"]]
+    shown, fields, o = first
+    res = {"ok": not bad, "rc": shown["rc"], "seconds": round(sec, 2),
+           "gls_result": shown["gls_result"] if not bad else f"{bad[0]}: {shown['gls_result'] or 'no result'}",
+           "gls_checked": fields.get("checked"), "gls_init_runs": per, "gls_failed_inits": bad,
+           "log_tail": o[-2000:] if not bad else f"GLS hỏng ở {', '.join(bad)} (giá trị đầu của flop: zero = 0, ones = 1, "
+                                           f"seedN = ngẫu nhiên):\n" + o[-2000:]}
     profile_info(step="asic_gls", ok=res["ok"], seconds=sec)
     return res
 
