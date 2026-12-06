@@ -1,4 +1,4 @@
-// tb_NoCG_alu.v - testbench tự kiểm tra cho NoCG_alu (bước Sim của demo NoCG, docs/demo-task.md).
+// tb_NoCG_alu.v - testbench tự kiểm tra cho NoCG_alu (bước Sim của demo NoCG, projects/demo-alu/NOTES.md).
 //
 // Plusargs lúc chạy (đều có mặc định):
 //   +seed=<n>     hạt giống bộ sinh ngẫu nhiên (xorshift32, giống nhau trên mọi simulator)   mặc định 1

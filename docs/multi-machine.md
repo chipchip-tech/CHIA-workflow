@@ -3,7 +3,7 @@
 Hướng dẫn dùng CHIA khi máy **head** (Bazzite) có thêm một hay nhiều **máy remote** làm
 worker. Tài liệu giả định bạn đã chạy được cluster một máy theo
 [install.md](install.md). Cách viết node, LLM, tool, cache và profiling không
-khác chế độ một máy, xem [usage-local.md](usage-local.md). File này chỉ nói những gì
+khác chế độ một máy, xem [chia-api.md](chia-api.md). File này chỉ nói những gì
 **thêm vào hoặc khác đi** khi có nhiều máy.
 
 > Template `configs/cluster-lan.yaml` và các script được viết từ tài liệu và mã nguồn

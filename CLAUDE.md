@@ -174,7 +174,7 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
 
 - Mở project mới: `git checkout -b project/<tên> origin/setup`, rồi tạo `projects/<tên>/`
   kèm `README.md` (mục tiêu, lệnh chạy, trạng thái kiểm chứng, mục **Pha**).
-- Mọi project phần cứng theo khung `docs/workflow-phases.md`: **Simulate** (bắt buộc, chốt
+- Mọi project phần cứng theo khung pha ở `flow/README.md` mục "Khung pha": **Simulate** (bắt buộc, chốt
   gate và ngân sách) rồi rẽ sang **FPGA** và/hoặc **ASIC** (hai nhánh song song, thay đổi
   chỉ dành cho một nhánh phải tắt được bằng config).
 - Trong nhánh project, chỉ sửa `projects/<tên>/`, và thêm một mục ngắn về project vào
@@ -195,7 +195,7 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   và chuyển nó sang 1.15.0 trước.
 - `project/soc-fmax-sky130` (mở 15/11/2026, Chipyard 1.15.0): loop agent tối ưu Fmax cả SoC `MinimalSoCConfig`
   (`DigitalTop`) trên sky130hd đo bằng ORFS sau place, fakeram, bậc chu kỳ 10 → 5 ns; chi tiết trong nhánh đó.
-- Nhánh `demo` (mở 20/11/2026): demo flow Sim → FPGA → ASIC có agent, phạm vi ở `docs/demo-task.md`. Code điều phối dùng
+- Nhánh `demo` (mở 20/11/2026): demo flow Sim → FPGA → ASIC có agent, phạm vi và nhật ký ở `projects/demo-alu/NOTES.md`. Code điều phối dùng
   chung ở `flow/` (lệnh `python flow/run.py projects/<tên> baseline|agent|sweep|board ...`, mỗi project khai báo
   `project.yaml`). Project: `projects/demo-alu/` (ALU 8 bit, NoCG và CG), `projects/ascon-core/`, `projects/litex-soc/`,
   `projects/litex-soc-mini/` (SoC LiteX, boot SPI flash, macro SRAM, board Arty A7-100T).
@@ -223,4 +223,4 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
    `flow/new.py`, ví dụ `projects/demo-alu/`).
 4. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại.
 5. `litex-soc-mini` lên board Arty A7-100T: chạy lại baseline, chạy lệnh `board` trên cluster, rồi nạp + `board_uart.py` khi có board (cần đời board, udev, `dialout`).
-6. Khi có máy thứ hai: làm theo `docs/usage-remote.md`, kiểm chứng `cluster-lan.yaml`.
+6. Khi có máy thứ hai: làm theo `docs/multi-machine.md`, kiểm chứng `cluster-lan.yaml`.
