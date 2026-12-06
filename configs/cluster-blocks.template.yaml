@@ -5,8 +5,10 @@
 #   chipyard   chipyard        bật        đã chạy thật trên Chipyard 1.15.0 (blocks_smoke.py --clean, 14/11/2026)
 #   verilator  verilator_run   bật        đã chạy thật
 #   claude     claude_creds    bật        đã chạy thật (project rocket-fmax)
-#   vivado     vivado          tắt        --fpga; đã chạy thật trên 1.15.0 (examples/fpga_smoke.py --clean, 14/11/2026)
+#   vivado     vivado          tắt        --fpga; đã chạy thật trên 1.15.0 (14/11/2026); kiểm khối: examples/litex_smoke.py --fpga
 #   asic       asic            tắt        đã chạy thật    (--asic)
+#   litex      litex           tắt        --litex; image chia-litex + mount ~/tools/litex. chạy thật 01/12/2026.
+#                                         Bật cùng --fpga thì khối vivado mount thêm ~/tools/litex (chỉ đọc).
 #
 # Biến môi trường (chia-up-blocks.py đặt giá trị mặc định nếu thiếu):
 #   THIS_MACHINE    IP LAN của máy (tự dò)
@@ -16,6 +18,12 @@
 #                   mặc định ~/tools/OpenROAD-flow-scripts
 #   XILINX_DIR      thư mục cài Xilinx, mặc định ~/tools/Xilinx
 #   VIVADO_VERSION  thư mục phiên bản trong XILINX_DIR (ví dụ 2025.1)
+#   ASIC_MEM        giới hạn RAM của container asic (docker --memory), mặc định 12g
+#   LITEX_DIR       LiteX dựng trên host (scripts/setup-litex.sh), mặc định ~/tools/litex
+#   WORK_DIR        thư mục làm việc chung, mount cùng đường dẫn thật vào MỌI khối (ghi được), mặc định
+#                   ~/chia_demo. Loop ghi file lớn (VCD, bitstream, GDS, báo cáo) và file agent sửa vào đây.
+#
+# Số slot verilator_run đặt bằng `chia-up-blocks.py --verilator-slots N` (mặc định 1).
 #
 # Xem docs/cluster-blocks.md.
 
@@ -51,6 +59,7 @@ available_node_types:
                 - "-v ${JVM_CACHE}/coursier:/home/ray/.cache/coursier:z"
                 - "-v ${JVM_CACHE}/sbt:/home/ray/.sbt:z"
                 - "-v ${JVM_CACHE}/ivy2:/home/ray/.ivy2:z"
+                - "-v ${WORK_DIR}:${WORK_DIR}:z"
 
     # --- Khối verilator: chạy mô phỏng (nhận binary từ khối chipyard). ---
     verilator:
@@ -64,6 +73,7 @@ available_node_types:
             run_options:
                 - --ulimit nofile=65536:65536
                 - --shm-size=10.24gb
+                - "-v ${WORK_DIR}:${WORK_DIR}:z"
 
     # --- Khối claude: agent Claude Code đăng nhập trên host. ---
     # Trước lần đầu: chạy `claude` trên host, rồi `cp ~/.claude.json ~/.claude/.claude.json`.
@@ -78,6 +88,12 @@ available_node_types:
             run_options:
                 - "--user $(id -u):$(id -g)"
                 - "-v ~/.claude:/home/ray/.claude:z"
+                # Agent đọc source Chipyard (chỉ đọc, cùng đường dẫn thật như khối chipyard). Agent sửa trên bản
+                # chép trong /tmp của container và trả patch; chỉ driver áp patch lên cây trên host.
+                # label=disable thay cho relabel (:z) cả cây Chipyard.
+                - --security-opt label=disable
+                - "-v ${CHIPYARD_FORK}:${CHIPYARD_FORK}:ro"
+                - "-v ${WORK_DIR}:${WORK_DIR}"
             run_setup_commands:
                 - echo "user:x:$(id -u):$(id -g)::/home/ray:/bin/bash" >> /etc/passwd
                 - cp /home/ray/.claude/.claude.json /home/ray/.claude.json
@@ -108,6 +124,7 @@ available_node_types:
                 - "-v ${JVM_CACHE}/coursier:/home/ray/.cache/coursier"
                 - "-v ${JVM_CACHE}/sbt:/home/ray/.sbt"
                 - "-v ${JVM_CACHE}/ivy2:/home/ray/.ivy2"
+                - "-v ${WORK_DIR}:${WORK_DIR}"
 
     # --- Khối asic (tuỳ chọn): OpenROAD-flow-scripts. Image tự build: docker/orfs-ray.Dockerfile. ---
     # ORFS trên host (sửa tay được) mount đè lên /OpenROAD-flow-scripts của image.
@@ -124,12 +141,33 @@ available_node_types:
             pull_before_run: false
             run_options:
                 - --shm-size=4gb
-                - --memory=12g       # flow chạy quá tay chỉ làm chết container này
+                - "--memory=${ASIC_MEM}"   # flow chạy quá tay chỉ làm chết container này (mặc định 12g)
                 # Image ORFS chạy bằng root: ép UID của host để file sinh ra vẫn sửa được trên host.
                 - "--user $(id -u):$(id -g)"
                 - "-e HOME=/tmp"
                 - "-v ${ORFS_DIR}:/OpenROAD-flow-scripts:z"
                 - "-v ${CHIPYARD_FORK}:${CHIPYARD_FORK}:z"
+                - "-v ${WORK_DIR}:${WORK_DIR}:z"
+
+    # --- Khối litex (tuỳ chọn): sinh SoC bằng LiteX (Verilog, BIOS, project Vivado) và chạy litex_sim. ---
+    # Image chia-litex (docker/litex-ray.Dockerfile) chỉ có Verilator, GCC RISC-V và thư viện; LiteX (mã nguồn + venv
+    # .venv) nằm trên host ở ${LITEX_DIR} (scripts/setup-litex.sh), mount cùng đường dẫn thật. Task gọi
+    # $LITEX_DIR/.venv/bin/python; Ray worker vẫn chạy Python của image. Không cần Chipyard.
+    litex:
+        resources: {"litex": 1}
+        num_workers: 0
+        compatible_ips: ["${THIS_MACHINE}"]
+        worker_setup_commands:
+            - "export LITEX_DIR=${LITEX_DIR}"
+            - "export PATH=/usr/local/bin:/home/ray/anaconda3/bin:$PATH"
+        docker:
+            image: "chia-litex:latest"
+            container_name: "chia-litex-${USER}"
+            pull_before_run: false
+            run_options:
+                - --shm-size=4gb
+                - "-v ${LITEX_DIR}:${LITEX_DIR}:z"
+                - "-v ${WORK_DIR}:${WORK_DIR}:z"
 
 head_env_commands: ["source ~/.bashrc && conda activate chia_env"]
 head_setup_commands: ["source ~/.bashrc && conda activate chia_env"]

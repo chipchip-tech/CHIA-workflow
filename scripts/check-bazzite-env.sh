@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check that a Bazzite machine is ready to be a CHIA head/worker host.
-# See docs/setup-bazzite.md. Read-only: changes nothing on the system.
+# See docs/install.md. Read-only: changes nothing on the system.
 
 CHIA_ENV=${CHIA_ENV:-chia_env}
 HOST=${THIS_MACHINE:-$(hostname -I 2>/dev/null | awk '{print $1}')}
@@ -45,7 +45,7 @@ fi
 if loginctl show-user "$USER" -p Linger 2>/dev/null | grep -q 'Linger=yes'; then
     ok "linger enabled (Ray head survives the SSH session that started it)"
 else
-    bad "linger off: run  loginctl enable-linger $USER  (see docs/setup-bazzite.md section 5)"
+    bad "linger off: run  loginctl enable-linger $USER  (see docs/install.md step 2)"
 fi
 
 echo "== Conda / CHIA"

@@ -1,0 +1,18 @@
+# project.yaml - khai báo project cho flow/ (demo ALU có clock gating). Xem flow/README.md.
+extends: ../common/alu.yaml
+dut: CG_alu
+title: 8-bit ALU with clock gating (ICG on input and output registers)
+
+fpga:
+  # Biến thể FPGA (rtl/ cố định): thay file trong sources.f và thêm tuỳ chọn synth_design.
+  variants:
+    latch:  {replace: {}, synth: [], note: "icg_sim.v as is: latch + LUT on the clock path"}
+    bufgce: {replace: {../rtl/icg_sim.v: icg_fpga_bufgce.v}, synth: [], note: ICG as BUFGCE}
+    ce:     {replace: {../rtl/icg_sim.v: icg_fpga_ce.v}, synth: [-gated_clock_conversion, auto],
+             note: Vivado converts clock gating to clock enables}
+  fixed: [golden_sig.py, icg_fpga_bufgce.v, icg_fpga_ce.v]
+
+agent:
+  variant: >-
+    This variant (clock gating): the input/output registers are clocked by gated clocks from module `icg`
+    (rtl/icg_sim.v, a behavioural latch + AND model of an integrated clock gating cell).

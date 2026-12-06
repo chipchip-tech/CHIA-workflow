@@ -5,7 +5,7 @@
 #   bash prepare-remote-worker.sh <HEAD_IP>          # e.g. 192.168.1.3
 #
 # Supports Ubuntu/Debian, Fedora Workstation, and Fedora Atomic (Bazzite/Bluefin/...).
-# Prints each step and asks before changing anything. See docs/usage-remote.md.
+# Prints each step and asks before changing anything. See docs/multi-machine.md.
 
 set -euo pipefail
 
@@ -46,7 +46,7 @@ elif $atomic; then
             ujust dx-group
         fi
     else
-        echo "This atomic image has no docker. On Bazzite, rebase to bazzite-dx (docs/setup-bazzite.md step 1):"
+        echo "This atomic image has no docker. On Bazzite, rebase to bazzite-dx (docs/install.md step 1):"
         echo "    brh rebase bazzite-dx:stable   # pick the variant matching your desktop/GPU"
         echo "then rerun this script."
         exit 1
