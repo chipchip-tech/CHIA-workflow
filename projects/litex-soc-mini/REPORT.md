@@ -5,6 +5,7 @@ khác. Chi tiết từng lần chạy, kể cả lần hỏng, nằm trong `READ
 
 - Baseline: `baseline-20261204-201152` (04/12/2026 20:11)
 - Agent: `agent-20261204-225539` (04/12/2026 22:55, `--rounds 2`)
+- Sau rà soát chuẩn thiết kế: baseline `baseline-20261205-221405`, agent `agent-20261205-225807` (mục 9)
 
 ## 1. Mục tiêu và phạm vi
 
@@ -223,7 +224,7 @@ Cùng SoC, cùng gate; mỗi mốc là một baseline chạy thật.
 - Công suất SAIF của FPGA chạy chính firmware agent sửa, nên số công suất giữa các vòng gồm cả phần do firmware.
 - Chưa có padframe (GDS là hard macro, chưa phải chip), chưa phân tích IR drop, chưa có DFT, chưa kiểm mật độ kim loại.
 
-Sửa trong code 05/12/2026, thử trong sandbox, chưa chạy lại trên cluster (số liệu ở báo cáo này là trước khi sửa): bộ
+Sửa trong code 05/12/2026, đã chạy lại trên cluster cùng ngày (số liệu ở mục 9; mục 4–6 là trước khi sửa): bộ
 đồng bộ reset 2 flop; test UART RX và reset giữa chừng; SAIF chạy tải cố định `soc/power_fw`; SDC false path cho `rst`,
 `serial_rx`, `serial_tx`; STA corner ss/ff (cần `scripts/setup-sky130-corners.sh` trên máy); GLS 5 kiểu giá trị đầu
 (toàn 0, toàn 1, 3 seed ngẫu nhiên); check mật độ kim loại của efabless. Chi tiết trong `README.md`, mục Trạng thái.
@@ -237,3 +238,48 @@ Sửa trong code 05/12/2026, thử trong sandbox, chưa chạy lại trên clust
   hàm băm phần cứng).
 - Sau đó: công suất ASIC từ VCD của GLS thay vector-less, IR drop (PSM của OpenROAD), đối chiếu 400 flop, thử LEC bằng
   `eqy`. Việc lớn, làm khi có mục tiêu: padframe/Caravel, DFT.
+
+## 9. Chạy lại sau rà soát chuẩn thiết kế (05/12/2026)
+
+Cấu hình phần cứng giữ nguyên mục 2. Thay đổi so với mục 4–5: reset qua bộ đồng bộ 2 flop, testbench có UART RX và reset
+giữa chừng, SAIF FPGA chạy tải cố định `soc/power_fw`, STA thêm `.lib` ss/ff thật, GLS ASIC 5 kiểu giá trị đầu, DRC thêm
+check mật độ kim loại. Luật STA (người dùng chốt): gate setup ở tt, tt + OCV ±10 % và ff; ss_100C_1v60 chỉ báo cáo setup;
+hold là gate ở mọi corner.
+
+### Baseline `baseline-20261205-221405`: `KẾT QUẢ: OK`, 43,3 phút
+
+| Bước | Số liệu |
+|---|---|
+| Gen | firmware 1 432 byte, boot ROM 140 byte |
+| Sim | PASS 6/6 (có reset giữa chừng ở chu kỳ khoảng 145 000 và UART RX), 264 180 chu kỳ, line 665/961, branch 621/838 |
+| FPGA | 100 MHz, WNS 0,79 ns, WHS 0,038 ns, LUT 1 638, FF 1 428, P động SAIF 18,154 mW, GLS PASS |
+| ASIC | cell 738 605 µm², die 1 757 400 µm², 12 973 cell, 36,16 mW, route 8,4 phút, DRC precheck + mật độ sạch, LVS khớp (29 phút), GLS PASS cả 5 kiểu |
+
+STA sau route (SPEF), ns:
+
+| Corner | Setup | Hold | Vai trò |
+|---|---|---|---|
+| tt | 1,890 | 0,257 | gate |
+| tt + OCV ±10 % | 1,320 | 0,069 | gate |
+| ff_n40C_1v95 | 2,946 | 0,158 | gate |
+| ss_100C_1v60 | −4,250 | 0,040 | hold là gate, setup chỉ báo cáo |
+
+Đường dài nhất 8,1 ns ở tt thành 14,25 ns ở ss (chậm 1,76 lần): SoC chạy 100 MHz ở tt, khoảng 70 MHz ở ss. Lần chạy
+21:06 cùng ngày (luật cũ, ss chặn gate) ra đúng các số này và dừng ở `asic_sta_ss_100C_1v60`.
+
+### Agent `agent-20261205-225807` (`--rounds 2`): `KẾT QUẢ: OK`, 136,4 phút
+
+| Bước | Vòng | Kết quả |
+|---|---|---|
+| Sim | r1 nhận | 6 phép kiểm mới (CSR, load/store nửa từ và byte, exception, ngắt UART + timer, timer tuần hoàn, đọc SPI flash memory-mapped); line 665 → 685, branch 621 → 733 (+18 %); firmware 3 480 byte |
+| Sim | r2 loại | phép kiểm `misc` mới của agent in `FAIL` |
+| FPGA | r1, r2 nhận | WNS 0,79 → 1,221 ns, P động −4,3 % (18,154 → 17,375 mW), LUT +1,9 %, FF giữ nguyên |
+| ASIC | r1, r2 nhận | die −39,3 % (1 757 400 → 1 066 000 µm²), cell −1,0 %, công suất +1,9 % (r2 nhận theo luật đổi chác: die −16,6 % đổi công suất +1,4 %) |
+
+STA bản ASIC tốt nhất (asic-r2): tt 1,617 / 0,289, tt + OCV 1,076 / 0,124, ff 2,754 / 0,170, ss −5,175 / 0,371 (setup /
+hold, ns). Setup ss kém đi 0,93 ns so với baseline vì agent không bị chấm theo ss.
+
+Ghi chú:
+- Số FPGA giữa các vòng giờ chỉ do phần cứng: SAIF chạy cùng một tải cố định ở mọi vòng.
+- fpga-r0 và asic-r0 bị đo lại vô ích (khoảng 46 phút, trùng từng số baseline) vì lỗi băm RTL bỏ sót một dòng giờ gen
+  của LiteX; đã sửa sau lần chạy này. Không tính phần đó, agent mất khoảng 90 phút.
