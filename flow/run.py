@@ -112,7 +112,7 @@ def project_dir(arg: str) -> Path:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("project", help="thư mục project (có project.yaml), hoặc show")
-    ap.add_argument("what", help="baseline, agent, sweep (với show: thư mục lần chạy)")
+    ap.add_argument("what", help="baseline, agent, sweep, board (với show: thư mục lần chạy)")
     ap.add_argument("--work-dir", default=os.environ.get("WORK_DIR", os.path.expanduser("~/chia_demo")))
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--browser", help='lệnh mở trình duyệt, ví dụ "firefox" (mặc định tự dò)')
@@ -134,8 +134,8 @@ def main() -> None:
         wait_forever(url)
         return
 
-    if args.what not in ("baseline", "agent", "sweep"):
-        raise SystemExit("dùng: run.py <project> {baseline|agent|sweep} [tham số của script] | run.py show <run_dir>")
+    if args.what not in ("baseline", "agent", "sweep", "board"):
+        raise SystemExit("dùng: run.py <project> {baseline|agent|sweep|board} [tham số của script] | run.py show <run_dir>")
     from flow.project import Project
     prj = Project(project_dir(args.project))
     if not shutil.which("chia"):

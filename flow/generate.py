@@ -60,8 +60,21 @@ cd "$B" && ./obj/Vtb "$@" +cov_file=coverage.dat | tee sim.log
 """
 
 
-def soc_tb(cfg: dict) -> str:
-    """Testbench cho SoC có cổng clk, rst, serial_tx, serial_rx (litex_gen.py của kit): giải mã UART 8N1 trên serial_tx."""
+IGN_BOARD = '''
+            // Vỏ board: như flash thật, lệnh lạ thì bỏ qua tới khi cs_n lên (ví dụ giao dịch đầu mất 3 cạnh SCK qua
+            // STARTUPE2, AR 52626; boot ROM đọc bỏ giao dịch đó).
+            f_ign = 1'b1;
+            $display("TB: spiflash ignored cmd 0x%h cycles=%0d", f_cmd, cyc);'''
+IGN_SIM = '''
+            $display("");
+            $display("RESULT: FAIL spiflash cmd 0x%h unsupported cycles=%0d", f_cmd, cyc);
+            $finish;'''
+
+
+def soc_tb(cfg: dict, board: bool = False) -> str:
+    """Testbench cho SoC có cổng clk, rst, serial_tx, serial_rx (litex_gen.py của kit): giải mã UART 8N1 trên serial_tx.
+    board=True: module tb_board, DUT là vỏ board fpga_top (kit soc/board/arty_a7_100t: nút reset mức thấp, SCK lấy ở
+    chân USRCCLKO của STARTUPE2, đổi bằng -d TB_CCLK=<đường dẫn>)."""
     soc, clk = cfg["soc"], cfg["clocks"][0]
     per = float(clk["period_ns"])
     cpb = max(4, round(1e9 / per / soc["uart_baud"]))
@@ -69,18 +82,29 @@ def soc_tb(cfg: dict) -> str:
     n = len(done)
     spi = soc.get("boot") == "spiflash"
     spi_ports = ", .spiflash_clk(sck), .spiflash_cs_n(cs_n), .spiflash_mosi(mosi), .spiflash_miso(miso)" if spi else ""
+    tb_top = "tb_board" if board else cfg["sim"]["tb_top"]
+    if board:
+        dut_inst = ("fpga_top dut (.CLK100MHZ(clk), .ck_rst(~rst), .uart_txd_in(rx), .uart_rxd_out(tx), .qspi_cs(cs_n), "
+                    ".qspi_dq0(mosi), .qspi_dq1(miso), .qspi_dq2(), .qspi_dq3(), .led());\n"
+                    "`ifndef TB_CCLK\n`define TB_CCLK dut.u_startup.USRCCLKO\n`endif\n"
+                    "    assign sck = `TB_CCLK;")
+    else:
+        dut_inst = (f"{cfg['dut']} {cfg['sim']['dut_instance']} (.{clk['port']}(clk), .rst(rst), .serial_rx(rx), "
+                    f".serial_tx(tx){spi_ports});")
+    ignore = IGN_BOARD if board else IGN_SIM
     spi_model = f"""
     // Model SPI flash (soc.boot = spiflash): chế độ SPI 0, lệnh READ 0x03 và FAST READ 0x0B (8 chu kỳ dummy), địa chỉ
-    // 24 bit, đọc liên tục khi cs_n còn thấp. Nội dung: {cfg['dut']}_flash.init (mỗi dòng một byte hex, bước gen ghi;
+    // 24 bit, đọc liên tục khi cs_n còn thấp. Ảnh nằm ở FLASH_OFF (soc.flash_offset), cửa sổ FLASH_BYTES byte; ngoài cửa
+    // sổ đọc ra 0xff. Nội dung: {cfg['dut']}_flash.init (mỗi dòng một byte hex, bước gen ghi;
     // +flash=<file> chọn ảnh khác, ví dụ ảnh tải công suất {cfg['dut']}_flash_power.init của SAIF), phần còn lại đọc ra
-    // 0xff như flash đã xoá. Lệnh khác: RESULT: FAIL.
+    // 0xff như flash đã xoá. Lệnh khác: RESULT: FAIL (tb_board: bỏ qua tới khi cs_n lên, như flash thật).
     wire sck, cs_n, mosi;
     reg  miso = 1'b1;
-    localparam integer FLASH_BYTES = 65536;
+    localparam integer FLASH_BYTES = 65536, FLASH_OFF = {int(soc.get('flash_offset', 0))};
     reg [7:0] flash [0:FLASH_BYTES-1];
     reg [7:0] f_cmd = 8'h00;
     reg [23:0] f_addr = 24'h0;
-    integer f_cnt = 0, f_k, f_i;
+    integer f_cnt = 0, f_k, f_i, f_a;
     reg [8*96-1:0] flash_file;
     initial begin
         for (f_i = 0; f_i < FLASH_BYTES; f_i = f_i + 1) flash[f_i] = 8'hff;
@@ -88,28 +112,29 @@ def soc_tb(cfg: dict) -> str:
         $display("TB: flash image %0s", flash_file);
         $readmemh(flash_file, flash);
     end
-    always @(posedge cs_n) begin f_cnt = 0; miso = 1'b1; end
-    always @(posedge sck) if (!cs_n) begin
+    reg f_ign = 1'b0;
+    always @(posedge cs_n) begin f_cnt = 0; f_ign = 1'b0; miso = 1'b1; end
+    always @(posedge sck) if (!cs_n && !f_ign) begin
         if (f_cnt < 8) f_cmd = {{f_cmd[6:0], mosi}};
         else if (f_cnt < 32) f_addr = {{f_addr[22:0], mosi}};
         f_cnt = f_cnt + 1;
-        if (f_cnt == 8 && f_cmd != 8'h03 && f_cmd != 8'h0b) begin
-            $display("");
-            $display("RESULT: FAIL spiflash cmd 0x%h unsupported cycles=%0d", f_cmd, cyc);
-            $finish;
+        if (f_cnt == 8 && f_cmd != 8'h03 && f_cmd != 8'h0b) begin{ignore}
         end
     end
-    always @(negedge sck) if (!cs_n) begin
+    always @(negedge sck) if (!cs_n && !f_ign) begin
         f_k = f_cnt - (f_cmd == 8'h0b ? 40 : 32);
-        if (f_k >= 0) miso = flash[(f_addr + f_k / 8) % FLASH_BYTES][7 - f_k % 8];
+        if (f_k >= 0) begin
+            f_a = f_addr + f_k / 8;
+            miso = (f_a >= FLASH_OFF && f_a < FLASH_OFF + FLASH_BYTES) ? flash[f_a - FLASH_OFF][7 - f_k % 8] : 1'b1;
+        end
     end
 """ if spi else ""
     return f"""`timescale 1ns/1ps
-// tb_{cfg['dut']}.v - SINH BỞI flow/generate.py (project SoC không có testbench riêng).
+// {tb_top}.v - SINH BỞI flow/generate.py (project SoC không có testbench riêng{"; vỏ board fpga_top" if board else ""}).
 // Clock {per:g} ns, reset 16 chu kỳ, {"SPI flash nạp firmware, " if spi else ""}UART {soc['uart_baud']} baud ({cpb} chu kỳ/bit) trên serial_tx: in từng ký tự ra log;
 // thấy "RX?" thì gửi "CHIA" vào serial_rx; sau ký tự thứ 8 reset SoC giữa chừng (+no_midrst: bỏ).
 // Mã màu ANSI (ESC [ ... chữ cái) không tính vào chuỗi so khớp. RESULT: PASS khi chuỗi gần nhất là "{done}"; RESULT: FAIL khi quá +max_cycles. +vcd: ghi wave.vcd (rất lớn).
-module {cfg['sim']['tb_top']};
+module {tb_top};
     reg clk = 1'b0, rst = 1'b1, rx = 1'b1;
     wire tx;
     always #({per / 2:g}) clk = ~clk;
@@ -157,11 +182,11 @@ module {cfg['sim']['tb_top']};
     end
 {spi_model}
     // DUT đặt sau mọi khai báo tín hiệu nó nối tới (xvlog -sv không cho dùng tên trước khi khai báo).
-    {cfg['dut']} {cfg['sim']['dut_instance']} (.{clk['port']}(clk), .rst(rst), .serial_rx(rx), .serial_tx(tx){spi_ports});
+    {dut_inst}
 
     initial begin
         if ($value$plusargs("max_cycles=%d", max_cycles)) ;
-        if ($test$plusargs("vcd")) begin $dumpfile("wave.vcd"); $dumpvars(0, {cfg['sim']['tb_top']}); end
+        if ($test$plusargs("vcd")) begin $dumpfile("wave.vcd"); $dumpvars(0, {tb_top}); end
         repeat (16) @(posedge clk);
         rst = 1'b0;
     end

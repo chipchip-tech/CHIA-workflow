@@ -183,3 +183,58 @@ def fpga_build(run_dir: str, cfg: dict, timeout_s: int = 3600, power_cycles: int
     res["log_tail"] = tail
     profile_info(step="fpga", ok=res["ok"], seconds=sec, wns_ns=wns, lut=res["lut"], ff=res["ff"])
     return res
+
+
+@ChiaFunction(resources={"vivado": 1})
+@timed
+def board_build(run_dir: str, cfg: dict, flash_offset: int, timeout_s: int = 3600) -> dict:
+    """Vỏ board (flow/board.py chuẩn bị <run_dir>/board/): build.tcl tới bitstream + .mcs (bitstream ở 0x0, firmware ở
+    flash_offset), rồi GLS: tb_board.v (testbench SoC, DUT là fpga_top) trên netlist funcsim sau route + model flash.
+    ok: có .bit và .mcs, timing đạt (WNS, WHS >= 0), GLS PASS theo sim.pass_patterns. Methodology chỉ ghi lại."""
+    bd = os.path.join(run_dir, "board")
+    os.makedirs(os.path.join(bd, "out"), exist_ok=True)
+    _, ver, _ = sh("vivado -version | head -1", bd)
+    rc, out, sec = sh(f"vivado -mode batch -nojournal -log out/vivado.log -source build.tcl -tclargs {flash_offset} fw.bin",
+                      bd, timeout=timeout_s)
+    rep = lambda name: read(os.path.join(bd, "reports", name))
+    util, log, tim = rep("util.rpt"), read(os.path.join(bd, "out", "vivado.log")), rep("timing.rpt")
+    bit, mcs = (os.path.join(bd, "out", f"fpga_top.{x}") for x in ("bit", "mcs"))
+    res = {"vivado": ver.strip(), "rc": rc, "seconds": sec, **timing(tim),
+           "bitstream": bit if os.path.isfile(bit) else None, "bit_bytes": os.path.getsize(bit) if os.path.isfile(bit) else None,
+           "mcs": mcs if os.path.isfile(mcs) else None, "flash_offset": flash_offset,
+           "lut": num(r"^\|\s*Slice LUTs\*?\s*\|\s*(\d+)", util, int),
+           "ff": num(r"^\|\s*Slice Registers\s*\|\s*(\d+)", util, int),
+           "power_vl_w": power(rep("power.rpt"), None)["total_w"],
+           "critical_warnings": len(re.findall(r"^CRITICAL WARNING:", log, re.M)),
+           "warning_ids": sorted(set(re.findall(r"^(?:CRITICAL )?WARNING: \[([^\]]+)\]", log, re.M))),
+           "reports": os.path.join(bd, "reports")}
+    # Đường SPI (set_max_delay của board.xdc): slack nhỏ nhất của report_timing trong spi_out.rpt / spi_in.rpt.
+    for k in ("spi_out", "spi_in"):
+        s = re.findall(r"^\s*slack(?: \(\w+\))?\s+(-?[\d.]+)", rep(f"{k}.rpt"), re.M)
+        res[f"{k}_slack_ns"] = min(float(x) for x in s) if s else None
+    wns, whs = res.get("wns_ns"), res.get("whs_ns")
+    res["timing_met"] = wns is not None and wns >= 0 and whs is not None and whs >= 0
+    meth = {}
+    for rule, sev, n in re.findall(r"^\|\s*([A-Z]+-\d+)\s*\|\s*(Critical Warning|Error|Warning|Advisory)\s*\|[^|]*\|\s*(\d+)",
+                                   rep("methodology.rpt"), re.M):
+        meth[rule] = {"severity": sev, "count": int(n)}
+    res["methodology"] = meth
+    res["methodology_critical"] = sum(v["count"] for v in meth.values() if v["severity"] in ("Critical Warning", "Error"))
+    tail = out[-3000:]
+    gls_ok = False
+    if os.path.isfile(os.path.join(bd, "out", "funcsim.v")):
+        gto = int(cfg["sim"].get("gls_timeout_s", 600))
+        grc, gout, gsec = sh("rm -rf xsim_gls && mkdir xsim_gls && cd xsim_gls && cp ../../rtl/*_flash.init . && "
+                             "xvlog -nolog ../out/funcsim.v ../tb_board.v $XILINX_VIVADO/data/verilog/src/glbl.v && "
+                             "xelab -nolog -L unisims_ver -s tbb tb_board glbl && "
+                             f"timeout {gto} xsim -nolog tbb -R", bd, timeout=gto + 900)
+        Path(bd, "xsim_gls.log").write_text(gout)
+        gls_ok, gres, _ = judge_log(gout, cfg)
+        gls_ok = gls_ok and grc == 0
+        res.update({"gls_ok": gls_ok, "gls_seconds": gsec, "gls_result": gres})
+        if not gls_ok:
+            tail += "\n--- GLS vỏ board (tb_board.v trên out/funcsim.v) ---\n" + gout[-2500:]
+    res["ok"] = rc == 0 and bool(res["bitstream"]) and bool(res["mcs"]) and res["timing_met"] and gls_ok
+    res["log_tail"] = tail
+    profile_info(step="board", ok=res["ok"], seconds=sec, wns_ns=wns, lut=res["lut"])
+    return res

@@ -15,17 +15,26 @@ soc:
   rom_kib: 1
   sram_kib: 4
   boot: spiflash
+  # Ảnh firmware ở 4 MiB trong flash (06/12/2026, chuẩn bị board Arty A7-100T: bitstream 100T khoảng 3,8 MB chiếm đầu
+  # flash). Sim, FPGA, ASIC dùng cùng giá trị: boot ROM đọc ở đây, model flash của testbench đặt ảnh ở đây.
+  flash_offset: 4194304
+  # SCK 12,5 MHz (06/12/2026, trước là 25 MHz mặc định): trên board, MISO phải về trong nửa chu kỳ SCK (25 MHz: 20 ns;
+  # cộng trễ worst-case datasheet STARTUPE2 7,5 + flash tV 8 + bo mạch + FPGA ra khoảng 20-22 ns, không còn biên).
+  # 12,5 MHz cho 40 ns. Chép ảnh chậm hơn nên max_cycles 1 → 2 triệu.
+  spiflash_mhz: 12.5
   uart_baud: 1000000
   identifier: false
   firmware: fw
   done: "CHIA FW DONE"
-  max_cycles: 1000000
+  max_cycles: 2000000
 sim:
   # Các dòng kiểm bắt buộc của firmware (agent không được bỏ).
   # "TB: mid-run reset": testbench reset SoC sau ký tự thứ 8, các dòng kiểm phải in lại sau lần reset đó (05/12/2026).
   pass_patterns: ["TB: mid-run reset done", "cpu test: ok", "sram test: ok", "timer test: ok", "uart_rx test: ok",
                   "^RESULT: PASS"]
-  fail_patterns: ["test: FAIL"]
+  # "BOOT FA" (06/12/2026): boot ROM hỏng ở lần boot đầu mà lần reset giữa chừng cứu lại thì vẫn phải FAIL. Testbench
+  # reset SoC ngay sau ký tự thứ 8 nên log chỉ còn "\nBOOT FA" (thử trong sandbox: vỏ board bỏ lần đọc bỏ của boot ROM).
+  fail_patterns: ["test: FAIL", "BOOT FA"]
 fpga:
   part: xc7a100tcsg324-1
   board: Arty A7-100T (out-of-context)

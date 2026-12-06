@@ -24,7 +24,7 @@ KIT = Path(__file__).resolve().parent / "kit"
 STEPS = ("gen", "sim", "fpga", "asic")
 SOC_FRAMEWORKS = ("litex", "chipyard")
 # Khoá soc agent không được đổi: testbench UART và firmware phụ thuộc vào chúng.
-SOC_FIXED_KEYS = ("framework", "firmware", "done", "max_cycles", "uart_baud", "boot", "spiflash_mhz")
+SOC_FIXED_KEYS = ("framework", "firmware", "done", "max_cycles", "uart_baud", "boot", "spiflash_mhz", "flash_offset")
 
 DEFAULTS = {
     "group": None,                      # thư mục nhóm trong WORK_DIR (mặc định: tên thư mục cha của project)
@@ -56,6 +56,8 @@ DEFAULTS = {
                                         # boot ROM chép vào SRAM rồi chạy ở đó (cần firmware, SRAM chứa đủ firmware +
                                         # .bss + stack); testbench có model flash nạp rtl/<dut>_flash.init
         "spiflash_mhz": 25,             # xung SPI flash (LiteX làm tròn theo bộ chia chẵn của clock hệ thống)
+        "flash_offset": 0,              # byte: vị trí ảnh firmware trong flash (bội 4 KiB). Board Arty: bitstream chiếm đầu
+                                        # flash, đặt 0x400000; Sim/FPGA/ASIC dùng cùng giá trị (boot ROM đọc ở đó)
     },
     "sim": {
         "kind": "verilator",            # "verilator": testbench Verilog/SV tự kiểm; "chipyard": chưa làm
@@ -327,7 +329,7 @@ class Project:
             if not re.fullmatch(r'[ -!#-\[\]-~]{1,16}', str(c["soc"]["done"])):
                 err.append("soc.done phải dài 1-16 ký tự in được, không có \" hay \\")
             if "fpga" in c["steps"] and c["fpga"]["mode"] != "ooc":
-                err.append("project SoC: fpga chỉ chạy chế độ ooc (vỏ board cho SoC là việc sau)")
+                err.append("project SoC: fpga chỉ chạy chế độ ooc (vỏ board của SoC: lệnh riêng flow/board.py)")
             for k, vals in c["agent"]["soc_knobs"].items():
                 if k not in c["soc"] or k in SOC_FIXED_KEYS:
                     err.append(f"agent.soc_knobs: {k!r} không phải khoá soc đổi được (cấm {', '.join(SOC_FIXED_KEYS)})")

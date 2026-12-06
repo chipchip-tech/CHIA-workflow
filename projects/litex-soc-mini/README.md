@@ -82,6 +82,20 @@ python flow/run.py projects/litex-soc-mini baseline
 python flow/run.py projects/litex-soc-mini agent --rounds 1
 ```
 
+Đưa lên board Arty A7-100T (bitstream + `.mcs`; nạp và nghe UART trên máy cắm board):
+
+```bash
+python flow/run.py projects/litex-soc-mini board
+```
+
+```bash
+vivado -mode batch -nojournal -source program_flash.tcl -tclargs out/fpga_top.mcs
+```
+
+```bash
+python scripts/board_uart.py projects/litex-soc-mini --port /dev/ttyUSB1
+```
+
 ## Agent
 
 Khai báo trong `project.yaml` (`agent`):
@@ -101,14 +115,17 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Việc tiếp theo
 
-- **Vỏ board Arty A7-100T** (để sau, 05/12/2026): chạy SoC trên board thật làm bằng chứng flow ra phần cứng chạy được
-  (UART in `CHIA FW DONE`). Cần: `fpga_top.v` (clock E3 100 MHz, reset `ck_rst`, UART TX, SPI flash qua `STARTUPE2`, DQ2/DQ3
-  giữ mức cao), tham số `soc.flash_offset` (bitstream 100T khoảng 3,8 MB chiếm đầu flash, ảnh firmware đặt ở 4 MiB; đổi ROM
-  nên phải chạy lại baseline), kiểm lệnh FAST READ với loại flash thật trên board, `write_cfgmem` gộp `.bit` + ảnh firmware
-  thành `.mcs`, nạp từ host, udev rule cáp Digilent + quyền `dialout` trên Bazzite. Cần biết đời board trước khi làm.
+- **Board Arty A7-100T** (06/12/2026, phần A xong trong sandbox, chưa chạy trên cluster): lệnh `board` của flow (xem
+  `flow/README.md`), `soc.flash_offset` 4 MiB, SCK 12,5 MHz, boot ROM đọc bỏ một word (AR 52626). Còn lại: đời board
+  (chip flash thật, tên part cho `program_flash.tcl`), udev rule cáp Digilent + nhóm `dialout` trên Bazzite, nạp và nghe
+  UART.
 
 ## Trạng thái
 
+- 06/12/2026, chuẩn bị board (thử trong sandbox, **chưa chạy trên cluster**; ROM và bộ chia SCK đổi nên phải chạy lại
+  baseline, số cũ không so trực tiếp): boot ROM đọc bỏ một word, ảnh firmware ở 4 MiB (`flash_offset`), SCK 25 → 12,5 MHz,
+  `max_cycles` 1 → 2 triệu, `fail_patterns` thêm `BOOT FA`, chờ UART RX tối đa 4 triệu vòng (trước 5 000). Sim PASS 365 830
+  chu kỳ (trước 268 578); vỏ board với `STARTUPE2` giả nuốt 3 cạnh SCK cũng PASS 365 830 chu kỳ, bỏ lần đọc bỏ thì FAIL.
 - 05/12/2026 22:14, baseline với luật ss chỉ báo cáo (`baseline-20261205-221405`): **`KẾT QUẢ: OK`**, 43,3 phút, trùng
   từng số lần 21:06 (tất định). Trang status: ASIC "passed, not signed off" (ss setup −4,25 ns màu vàng).
 - 05/12/2026 22:58, agent `--rounds 2` (`agent-20261205-225807`): **`KẾT QUẢ: OK`**, 136,4 phút.

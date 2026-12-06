@@ -101,15 +101,19 @@ static int timer_test(uint32_t *info)
 
 // UART RX: in "RX?" (testbench của flow thấy chuỗi này thì gửi "CHIA" vào serial_rx), rồi đọc lại 4 byte qua FIFO RX
 // (thăm dò rxempty, lấy ký tự bằng ghi ev_pending bit RX như uart_read của libbase). Quá hạn hoặc sai byte: FAIL.
+#define RX_POLLS 4000000u
+
 static int uart_rx_test(uint32_t *info)
 {
     static const char want[4] = {'C', 'H', 'I', 'A'};
     puts_("RX?");
     for (uint32_t k = 0; k < 4; k++) {
-        int n = 0;
-        while (uart_rxempty_read() && n < 5000)
+        // Chờ mỗi byte tối đa RX_POLLS vòng (khoảng 0,5 s ở 100 MHz): testbench trả lời ngay, trên board host trả lời
+        // qua USB-UART mất vài ms (scripts/board_uart.py). Trước 06/12/2026 là 5000 vòng (khoảng 1 ms), quá ngắn cho board.
+        uint32_t n = 0;
+        while (uart_rxempty_read() && n < RX_POLLS)
             n++;
-        if (n >= 5000) {
+        if (n >= RX_POLLS) {
             *info = 0x100u + k;
             return 0;
         }

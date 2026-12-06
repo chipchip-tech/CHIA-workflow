@@ -197,8 +197,31 @@ soc:
     (thường và viết hoa: netlist CDL bị viết hoa), chèn trước `align`; chân của macro bên layout không có trong LEF
     (body toàn cục `VNB` do deck đặt) bị bỏ. Hai phía đều là circuit "abstract" nên KLayout ghép chân theo tên.
   - GLS ASIC: thêm model Verilog của macro (bản chép tắt `VERBOSE`).
-- Agent cho SoC: xem Bước 3. Chưa có: vỏ board cho SoC, sweep FPGA cho SoC (từ chối project SoC),
-  `soc.framework: chipyard`. Sweep ASIC chạy được với SoC (lấy RTL từ baseline).
+- Agent cho SoC: xem Bước 3. Chưa có: sweep FPGA cho SoC (từ chối project SoC), `soc.framework: chipyard`. Sweep ASIC
+  chạy được với SoC (lấy RTL từ baseline).
+- Board (06/12/2026, lệnh `board`, thử trong sandbox, **chưa chạy trên cluster, chưa nạp board**): SoC LiteX boot từ SPI
+  flash lên Arty A7-100T. Bước FPGA của baseline/agent vẫn out-of-context; `flow/board.py` gen lại SoC từ `project.yaml`
+  rồi dựng vỏ của kit `kit/soc/board/arty_a7_100t/` trên khối vivado:
+  - `fpga_top.v`: khác vỏ ALU ở chỗ SoC tự kiểm bằng CPU + firmware qua UART, nên vỏ chỉ nối chân (ALU không có đường
+    I/O nên vỏ của nó tự sinh vector LFSR/MISR và báo bằng LED). Clock E3 nối thẳng `clk` (SoC phải là 10 ns), nút
+    `ck_rst` → `rst` (đảo mức, CRG của SoC đồng bộ 2 flop), UART A9/D10, SPI flash cấu hình: SCK qua `STARTUPE2.USRCCLKO`
+    ra chân CCLK, CS L13, MOSI K17, MISO K18, DQ2/DQ3 giữ 1; LED 0 nhịp tim, LED 1 sáng khi giữ reset.
+  - `board.xdc`: chân theo master XDC của Digilent, cấu hình SPIx4 33 MHz nén; UART/reset/LED false path; SPI chặn phần
+    trễ trong FPGA bằng `set_max_delay -datapath_only` (flop → pad 8 ns, pad MISO → flop 6 ns), phần ngoài theo
+    datasheet: cửa sổ MISO là nửa chu kỳ SCK (12,5 MHz: 40 ns) phải chứa route tới USRCCLKO khoảng 3 + T_USRCCLKO 7,5
+    (DS181, -1) + bo mạch 0,6 + tV flash 8 + 6 = 25,1 ns. Ở 25 MHz (20 ns) không còn biên, nên project lên board đặt
+    `soc.spiflash_mhz: 12.5`.
+  - `build.tcl`: bitstream, `out/funcsim.v`, `write_cfgmem` ra `out/fpga_top.mcs` (bitstream ở 0x0, ảnh firmware
+    `fw.bin` ở `soc.flash_offset`, phải >= 4 MiB và chia hết 64 KiB); `program_flash.tcl` nạp `.mcs` qua cáp USB.
+  - GLS: testbench SoC sinh với `board=True` (`tb_board.v`, DUT là `fpga_top`, SCK lấy ở chân `USRCCLKO`) trên netlist
+    sau route. Gate: `.bit` + `.mcs`, WNS/WHS >= 0, GLS PASS theo `sim.pass_patterns`; methodology chỉ ghi lại.
+  - 3 cạnh SCK đầu sau cấu hình không ra chân CCLK (AMD AR 52626): boot ROM đọc bỏ một word trước khi đọc magic. Model
+    flash của `tb_board.v` bỏ qua lệnh lạ tới khi CS lên như flash thật (testbench Sim thường vẫn FAIL ngay). Thử trong
+    sandbox với `STARTUPE2` giả nuốt 3 cạnh: có lần đọc bỏ thì PASS; bỏ nó thì lần boot đầu in `BOOT FAIL`, lần reset giữa
+    chừng của testbench cứu lại nên vẫn ra `RESULT: PASS`; `fail_patterns` phải có `"BOOT FA"` (reset cắt dòng sau ký tự
+    thứ 8) mới chặn được. Model unisim của Vivado không mô phỏng chuyện này.
+  - Trên máy cắm board: `scripts/board_uart.py <project>` nghe UART (pyserial, baud của project), trả lời `RX?` bằng
+    `CHIA`, chấm theo `pass_patterns` (bỏ mẫu `TB:`/`RESULT:` chỉ testbench in) và `fail_patterns`.
 
 ### Khi bị chặn
 
@@ -230,6 +253,9 @@ python flow/run.py <project> sweep fmax|power [--period 5.3] [--values 10,30]
 python flow/run.py <project> sweep asic --values 0.5,0.4 [--var PLACE_DENSITY] [--from <baseline run_dir>]
 ```
 ```bash
+python flow/run.py <project> board
+```
+```bash
 python flow/run.py show <run_dir>
 ```
 ```bash
@@ -249,12 +275,13 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 | `orchestrate.py` | gửi task, đợi song song (`ray.wait`), ghi sự kiện cho trang status; các nhánh `run_gen`, `run_sim`, `run_fpga`, `run_asic` dùng chung cho baseline và agent |
 | `tasks_gen.py`, `tasks_sim.py`, `tasks_fpga.py`, `tasks_asic.py` | các task CHIA và cách đọc kết quả của công cụ |
 | `baseline.py` | pha 1 |
+| `board.py` | SoC lên board: gen + vỏ board của kit, bitstream, `.mcs`, GLS vỏ board (`results/board.json`, không có trang status) |
 | `agent.py` | pha 2 + `results/compare.md`; luật phạm vi sửa và luật nhận/loại |
 | `status.py` | trang status (tiếng Anh): flow có gate, timeline Gantt theo khối, kết quả, log và file. Dùng chung cho mọi project: số ô flow và cột kết quả theo `steps` (1–3 bước), nhãn công cụ và dòng thông tin (DUT, clock, part, platform) lấy từ `project.yaml`, dòng ICG/công suất instance chỉ hiện khi project có, thêm dòng của `sim.metrics` |
 | `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project; quét ASIC: một biến ORFS trên bản baseline (02/12/2026, thử trong sandbox với `run_asic` giả, chưa chạy trên cluster): mỗi điểm chép baseline, chỉ đổi dòng `export <VAR>` của `asic/config.mk`, chạy đủ ASIC và gate, các điểm chạy lần lượt để thời gian route so được; bảng có dòng baseline, số vi phạm DRT mỗi vòng |
 | `run.py`, `clean_runs.py` | submit + mở trang; dọn `WORK_DIR` |
 | `macro.py` | macro SRAM ở nhánh ASIC: tách SRAM LiteX, chép file macro, wrapper/tapcell/PDN/CDL hộp đen, lọc DRC trong macro, deck LVS hộp đen |
-| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py` (ảnh `layout.png` toàn chip, với sky130 chỉ vẽ kim loại + via), `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC), `soc/fw/` (`soc.firmware: fw`), `soc/boot/` (`soc.boot: spiflash`) |
+| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py` (ảnh `layout.png` toàn chip, với sky130 chỉ vẽ kim loại + via), `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC), `soc/fw/` (`soc.firmware: fw`), `soc/boot/` (`soc.boot: spiflash`), `soc/board/<board>/` (vỏ board của lệnh `board`) |
 
 ## Đồ thị task
 

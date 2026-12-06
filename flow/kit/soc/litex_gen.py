@@ -102,6 +102,7 @@ class SoC(SoCCore):
         self.boot_src, self.boot_bytes, self.rtl, self.dut = (boot_src if spi else None), 0, rtl, p["dut"]
         # soc/power_fw (Project.copy_sources chép từ firmware của project lúc baseline): ảnh tải công suất cố định.
         self.power_src = power_src if spi else None
+        self.chia_flash_off = int(p.get("flash_offset", 0))   # vị trí ảnh firmware trong flash (board: sau bitstream)
         SoCCore.__init__(self, platform, int(p["clk_hz"]),
                          ident=f"CHIA flow {p['dut']}" if p.get("identifier", True) else "", ident_version=True,
                          # Có firmware: ROM "đã nạp" (giá trị tạm) để Builder không biên dịch BIOS; init_mems nạp thật.
@@ -146,7 +147,12 @@ class SoC(SoCCore):
         base = int(re.search(r"#define CSR_BASE (0x[0-9a-fA-F]+)L?", csr).group(1), 16)
         off = lambda n: int(re.search(rf"#define CSR_{n}_ADDR \(CSR_BASE \+ (0x[0-9a-fA-F]+)L?\)", csr).group(1), 16)
         r = self.bus.regions
-        vals = {"SPIFLASH_BASE": r["spiflash"].origin, "SRAM_BASE": r["sram"].origin, "SRAM_SIZE": r["sram"].size,
+        img = self.chia_flash_off
+        if img < 0 or img % 4096 or img + max(self.flash_bytes, getattr(self, "power_flash_bytes", 0)) > r["spiflash"].size:
+            raise SystemExit(f"soc.flash_offset 0x{img:x}: phải là bội 4 KiB và ảnh {self.flash_bytes} byte phải nằm trong flash "
+                             f"{r['spiflash'].size} byte")
+        vals = {"SPIFLASH_BASE": r["spiflash"].origin, "FLASH_IMG": r["spiflash"].origin + img,
+                "SRAM_BASE": r["sram"].origin, "SRAM_SIZE": r["sram"].size,
                 "UART_RXTX": base + off("UART_RXTX"), "UART_TXFULL": base + off("UART_TXFULL")}
         b = os.path.join(self.fw_out, "boot")
         os.makedirs(b, exist_ok=True)
@@ -222,7 +228,7 @@ def main() -> None:
         "clk_hz": int(p["clk_hz"]), "uart_baud": int(p["uart_baud"]), "regions": mem,
         "bios_bytes": os.path.getsize(bios) if os.path.isfile(bios) and not fw_src else 0,
         "firmware": fw, "fw_bytes": soc.fw_bytes, "boot": p.get("boot", "rom"), "boot_bytes": soc.boot_bytes,
-        "flash_bytes": getattr(soc, "flash_bytes", 0),
+        "flash_bytes": getattr(soc, "flash_bytes", 0), "flash_offset": int(p.get("flash_offset", 0)),
         "power_fw_bytes": getattr(soc, "power_fw_bytes", 0), "power_flash_bytes": getattr(soc, "power_flash_bytes", 0),
         "rom_words": sum(1 for _ in open(os.path.join(gw, f"{p['dut']}_rom.init"))) if f"{p['dut']}_rom.init" in inits else 0,
         "verilog_lines": sum(1 for _ in open(top)),
