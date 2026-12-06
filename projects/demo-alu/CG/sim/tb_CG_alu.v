@@ -1,4 +1,4 @@
-// tb_CG_alu.v - testbench tự kiểm tra cho CG_alu (bước Sim của demo CG, docs/demo-task.md).
+// tb_CG_alu.v - testbench tự kiểm tra cho CG_alu (bước Sim của demo CG, projects/demo-alu/NOTES.md).
 //
 // Plusargs lúc chạy (đều có mặc định):
 //   +seed=<n>     hạt giống bộ sinh ngẫu nhiên (xorshift32, giống nhau trên mọi simulator)   mặc định 1

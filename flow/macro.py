@@ -196,7 +196,7 @@ module {mod} (
     base = f'tapcell -distance 14 -tapcell_master "$::env(TAP_CELL_NAME)" -halo_width_x {h:g} -halo_width_y {h:g}'
     _put(dst / "asic" / "tapcell.tcl",
          "# tapcell.tcl - SINH BỞI flow/macro.py: như tapcell của sky130hd, cắt row trong halo macro và bỏ mảnh row\n"
-         "# ngắn hơn 2 x halo (mảnh row hẹp giữa mép core và macro làm PDN lỗi PDN-0179, docs/fakeram-sky130.md).\n"
+         "# ngắn hơn 2 x halo (mảnh row hẹp giữa mép core và macro làm PDN lỗi PDN-0179, docs/fakeram-sky130.md của nhánh project/soc-fmax-sky130).\n"
          f"if {{[catch {{{base} -row_min_width {2 * h:g}}} e]}} {{\n"
          '  puts "tapcell -row_min_width lỗi ($e), chạy lại không có"\n'
          f"  {base}\n}}\n")

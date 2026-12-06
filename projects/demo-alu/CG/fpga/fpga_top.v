@@ -1,4 +1,4 @@
-// fpga_top.v - vỏ FPGA cho CG_alu (bước FPGA của demo CG, docs/demo-task.md).
+// fpga_top.v - vỏ FPGA cho CG_alu (bước FPGA của demo CG, projects/demo-alu/NOTES.md).
 //
 // ALU có khoảng 30 cổng, nhiều hơn số chân dễ dùng trên board dev, nên vỏ này tự sinh kích thích và tự kiểm tra
 // ngay trong FPGA; ra ngoài chỉ cần clk, nút reset và 4 LED. Đổi board chỉ phải sửa file .xdc.

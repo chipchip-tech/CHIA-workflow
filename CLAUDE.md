@@ -1,248 +1,111 @@
 # CLAUDE.md
 
-Bối cảnh cho các session Claude Code làm việc trong repo này. Cập nhật file này khi
-trạng thái thay đổi (thứ gì đã chạy được, việc gì xong).
+Bối cảnh cho các session Claude Code làm việc trong repo này. Cập nhật file này khi trạng thái thay đổi (thứ gì đã chạy
+được, việc gì xong). Lịch sử chi tiết nằm trong tài liệu tương ứng và trong lịch sử git; file này chỉ giữ thứ session
+cần biết ngay.
 
 ## Mục đích
 
-Ghi chú, config và script để chạy [CHIA](https://github.com/ucb-bar/chia) trên Bazzite.
-CHIA là framework co-design phần cứng/phần mềm của UC Berkeley, dùng agent AI, chạy
-trên Ray và Docker. Tài liệu chính thức nằm ở <https://docs.chialoops.ai/en/latest/>.
-Từ sandbox của Claude Code thường không resolve được domain này, nên đọc thẳng
-`docs/*.rst` trong repo `ucb-bar/chia`. Paper: arXiv:2606.27350.
+Flow có agent AI, tự động hoá thiết kế vi mạch số (Sim → FPGA → ASIC) trên [CHIA](https://github.com/ucb-bar/chia),
+framework co-design phần cứng/phần mềm của UC Berkeley, chạy trên Ray và Docker. Tài liệu chính thức của CHIA ở
+<https://docs.chialoops.ai/en/latest/>; sandbox của Claude Code thường không resolve được domain này, nên đọc thẳng
+`docs/*.rst` trong repo `ucb-bar/chia`. Paper: arXiv:2606.27350. Bản đồ tài liệu: `README.md`.
 
 ## Máy của người dùng (head)
 
-- OS: `ghcr.io/ublue-os/bazzite-dx-nvidia:stable`. Đã chạy `ujust dx-group`; `docker`
-  dùng được không cần sudo.
-- User `dingus`, home `/var/home/dingus`. IP LAN từng là `192.168.1.3`, có lần là
-  `10.232.8.80`. `THIS_MACHINE` tự dò nên không phải sửa config.
-- 20 CPU, 23 GB RAM (dưới mức 32 GB khuyến nghị nhưng vẫn build được RocketConfig với
-  `make -j 32`), 1 GPU NVIDIA, khoảng 259 GB trống ở `/var`.
-- sshd đã bật. SSH không mật khẩu vào chính máy đã chạy được. Đã chạy
-  `loginctl enable-linger`.
-- Miniforge ở `~/miniforge3`. Env `chia_env`: Python 3.10.19, Ray 2.54.0,
-  `chialoops` 2.0.1 (cài từ PyPI).
-- pip từng lấy `anyio`/`httpx`/`httpcore`/`h11` từ `~/.local` (user site). `chia_env` tạo lại 14/11/2026 với
-  `PYTHONNOUSERSITE=1` (đã xác nhận: `site.ENABLE_USER_SITE` = `False`).
-- Sau khi cài lại (08/11/2026): `~/CHIA-workflow` là bản `git clone` thật (nhánh `setup`), cập nhật
-  bằng `git pull`. `chialoops` cài từ PyPI, không còn `~/work/chia`. Người dùng **không `git push`
-  được** (GitHub đăng nhập bằng Google): muốn đưa file từ máy họ lên repo thì dùng GitHub web,
-  `gh auth login`, hoặc họ dán nội dung để session dựng lại.
-- Chưa có máy remote nào.
-- Vivado 2025.1 cài ở `~/tools/Xilinx/2025.1` (bố cục `2025.1/Vivado/settings64.sh`; host in `v2025.1`).
-- **08/11/2026: đã gỡ sạch CHIA** (`chia_env`, `~/work/chia`, `~/chia_cache`, image `chia-*`, fork cũ;
-  `~/CHIA-workflow` cũ chuyển vào `~/archive/`) để cài lại từ đầu và kiểm chứng tài liệu. Giữ
-  `~/tools/Xilinx`, `~/.claude`, Miniforge và thiết lập hệ thống (docker, sshd, linger, `.bashrc`).
-  Cache của `rocket-fmax` đã mất.
-- Bố cục: mọi công cụ trong `~/tools`: `chipyard/` (Chipyard gốc `ucb-bar/chipyard`, ghim tag **1.15.0**, nhánh
-  cục bộ `local-1.15.0`), `OpenROAD-flow-scripts/` (chép từ image `chia-orfs`), `Xilinx/2025.1/`, `litex/` (từ 01/12/2026, `scripts/setup-litex.sh`). Sửa tay trên host,
-  build trong container (`docs/cluster-blocks.md`).
-- **14/11/2026: bỏ fork RISCVTutorial (Chipyard 1.10.0), chuyển sang Chipyard gốc 1.15.0** và giữ cố định ở bản đó
-  (đồng bộ tiếp là việc riêng). Dựng lại toàn bộ CHIA từ đầu theo `docs/reinstall.md`: **xong cả 8 bước**, IP LAN lúc
-  đó `192.168.1.7`. `build-setup.sh` chạy **đủ 11 bước** (bước 9 FireMarshal cần `setup-chipyard.sh --privileged`).
-  Mất 8 lần chạy bước 5; lỗi và cách gỡ ghi trong bước 5 của `reinstall.md`: mạng conda, hai container dựng cùng lúc
-  (script giờ gắn nhãn và từ chối chạy trùng), `ibm/rocc-software` bị xoá (script trỏ sang bản sao `ucb-bar`), dừng
-  giữa bước 6 để lại submodule FireSim tải dở hoặc chưa checkout (`git submodule status` không thấy), FireSim cũng in
-  `Setup complete!` (script chỉ tin dòng đứng sau `BEGINNING STEP` cuối), FireMarshal `mount -o loop` cần
-  `--privileged` + `mknod` loop0–7.
-- Trước khi xoá fork đã lưu: `~/archive/RISCVTutorial-20261114/` (bundle + patch `minsoc-fmax`: repo gốc 16,
-  `rocket-chip` 11, `sifive-cache` 8 commit; `submodule-heads.txt`; checkpoint Vivado `minsoc-vivado` 2.3 GB),
-  `~/archive/ORFS-minsoc-20261114/` (`minsoc_*`, 2.8 GB), `~/CHIA-workflow` cũ ở `~/archive/CHIA-workflow-20261114`.
-- Flow `fpga/` Arty A7-100T cần board file Digilent trong Vivado và `--net=host` (thiếu thì Vivado 2025.1 sập ở kiểm
-  license qua libudev sau `Routing Is Done`; container của CHIA luôn có), xem `docs/cluster-blocks.md` mục 4.
+- OS `ghcr.io/ublue-os/bazzite-dx-nvidia:stable`. User `dingus`, home `/var/home/dingus` (`/home` là symlink: mount phải
+  dùng `realpath`). IP LAN đổi theo mạng; `THIS_MACHINE` tự dò.
+- 20 CPU, 23 GB RAM (dưới 32 GB khuyến nghị nhưng đủ), 1 GPU NVIDIA, khoảng 259 GB trống ở `/var`.
+- Đã xong `docs/install.md` bước 1–11: docker không sudo, sshd, SSH không mật khẩu, linger, Miniforge `~/miniforge3`,
+  `chia_env` (Python 3.10.19, Ray 2.54.0, `chialoops` 2.0.1, `PYTHONNOUSERSITE=1`). Lệnh `chia`, `chia-up-blocks.py`, `flow/run.py`
+  phải chạy trong `chia_env` (env `base` không có `chia`).
+- `~/tools`: `chipyard/` (Chipyard gốc, tag **1.15.0** cố định, nhánh cục bộ `local-1.15.0`, đủ 11 bước `build-setup.sh`),
+  `OpenROAD-flow-scripts/`, `litex/` (tag 2026.08), `Xilinx/2025.1/`. Sửa tay trên host, build trong container.
+- `~/CHIA-workflow` là bản `git clone`, cập nhật bằng `git pull`. Người dùng **không `git push` được** (GitHub đăng nhập
+  bằng Google): muốn đưa file từ máy họ lên repo thì dùng GitHub web, `gh auth login`, hoặc họ dán nội dung.
+- Lưu trữ cũ ở `~/archive/`: fork RISCVTutorial (Chipyard 1.10.0, bundle + patch của `minsoc-fmax`, checkpoint Vivado),
+  ORFS `minsoc_*`, repo cũ. Chưa có máy remote nào.
 
-## Đã kiểm chứng và chưa kiểm chứng
+## Đã kiểm chứng và chưa
 
-**Đã chạy thật trên máy người dùng:**
-- `check-bazzite-env.sh`: pass hết, chỉ có WARN về RAM.
-- `chia up` cluster 1 máy, `ray status` thấy đủ node.
-- Hello World step 1–4. Step 4 cho ra `Hello World (#4) from instruction 1000! again`.
-- Fork RISCVTutorial gắn vào CHIA (08/11/2026): dựng bằng tay trong container, build Verilator
-  `RocketConfig` + chạy `rv64ui-p-simple` (`EXIT=0`), rồi `ChiselBuildNode` qua CHIA ra
-  `SUCCESS: True` (với `clean=False`). Đây là khối `chipyard` của `docs/cluster-blocks.md`.
-- Cài lại từ đầu (08/11/2026): `setup-chipyard-fork.sh --clone ... --verify` vào `~/tools/RISCVTutorial`,
-  `chia-up-blocks.py` (chipyard + verilator + claude), `blocks_smoke.py --clean` ra
-  `SUCCESS=True`, `KẾT QUẢ: OK` (sau 2 lỗi: `${VAR}` trong `worker_setup_commands`, `/home` → `/var/home`).
-- `docker/orfs-ray.Dockerfile` build được (Ray trong Python 3.10 riêng `/opt/raypy`; `openroad/orfs` dùng 3.14),
-  `setup-orfs.sh --verify` chép 1.44 GB ra `~/tools/OpenROAD-flow-scripts`, flow `nangate45/gcd` ra `VERIFY_OK`.
-- `chia-up-blocks.py --asic` + `blocks_smoke.py --no-build`: khối asic thấy Yosys 0.68, `flow_writable: True`
-  (`openroad -version` in `unknown` vì image build không có git sha, không phải lỗi).
-- `--fpga --asic`: cả 5 khối lên cùng lúc, `blocks_smoke.py` ra `KẾT QUẢ: OK`. Khối vivado in
-  `Vivado v2024.2` vì image `chia-chisel-build` có sẵn `/usr/local/bin/vivado`; đã sửa PATH. Sau đó lộ lỗi thật: `settings64.sh` ghi cứng `/var/home/...`, nên Xilinx
-  phải mount đúng đường dẫn thật (`XILINX_DIR`). Chạy lại (09/11/2026): `which` ra
-  `/var/home/dingus/tools/Xilinx/2025.1/Vivado/bin/vivado`, `vivado v2025.1`, `KẾT QUẢ: OK`.
-- `MinimalSoCConfig` (`chipyard/`, `scripts/install-chipyard-config.sh`, `docs/chipyard-minimal-soc.md`,
-  09/11/2026): SoC nền 1 Rocket + L2 128 KiB trên fork. Build Verilator, `rv64ui-p-simple` và `hello.riscv`
-  `EXIT=0`, L2 131072 byte, không có GPIO/SPI/I2C/PWM/scratchpad. Project mới kế thừa config này.
-- `chia down` không xoá được container asic (`scoped ray stop ... psutil`): `python3` trên PATH của image là
-  `/opt/orfs-python` (3.14), không có `psutil`. Dockerfile đã cài `psutil`; kiểm chứng 09/11/2026:
-  `ok=True`, container bị xoá sạch.
-- `python scripts/chia-up-blocks.py --down` (tự dò `THIS_MACHINE`; gọi thẳng `chia down` khi thiếu biến này thì `Head:` rỗng,
-  mọi `scoped ray stop` báo `psutil` và không xoá gì): kiểm chứng 15/11/2026, 4 container + Ray head `ok=True`, `docker ps` rỗng.
+| Phần | Trạng thái |
+|---|---|
+| `docs/install.md` bước 1–11 | Chạy thật: lần đầu 10/2026, cài lại từ đầu 14/11/2026 (Chipyard 1.15.0, 8 lần chạy bước Chipyard, lỗi ghi ở `docs/troubleshooting.md`), LiteX 01/12/2026 |
+| Cluster theo khối (6 khối) | Chạy thật: `blocks_smoke.py` và `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`; `chia-up-blocks.py --down` gỡ sạch (`docs/cluster-blocks.md`) |
+| `flow/` + `projects/demo-alu` | Chạy thật baseline, agent, board (chi tiết `flow/CLAUDE.md`, `projects/demo-alu/CLAUDE.md`) |
+| Flow `fpga/` của Chipyard (Arty, Rocket) | Chạy thật 14/11/2026 (`docs/cluster-blocks.md` mục 4); cần board file Digilent và `--net=host` |
+| `scripts/setup-sky130-corners.sh` | Chưa chạy (sandbox không tải được PDK); cú pháp ciel 3.3.0 đã đối chiếu |
+| Nhiều máy: `cluster-lan.yaml`, `prepare-remote-worker.sh`, `check-remote-worker.sh`, Tailscale | Chưa chạy |
+| Phần linger trong `check-bazzite-env.sh` | Chưa chạy (thêm sau lần chạy script) |
 
-**Đã chạy thật trên Chipyard 1.15.0** (14/11/2026; các mục có fork ở trên là với 1.10.0): toàn bộ `docs/reinstall.md`
-(bước 0–8): `scripts/setup-chipyard.sh --verify` (`VERIFY_OK`; bước 8–9 của `build-setup.sh` chạy riêng sau với `--privileged`),
-`install-chipyard-config.sh` + `MinimalSoCConfig` bản 1.15.0, ORFS, cluster theo khối đủ 5 khối (`KẾT QUẢ: OK`).
-Sau đó: bước 9 FireMarshal (`--privileged`), flow `fpga/` Arty A7-100T ra bitstream (container tay cùng image/mount
-với khối vivado, `--net=host`), rồi qua job CHIA: `examples/fpga_smoke.py --clean` trên khối `vivado` ra `rc: 0`,
-11,1 phút, `.bit` 3 825 916 byte, WNS 0,129 / WHS −0,063 ns, `KẾT QUẢ: OK`; `chia down` sạch. Chưa có trên 1.15.0:
-các project cũ.
+Lỗi đã gặp và cách sửa: `docs/troubleshooting.md` (gặp lỗi mới thì thêm vào đó). Lỗi riêng của `flow/`: `flow/README.md`
+mục "Khi bị chặn".
 
-**Đã chạy thật 15/11/2026** (project `soc-fmax-sky130`, M1): `scripts/fakeram_sky130.py` qua ORFS sky130hd tới place
-(10 macro của `MinimalSoCConfig`: Yosys, macro placement, PDN, OpenSTA). Kênh hẹp giữa macro và mép core cần cắt row
-trong halo khi tapcell (`PDN-0179`, xem `docs/fakeram-sky130.md`). `chia-up-blocks.py --verilator-slots 4` (4 sim song
-song) và `ASIC_MEM=20g`.
+## Ghi chú kỹ thuật về CHIA (đã đối chiếu mã nguồn 2.0.1 và chạy thật)
 
-**Chưa chạy thử** (viết từ docs và mã nguồn CHIA):
-- `configs/cluster-lan.yaml`, `prepare-remote-worker.sh`, `check-remote-worker.sh`.
-- `examples/rtl_agent_loop.py`: mới qua `py_compile`, API đã đối chiếu với mã nguồn CHIA 2.0.1.
-- `scripts/setup-sky130-corners.sh` (05/12/2026): sandbox không tải được PDK (proxy chặn máy chủ ciel); cú pháp ciel 3.3.0 đã đối chiếu.
-- Phần linger trong `check-bazzite-env.sh` (thêm sau lần chạy script).
-- Tailscale/`tailnet:`, phương án Podman rootless.
-
-## Các lỗi đã gặp trên Bazzite và cách sửa
-
-1. **Ray head chết ngay sau `chia up`**, dù CHIA vẫn in `Head node ready`. Worker báo
-   `Failed to connect to GCS at 192.168.1.3:6379`. Nguyên nhân: systemd-logind tắt mọi
-   tiến trình của phiên SSH khi phiên đóng. Sửa: chạy `loginctl enable-linger $USER`, rồi
-   thêm `systemd-run --user --scope --quiet` trước `ray start --head ...` trong
-   `head_start_ray_commands`. Worker trong container thì không bị ảnh hưởng.
-2. **YAML lỗi `expected ',' or ']', but got '{'`** ở `cluster-opencode.yaml` gốc vì
-   `compatible_ips: [${THIS_MACHINE}]` thiếu dấu nháy. Sửa: gộp worker opencode vào
-   `cluster.yaml` và viết `compatible_ips: ["${THIS_MACHINE}"]`.
-3. **`OpenCodeLLM` báo `Timeout on attempt 1/3`**: `timeout_seconds` mặc định 600 giây
-   cho mỗi lượt, mà agent tự build thử. Tăng `timeout_seconds`, hoặc dặn agent không build.
-4. **`Ctrl+C` không dừng job**. Dùng `chia job stop <id>`.
-5. Thêm `--node-ip-address=<IP>` và `--disable-usage-stats` vào lệnh khởi động Ray head
-   để khỏi phụ thuộc IP tự dò và câu hỏi tương tác.
-
-6. **Fork Chipyard 1.10 trong image CHIA** (riêng 1.10; Chipyard gốc 1.15.0 tự tạo env conda-lock và đứng
-   trên tag release nên không cần `conda-lock==1.4.0` hay `-f`): thiếu `conda-lock` (cài `conda-lock==1.4.0`);
-   `build-setup.sh` hỏi `y/n` mãi khi không có bàn phím vì fork không đứng trên tag release (dùng
-   `-f`); `env.sh` của fork gọi `conda activate` nên phải `source .../anaconda3/etc/profile.d/conda.sh`
-   trước. `/home` là symlink tới `/var/home`: fork ghi cứng đường dẫn thật, mount phải dùng `realpath`.
-   `TutorialStarterConfig` cố ý không có core, build lỗi; thử bằng `RocketConfig`.
-   Chipyard 1.10: `WithInclusiveCache` không có tham số `nBanks` (comment trong `TutorialConfigs.scala`
-   ghi sai), dùng `WithNBanks(n)`. Thư mục build là `generated-src/chipyard.harness.TestHarness.<Config>`.
-7. **sbt/coursier treo vô hạn khi build** (java 0% CPU, `.part` đứng yên): socket TCP chết tới Maven Central,
-   coursier không có read timeout; cache coursier không mount nên mất sau mỗi `chia up`. Gỡ tạm: `sudo ss -K`
-   socket của java trên host. Sửa gốc (12/11/2026, **đã kiểm chứng 13/11**: cache coursier 234 MB sau build, không treo): mount `JVM_CACHE` + `JAVA_TOOL_OPTIONS`
-   timeout trong khối chipyard (`docs/cluster-blocks.md`).
-
-## Ghi chú kỹ thuật về CHIA (đã đối chiếu mã nguồn)
-
-- CHIA luôn gọi lệnh `docker` (`DockerConfig.engine` cố định là `"docker"`). Lệnh chạy
-  qua `ssh -A ... bash --login`. Container chạy với `--net=host --init`.
-- `chia up` SSH vào `head_ip` ngay cả khi chỉ có 1 máy.
-- Ở chế độ `tailnet:`, CHIA tự thêm `--node-ip-address` vào lệnh khởi động head, nên
-  không được thêm thủ công.
-- `ChiselBuildNode.build` khi lỗi **không raise** mà trả `BuildArtifact(success=False)`.
-- `BashTool(name, work_dir, timeout_seconds=120, task_options=...)`. Tool đang chạy giữ
-  resource cho tới khi gọi `.stop()`.
-- Image Chipyard của CHIA dùng nhánh `chia_artifact` của `ucb-bar/chipyard` (= 1.14.0 + vá CHIA), Ubuntu 22.04.
-- Chipyard 1.15.0 so với 1.10.0 (đối chiếu mã nguồn 14/11/2026): `WithNBigCores` chuyển sang package
-  `freechips.rocketchip.rocket` (tham số giữ nguyên), `RocketConfig` dùng `WithNHugeCores`; `AbstractConfig` thêm
-  scratchpad 64 KiB (bỏ bằng `testchipip.soc.WithNoScratchpads`); `tests/` build bằng CMake
-  (`tests/build/hello.riscv`); `build-setup.sh` có bước 10 cài CIRCT, bước 1 thoát nếu `.conda-env` đã có (chạy
-  lại phải `-s 1` và `source env.sh`; `setup-chipyard.sh` in sẵn lệnh), env conda-lock không ghim Python (lỗi
-  `sre_parse` có thể quay lại, xem `docs/setup-bazzite.md` mục 7).
-- Worker docker: CHIA gộp `worker_env_commands`, `setup_commands`, `worker_setup_commands` và
-  `worker_start_ray_commands` thành MỘT script chạy qua `docker exec -i ... bash --login`
-  (`chia/cluster/node_setup.py`). Biến môi trường đặt ở `worker_setup_commands` đi vào Ray worker;
-  ghi vào `~/.profile` thì không (shell đã đọc `.profile` trước).
-- Tên container thực tế là `container_name` + hậu tố `-<chỉ số>` (ví dụ `chia-riscvtut-dingus-0`).
-- `num_workers: 0` thì node bị bỏ qua: dùng để tắt khối. `${VAR}` KHÔNG được thay trong `worker_setup_commands` (kiểm chứng 08/11/2026: Ray worker có `RISCV=None`), chỉ thay trong `run_options`; `chia-up-blocks.py` tự thay biến của template. Kể cả khi được thay, nhưng
-  kết quả vẫn là chuỗi, nên không dùng được cho `num_workers` (so sánh với số sẽ lỗi).
-- `ChiselBuildNode(chipyard_path, config, ...)` chỉ `cd <path>/sims/verilator && make -j N CONFIG=...`
-  với môi trường của worker; mặc định `clean=True` chạy `make clean` (xoá cả `chipyard.jar`).
-  Không phụ thuộc gì riêng của nhánh `chia_artifact`, nên fork Chipyard 1.10 dùng được.
-
-Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
-- Khi bật profiler (`start_collector`), ObjectRef trả về từ `chia_remote` mà truyền thẳng vào
-  một task khác sẽ đến nơi dưới dạng lớp bọc `_ProfiledResult` (lỗi kiểu
-  `'_ProfiledResult' object has no attribute ...`). Chỉ `get()` mới gỡ lớp bọc, nên phải `get()`
-  rồi truyền giá trị.
-- Cache (`_chia_tag`) chỉ phân biệt theo tag, không theo tên hàm hay tham số, và chỉ được ghi khi
-  `get()` kết quả. Nên đưa các tham số vào tag (ví dụ `baseline_synth_v2_p21p2`).
-- Actor cache là detached và lưu đối tượng Python bằng pickle. Vì vậy module định nghĩa
-  dataclass trả về phải import được lúc đọc lại: luôn `chia job submit --working-dir .` từ
-  đúng thư mục project.
-- Script worker chạy với `set -e`, nhưng lệnh hỏng ở giữa chuỗi `a && b && c` KHÔNG làm dừng script:
-  `ray start` vẫn chạy với môi trường thiếu, lỗi bị che. Dùng `;` hoặc kiểm tra kết quả bằng probe.
-- Ray kiểm phiên bản Python của worker khớp head tới **bản vá** (3.10.19 ≠ 3.10.22 là lỗi).
-- `DockerConfig.pull_before_run: false` để dùng image tự build tại máy.
-- `chia job logs -f` có thể ngắt kết nối mà job vẫn chạy; dừng job bằng `chia job stop <id>`.
-- Ray đặt `OMP_NUM_THREADS=1` trong task, và GNU `nproc` tôn trọng biến này: công cụ tự dò số lõi bằng `nproc` (ORFS
-  `NUM_CORES`) chỉ chạy 1 luồng. Phát hiện 04/12/2026 (route litex-soc-mini `openroad -threads 1`); `flow/` giờ truyền
-  `NUM_CORES` rõ ràng (mặc định 1/5 số CPU container thấy, `asic.num_cores` để ghi đè). Mọi số thời gian ASIC trước ngày này là 1 luồng.
+- CHIA luôn gọi `docker` (`DockerConfig.engine` cố định). Lệnh chạy qua `ssh -A ... bash --login`; container chạy
+  `--net=host --init`. `chia up` SSH vào `head_ip` cả khi chỉ có 1 máy. Chế độ `tailnet:` tự thêm `--node-ip-address`.
+- Worker docker: CHIA gộp `worker_env_commands`, `setup_commands`, `worker_setup_commands`, `worker_start_ray_commands`
+  thành MỘT script chạy qua `docker exec -i ... bash --login` (`chia/cluster/node_setup.py`), với `set -e` nhưng lỗi giữa
+  chuỗi `&&` bị che. Biến đặt ở `worker_setup_commands` đi vào Ray worker; ghi vào `~/.profile` thì không.
+- `${VAR}` chỉ được thay trong `run_options`, không thay trong `worker_setup_commands` (`chia-up-blocks.py` tự thay). Kết
+  quả thay là chuỗi nên không dùng cho `num_workers`. `num_workers: 0` thì node bị bỏ qua (dùng để tắt khối).
+- Tên container thực tế là `container_name` + `-<chỉ số>`. `DockerConfig.pull_before_run: false` để dùng image tự build.
+- Ray kiểm Python của worker khớp head tới **bản vá**. Ray đặt `OMP_NUM_THREADS=1` trong task nên `nproc` trả 1: truyền
+  số luồng rõ ràng (`flow/` làm cho ORFS từ 04/12/2026; số thời gian ASIC trước đó là 1 luồng).
+- `ChiselBuildNode(chipyard_path, config, ...)` chỉ `cd <path>/sims/verilator && make`; lỗi thì **không raise** mà trả
+  `BuildArtifact(success=False)`; mặc định `clean=True` xoá cả `chipyard.jar`. `BashTool(..., timeout_seconds=120)` giữ
+  resource tới khi `.stop()`.
+- Profiler bật thì ObjectRef truyền thẳng sang task khác đến nơi dưới dạng `_ProfiledResult`: `get()` rồi truyền giá trị.
+- Cache (`_chia_tag`) chỉ phân biệt theo tag, chỉ ghi khi `get()`; actor cache lưu pickle nên luôn
+  `chia job submit --working-dir .` từ đúng thư mục project.
+- `chia job logs -f` có thể ngắt mà job vẫn chạy; `Ctrl+C` không dừng job: `chia job stop <id>`.
+- Chipyard 1.15.0 so với 1.10.0: `WithNBigCores` sang package `freechips.rocketchip.rocket`, `RocketConfig` dùng
+  `WithNHugeCores`; `AbstractConfig` thêm scratchpad 64 KiB (bỏ bằng `testchipip.soc.WithNoScratchpads`); `tests/` build
+  bằng CMake; `build-setup.sh` có bước 10 (CIRCT), bước 1 thoát nếu `.conda-env` đã có. Image Chipyard của CHIA dùng nhánh
+  `chia_artifact` (= 1.14.0 + vá CHIA), Ubuntu 22.04.
 
 ## Quy ước làm việc
 
 - Trả lời người dùng bằng **tiếng Việt**.
 - Theo **Quy ước nhánh** ở dưới. **Không tạo PR** trừ khi người dùng yêu cầu.
-- Trước khi tạo, xoá hoặc tách file tài liệu, **liệt kê file hiện có và file dự định
-  thay đổi để người dùng duyệt**.
-- Claude không chạy được lệnh trên máy người dùng: đưa lệnh cho người dùng chạy, rồi đọc
-  log họ gửi lại.
-- Ghi rõ phần nào đã kiểm chứng và phần nào chưa. Khi một thứ chạy được hoặc gặp lỗi
-  mới, cập nhật docs và file này.
+- Trước khi tạo, xoá hoặc tách file tài liệu, **liệt kê file hiện có và file dự định thay đổi để người dùng duyệt**.
+- Claude không chạy được lệnh trên máy người dùng: đưa lệnh cho người dùng chạy, rồi đọc log họ gửi lại.
+- Ghi rõ phần nào đã kiểm chứng và phần nào chưa. Khi một thứ chạy được hoặc gặp lỗi mới, cập nhật docs và file này.
 
 ## Quy ước nhánh
 
 | Nhánh | Chứa gì | Ghi chú |
 |---|---|---|
 | `main` | Bản ổn định | **Hạn chế đụng.** Chỉ nhận merge từ `setup` qua PR, khi người dùng yêu cầu. |
-| `setup` | Tài liệu, config, script chung, `CLAUDE.md` | Sửa phần dùng chung cho mọi project ở đây. |
-| `project/<tên>` | Một project, code nằm trong `projects/<tên>/` | Tách từ `setup`. Tên viết thường, nối bằng `-`. |
+| `setup` | Tài liệu, config, script, `flow/`, ví dụ `projects/demo-alu/`, `CLAUDE.md` | Sửa phần dùng chung ở đây (riêng `flow/` và `demo-alu`: sửa ở `demo`, đồng bộ sang). |
+| `demo` | Như `setup` + các project ví dụ khác | Nơi phát triển `flow/` (xem dưới). |
+| `project/<tên>` | Một project, code trong `projects/<tên>/` | Tách từ `setup`. Tên viết thường, nối bằng `-`. |
 
-- Mở project mới: `git checkout -b project/<tên> origin/setup`, rồi tạo `projects/<tên>/`
-  kèm `README.md` (mục tiêu, lệnh chạy, trạng thái kiểm chứng, mục **Pha**).
-- Mọi project phần cứng theo khung `docs/workflow-phases.md`: **Simulate** (bắt buộc, chốt
-  gate và ngân sách) rồi rẽ sang **FPGA** và/hoặc **ASIC** (hai nhánh song song, thay đổi
-  chỉ dành cho một nhánh phải tắt được bằng config).
-- Trong nhánh project, chỉ sửa `projects/<tên>/`, và thêm một mục ngắn về project vào
-  `CLAUDE.md`. Nếu phát hiện điều gì dùng chung (lỗi Bazzite mới, ghi chú CHIA), sửa trên
-  `setup` rồi `git merge origin/setup` vào nhánh project. Không sửa docs chung ngay trong
-  nhánh project.
-- Không rebase hay force-push các nhánh `setup` và `project/*`.
-- Session Claude Code được giao nhánh `claude/*` thì vẫn push lên nhánh đó, nhưng phải
-  checkout đúng nhánh `setup` hoặc `project/<tên>` làm gốc. Khi được người dùng cho phép,
-  push luôn lên nhánh đích.
-- Project hiện có: `project/ascon-secureboot` (RoCC Ascon-Hash256, secure boot; xong M1–M4),
-  `project/rocket-fmax` (tối ưu Fmax RocketTile; chi tiết trong `CLAUDE.md` của nhánh đó).
-  Ngoài ra còn `project/minsoc-fmax` (Fmax `MinimalSoCConfig` FPGA/ASIC, đang chạy tới 13/11/2026; kết quả agent nằm
-  trong fork, nhánh `minsoc-fmax/agent` của repo gốc + submodule `rocket-chip`, `sifive-cache`) và `project/soc-fmax`
-  (project cũ, xong 06/11/2026, lịch sử git tách khỏi `setup`; giữ nguyên).
-  **Tất cả viết cho Chipyard 1.10.0** (fork RISCVTutorial): sau khi chuyển sang 1.15.0 mã Scala của chúng có thể
-  không build được (mixin đổi package, scratchpad). Chưa sửa; khi quay lại project nào thì `git merge origin/setup`
-  và chuyển nó sang 1.15.0 trước.
-- `project/soc-fmax-sky130` (mở 15/11/2026, Chipyard 1.15.0): loop agent tối ưu Fmax cả SoC `MinimalSoCConfig`
-  (`DigitalTop`) trên sky130hd đo bằng ORFS sau place, fakeram, bậc chu kỳ 10 → 5 ns; chi tiết trong nhánh đó.
-- Nhánh `demo` (mở 20/11/2026): demo flow Sim → FPGA → ASIC có agent, phạm vi ở `docs/demo-task.md`. Code điều phối dùng
-  chung ở `flow/` (lệnh `python flow/run.py projects/<tên> baseline|agent|sweep|board ...`, mỗi project khai báo
-  `project.yaml`). Project: `projects/demo-alu/` (ALU 8 bit, NoCG và CG), `projects/ascon-core/`, `projects/litex-soc/`,
-  `projects/litex-soc-mini/` (SoC LiteX, boot SPI flash, macro SRAM, board Arty A7-100T). Lịch sử chạy, số liệu, bẫy và
-  quyết định của người dùng nằm trong `CLAUDE.md` của từng thư mục (`flow/CLAUDE.md` có các luật chung đã chốt); đọc
-  file đó trước khi sửa project hoặc `flow/`.
-  Chạy `chia-up-blocks.py` phải trong `chia_env` (env `base` không có lệnh `chia`).
-  **Khối litex (01/12/2026, chạy thật: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`, sim tới `litex>` 8 s, bitstream Arty 1,9 phút, WNS 0,605 / WHS 0,047 ns):** LiteX ở `~/tools/litex` như công cụ khác (`scripts/setup-litex.sh`: venv từ
-  Python của image + `litex_setup.py` tag 2026.08, SHA trong `litex_frozen.py`); image `chia-litex` (`docker/litex-ray.Dockerfile`
-  = `chia-chisel-build` + Verilator 5.020 + GCC RISC-V apt) chỉ chứa công cụ; `chia-up-blocks.py --litex` mount
-  `~/tools/litex` (cùng `--fpga` thì khối vivado mount chỉ đọc vì tcl LiteX trỏ vào đó); `examples/litex_smoke.py` (sim tới
-  `litex>`, `--fpga` ra bitstream Arty). GCC RISC-V 10.2 của apt build được BIOS. Chưa nạp board. Chi tiết `docs/cluster-blocks.md` mục 6.
-  **Từ 24/11/2026 chia 2 session trên nhánh `demo`:** session làm việc (củng cố demo ALU, sửa mọi thứ trừ `report/`) và
-  session slide (chỉ sửa `projects/report/**`, chuyển từ `projects/demo-alu/report/` ngày 28/11/2026; brief ở `projects/report/REPORT.md`, 4 deck tiếng Anh `projects/report/guides/`).
-  Báo cáo cũ `ProgressReport_22-11.pptx`, `Draft_22-11-2026.docx` đã xoá khỏi nhánh (còn trong lịch sử git).
+- Mở project mới: `git checkout -b project/<tên> origin/setup`, tạo `projects/<tên>/` bằng `flow/new.py`, kèm `README.md`
+  (mục tiêu, lệnh chạy, trạng thái kiểm chứng). Mọi project theo khung pha ở `flow/README.md` mục "Khung pha".
+- Trong nhánh project, chỉ sửa `projects/<tên>/` và thêm một mục ngắn vào `CLAUDE.md`. Điều gì dùng chung thì sửa trên
+  `setup` rồi `git merge origin/setup` vào nhánh project.
+- Không rebase hay force-push `setup`, `demo`, `project/*`.
+- Session được giao nhánh `claude/*` thì vẫn push lên nhánh đó, nhưng checkout đúng nhánh gốc. Được người dùng cho
+  phép thì push luôn lên nhánh đích.
+- Nhánh `demo` (mở 20/11/2026): `flow/` (lệnh `python flow/run.py projects/<tên> baseline|agent|sweep|board`) và các
+  project `demo-alu`, `ascon-core`, `litex-soc`, `litex-soc-mini` (SoC LiteX, boot SPI flash, macro SRAM, board Arty),
+  `report` (slide). **Đồng bộ sang `setup` (06/12/2026, người dùng chốt):** mọi thứ ngoài `projects/` cộng
+  `projects/demo-alu/`, mỗi lần đưa lên `main`; các project khác chỉ ở `demo`. Lịch sử chạy, số liệu, bẫy và quyết định
+  của người dùng nằm trong `CLAUDE.md` của từng thư mục (`flow/CLAUDE.md` có các luật chung đã chốt): đọc trước khi sửa.
+  Trên `demo` có 2 session: session làm việc (mọi thứ trừ `projects/report/**`) và session slide (chỉ `projects/report/**`).
+- Project cũ: `project/ascon-secureboot` (RoCC Ascon-Hash256, secure boot; xong M1–M4), `project/rocket-fmax` (Fmax
+  RocketTile), `project/minsoc-fmax` (Fmax `MinimalSoCConfig`; kết quả agent trong fork, nhánh `minsoc-fmax/agent`),
+  `project/soc-fmax` (xong 06/11/2026, lịch sử git tách riêng), `project/soc-fmax-sky130` (Chipyard 1.15.0, SoC trên
+  sky130hd tới place, fakeram). Trừ `soc-fmax-sky130`, đều viết cho Chipyard 1.10.0: mã Scala có thể không build trên
+  1.15.0. Khi quay lại thì `git merge origin/setup` và chuyển sang 1.15.0 trước. Các file Chipyard dùng chung cũ
+  (`MinimalSoCConfig`, `install-chipyard-config.sh`, `fakeram_sky130.py`) đã xoá khỏi `setup` 06/12/2026, còn ở
+  `project/soc-fmax-sky130`.
 
 ## Việc tiếp theo (gợi ý)
 
-1. (Xong 14/11/2026) `docs/reinstall.md` chạy hết trên Chipyard 1.15.0.
-2. (Xong 14/11/2026) FireMarshal bước 9 (`--privileged`), flow `fpga/` ra bitstream Arty A7-100T (tay và qua job CHIA).
-3. Mở project mới theo **Quy ước nhánh**, dùng cluster theo khối (`docs/cluster-blocks.md`), config kế thừa
-   `chipyard.MinimalSoCConfig` (nền mặc định cho mọi project).
-4. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại.
-5. Chạy thử `examples/rtl_agent_loop.py` (đang trỏ `/home/ray/chipyard` của image; muốn dùng Chipyard trên host thì
-   đổi sang `~/tools/chipyard` và resource `chipyard` của cluster theo khối).
-6. `litex-soc-mini` lên board Arty A7-100T: chạy lại baseline, chạy lệnh `board` trên cluster, rồi nạp + `board_uart.py` khi có board (cần đời board, udev, `dialout`).
-7. Khi có máy thứ hai: làm theo `docs/usage-remote.md`, kiểm chứng `cluster-lan.yaml`.
+1. `litex-soc-mini` lên board Arty A7-100T: nạp + `board_uart.py` khi có board (cần đời board, udev, `dialout`).
+2. Mở project mới theo **Quy ước nhánh**, dùng `flow/` (khung `flow/new.py`, ví dụ `projects/demo-alu/`).
+3. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại.
+4. Khi có máy thứ hai: làm theo `docs/multi-machine.md`, kiểm chứng `cluster-lan.yaml`.

@@ -1,12 +1,12 @@
 # Dùng CHIA trên một máy (local)
 
 Hướng dẫn dùng CHIA khi mọi thứ chạy trên **một máy Bazzite**: Ray head, driver và tất
-cả worker container. Nếu chưa cài đặt, làm theo [setup-bazzite.md](setup-bazzite.md)
-trước. Khi muốn thêm máy khác làm worker, xem [usage-remote.md](usage-remote.md).
+cả worker container. Nếu chưa cài đặt, làm theo [install.md](install.md)
+trước. Khi muốn thêm máy khác làm worker, xem [multi-machine.md](multi-machine.md).
 
 Nội dung tổng hợp từ docs chính thức (`~/work/chia/docs/`), mã nguồn `chia/` (bản 2.0.1)
 và những gì đã chạy thật trên Bazzite. Cluster `configs/cluster-local.yaml` đã chạy
-hết 4 bước Hello World. Loop mẫu `examples/rtl_agent_loop.py` **chưa được chạy thử**.
+hết 4 bước Hello World.
 
 Mục lục:
 1. [Kiến trúc một máy](#1-kiến-trúc-một-máy)
@@ -367,44 +367,9 @@ kiện cuối kịp ghi vào log.
 
 ## 10. Loop mẫu: agent sửa RTL có phản hồi
 
-`examples/rtl_agent_loop.py` mở rộng step 4 của Hello World thành một vòng lặp thật:
-
-1. Biên dịch song song các test C trong container chipyard.
-2. Mỗi vòng: OpenCode sửa Chisel qua `BashTool`, rồi `stop()` tool để nhả slot chipyard.
-3. `ChiselBuildNode` build. Nếu `success=False`, log lỗi được đưa vào prompt của vòng sau.
-4. `VerilatorRunNode` chạy mọi test.
-5. Kiểm tra chuỗi mong đợi trong `RunResult.out`. Nếu chưa có, đưa log vào prompt và lặp lại.
-
-```bash
-cp ~/CHIA-workflow/examples/rtl_agent_loop.py ~/chia-hello-world/
-cd ~/chia-hello-world
-chia up ~/CHIA-workflow/configs/cluster-local.yaml -y
-chia job submit --working-dir . -- python rtl_agent_loop.py --iters 3
-```
-
-Trên một máy, giữ `--pin` ở giá trị mặc định `chipyard`. Loop mẫu dùng đúng API trong
-mã nguồn CHIA 2.0.1 nhưng **chưa được chạy thử**. Nếu gặp lỗi, gửi log để chỉnh lại.
-Để viết loop của riêng bạn, thay `TASK`, `EXPECT`, `TESTS` và config Chipyard
-(`"RocketConfig"`).
-
-Một số mẫu khác dễ làm từ đây:
-- **Agent làm orchestrator:** đưa cho agent một `SimTool` (mục 6), để agent tự quyết
-  chạy test nào.
-- **Quét cấu hình (sweep):** dùng nhiều `ChiselBuildNode` với các `config` khác nhau.
-  Trên một máy chúng chạy lần lượt, vì chỉ có 1 slot chipyard.
-- **So sánh model:** cùng một prompt, chạy với `OpenCodeLLM` và `ClaudeCodeLLM`, rồi so kết quả.
+Loop mẫu cũ `examples/rtl_agent_loop.py` (chưa chạy bao giờ) đã xoá khỏi `setup` 06/12/2026, còn trong lịch sử git. Loop agent đã chạy thật nằm ở
+[`flow/agent.py`](../flow/README.md): agent Claude sửa thiết kế, CHIA đo lại Sim/FPGA/ASIC, nhận hoặc loại theo gate.
 
 ## 11. Lỗi hay gặp
 
-| Triệu chứng | Nguyên nhân / cách sửa |
-|---|---|
-| `Head node ready` nhưng worker báo `Failed to connect to GCS` | Thiếu `systemd-run --user --scope` hoặc `loginctl enable-linger` (setup-bazzite mục 5) |
-| `expected ',' or ']', but got '{'` khi `chia up` | `compatible_ips: [${THIS_MACHINE}]` thiếu dấu nháy |
-| `No available node types can fulfill resource request {'xxx': ...}` | Không container nào quảng bá resource `xxx`. Thêm node type vào yaml rồi `chia up --add` |
-| Task treo ở PENDING, `chia status` cho thấy resource đã dùng hết | Một `ChiaTool` chưa `stop()` vẫn giữ slot, hoặc một job cũ vẫn chạy (`chia job list`) |
-| `Timeout on attempt 1/3` ở LLM | Tăng `timeout_seconds` của LLM, hoặc bảo agent không tự build |
-| Lệnh agent bị cắt ngang sau 120 giây | `BashTool(timeout_seconds=...)`, hoặc dùng `AsyncBashTool` |
-| `FileNotFoundError` cho file vừa tạo ở node trước | Hai node chạy ở hai container. Truyền bytes/str thay vì đường dẫn |
-| Build bị kill giữa chừng, máy đơ | Hết RAM: giảm `make_jobs`, đóng bớt ứng dụng, chỉ giữ 1 worker chipyard |
-| Job vẫn chạy sau `Ctrl+C` | Đúng như thiết kế. Dùng `chia job stop <id> --kill-tracked-pids` |
-| RTL mất sau khi bật lại cluster | Container bị xoá khi `chia down`. Lưu patch hoặc mount volume (mục 5) |
+Xem [troubleshooting.md](troubleshooting.md) mục 3 và 4.

@@ -17,7 +17,7 @@ sandbox: `cfg` 3 project trùng từng khoá bản Python, `EXP_SIG` của hàm 
 bằng `true` khi có yêu cầu (code ss chỉ báo cáo setup vẫn giữ).
 Chưa: `chipyard`.
 
-## Luật chung cho mọi project (người dùng đã chốt; chi tiết trong `projects/litex-soc-mini/CLAUDE.md`)
+## Luật chung cho mọi project (người dùng đã chốt; chi tiết trong `projects/litex-soc-mini/CLAUDE.md`, nhánh `demo`)
 
 - Luật đổi chác `agent.tradeoff` cho FPGA/ASIC: nhận khi lợi ≥ 5 × tổng hại, mỗi hại ≤ 5 %.
 - STA: `asic.sta_lib_corners` mặc định `false` (chỉ tt và tt + OCV); khi bật, `ss_*` chỉ báo cáo setup (`asic.sta_setup_report_only`).

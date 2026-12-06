@@ -2,7 +2,7 @@
 
 Ngày chạy: 20–21/11/2026. Máy: một máy Bazzite (20 CPU, 23 GB RAM), cluster CHIA theo khối. Mọi số liệu dưới đây đo
 bằng công cụ thật trên máy này. Cách chạy lại có trong [`README.md`](README.md); nhật ký chi tiết, kể cả các lỗi đã
-gặp, ở [`docs/demo-task.md`](../../docs/demo-task.md).
+gặp, ở [`NOTES.md`](NOTES.md).
 
 ## 1. Đề bài
 

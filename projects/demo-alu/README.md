@@ -1,6 +1,6 @@
 # demo-alu: flow Sim → FPGA → ASIC có agent Claude, do CHIA điều phối
 
-Demo 1 của nhánh `demo`. Đề bài, phạm vi và nhật ký chi tiết nằm trong [`docs/demo-task.md`](../../docs/demo-task.md);
+Demo 1 của nhánh `demo`. Đề bài, phạm vi và nhật ký chi tiết nằm trong [`NOTES.md`](NOTES.md);
 báo cáo kết quả trong [`REPORT.md`](REPORT.md).
 
 **Mục tiêu:** chứng minh có thể dùng [CHIA](https://github.com/ucb-bar/chia) để chạy một flow thiết kế vi mạch số mã
@@ -20,7 +20,9 @@ Thiết kế là một ALU 8 bit, có hai biến thể, mỗi biến thể là m
 ## Nhánh `demo`
 
 - Tách từ `setup` (tài liệu, config, script chung cho mọi project). Sửa dùng chung làm trên `setup` rồi merge vào `demo`.
-- Phần riêng của demo chỉ nằm trong `projects/demo-alu/`, `docs/demo-task.md`, và mục `demo` trong `CLAUDE.md`.
+- Phần riêng của demo nằm trong `projects/` và các `CLAUDE.md` con.
+- `projects/demo-alu/` cùng `flow/` được chép sang `setup`/`main` làm ví dụ mẫu; sửa trên `demo` rồi đồng bộ sang `setup`
+  mỗi lần đưa lên `main`. Các project khác (`ascon-core`, `litex-soc`, `litex-soc-mini`, `report`) chỉ có ở `demo`.
 - Không rebase hay force-push.
 - Demo 2 (SoC PicoRV32) là phần tuỳ chọn, chưa làm.
 
@@ -67,7 +69,7 @@ Gate và điều kiện nhận ở pha 2:
 flow/                  thư viện chung (điều phối, gate, agent, trang status); xem flow/README.md
 └── kit/               file cố định dùng chung, flow chép vào thư mục chạy: sim_main.cpp, power_saif.tcl, signoff.tcl,
                        render_gds.py, cells_extra.v (sky130hd)
-projects/report/       slide báo cáo (session slide, chuyển ra đây 28/11/2026): REPORT.md (brief), guides/*.pptx, src/, img/
+projects/report/       (chỉ ở nhánh demo) slide báo cáo (session slide, chuyển ra đây 28/11/2026): REPORT.md (brief), guides/*.pptx, src/, img/
 projects/demo-alu/
 ├── README.md, REPORT.md
 ├── common/alu.yaml   phần chung của hai khai báo (part, plusargs, mô tả cho agent); `extends` từ NoCG/CG

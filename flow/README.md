@@ -3,6 +3,37 @@
 Thư viện điều phối, gate, vòng agent Claude và trang status, tách ra từ demo ALU (`projects/demo-alu/`) ngày
 26/11/2026. Một project chỉ cần nguồn thiết kế theo các quy ước dưới đây và một file khai báo `project.yaml`.
 Nhánh `demo` dùng và kiểm chứng trước; ổn định thì nhập sang `setup` cho các project sau.
+Trên `setup`/`main` chỉ có ví dụ `projects/demo-alu/`; các project ví dụ khác nhắc tới trong file này
+(`ascon-core`, `litex-soc`, `litex-soc-mini`) nằm ở nhánh `demo`.
+
+## Khung pha: Sim rồi FPGA và/hoặc ASIC
+
+Mọi project đi theo cùng một khung (trước đây ở `docs/workflow-phases.md`). **Sim** luôn chạy trước và là gate cho mọi
+thay đổi. Sau đó project rẽ sang **FPGA**, **ASIC**, hoặc cả hai; hai nhánh xuất phát cùng từ kết quả Sim, không nối
+tiếp nhau.
+
+```
+                  ┌─► FPGA: tài nguyên + timing post-route trên một part cụ thể (Vivado)
+Sim (bắt buộc) ───┤
+                  └─► ASIC: synth → P&R → GDS trên một PDK cụ thể (ORFS, sky130hd)
+```
+
+Vì sao hai nhánh: thứ tối ưu cho FPGA thường không chuyển sang ASIC. Tài nguyên FPGA (LUT, FF, BRAM) không tương ứng
+với diện tích ASIC; timing FPGA do routing chi phối, timing ASIC do độ sâu logic và cell. Bằng chứng: `project/rocket-fmax`
+(30/10/2026) Fmax Yosys sky130 tăng lên 90,57 MHz trong khi Vivado post-route trên Artix-7 đứng yên ở 67,53 MHz; demo ALU
+clock gating tốt hơn trên ASIC nhưng kém hơn trên FPGA.
+
+Quy tắc chung, `flow/` đã hiện thực:
+
+- Gate Sim chạy lại cho mọi thay đổi ở mọi pha; thay đổi làm fail gate bị loại.
+- FPGA nhận/loại theo số post-route, không theo synth. ASIC đo tới route và sign-off (DRC, LVS, STA, GLS).
+- Ngưỡng nhận lớn hơn nhiễu đo. Vivado và ORFS ở đây tất định (chạy lại ra đúng từng số), nên chỉ bỏ qua sai khác làm
+  tròn; luật đổi chác ở `agent.tradeoff`.
+- Không đo lại thứ đã đo: kết quả gắn với hash của nguồn (`hw_sha`).
+- Thay đổi chỉ dành cho một nhánh (primitive Xilinx, macro SRAM, cell đặc biệt) phải tắt được bằng config, để không lẫn
+  sang nhánh kia.
+- Session Claude không tự sửa thiết kế khi project dùng agent: mọi chỉnh sửa do agent trong loop làm, session chỉ viết
+  flow, tool và prompt.
 
 ## Hướng dẫn: đưa một khối RTL mới vào flow
 

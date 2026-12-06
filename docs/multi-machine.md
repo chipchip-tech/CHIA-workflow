@@ -2,8 +2,8 @@
 
 Hướng dẫn dùng CHIA khi máy **head** (Bazzite) có thêm một hay nhiều **máy remote** làm
 worker. Tài liệu giả định bạn đã chạy được cluster một máy theo
-[setup-bazzite.md](setup-bazzite.md). Cách viết node, LLM, tool, cache và profiling không
-khác chế độ một máy, xem [usage-local.md](usage-local.md). File này chỉ nói những gì
+[install.md](install.md). Cách viết node, LLM, tool, cache và profiling không
+khác chế độ một máy, xem [chia-api.md](chia-api.md). File này chỉ nói những gì
 **thêm vào hoặc khác đi** khi có nhiều máy.
 
 > Template `configs/cluster-lan.yaml` và các script được viết từ tài liệu và mã nguồn
@@ -244,15 +244,8 @@ refs = {cfg: n.build.chia_remote(n) for cfg, n in builds.items()}   # Ray xếp 
 
 ### 7.4. Loop mẫu trên cluster hai máy
 
-```bash
-cp ~/CHIA-workflow/examples/rtl_agent_loop.py ~/chia-hello-world/
-cd ~/chia-hello-world
-chia job submit --working-dir . -- python rtl_agent_loop.py --pin cy_remote   # sửa và build trên remote
-chia job submit --working-dir . -- python rtl_agent_loop.py --pin cy_head     # sửa và build trên head
-```
-
-Simulator được chạy trên cả 3 worker `verilator_run`. Loop mẫu **chưa được chạy thử**.
-Giải thích chi tiết từng bước: [usage-local.md mục 10](usage-local.md#10-loop-mẫu-agent-sửa-rtl-có-phản-hồi).
+Loop mẫu cũ `examples/rtl_agent_loop.py` đã xoá (06/12/2026). Muốn thử hai máy, ghim task của `flow/` qua resource
+riêng như mục 7.3.
 
 ## 8. Hai máy khác mạng: Tailscale
 
@@ -300,19 +293,4 @@ cần lưu ý trên Bazzite:
 
 ## 10. Lỗi hay gặp
 
-Các lỗi chung (resource, timeout của LLM, `Ctrl+C`,...) có trong
-[usage-local.md mục 11](usage-local.md#11-lỗi-hay-gặp). Dưới đây là các lỗi riêng của
-cluster nhiều máy:
-
-| Triệu chứng | Nguyên nhân / cách sửa |
-|---|---|
-| `chia up` treo ở `Waiting for SSH to worker <REMOTE_IP>` | Chưa `ssh-copy-id`, `ssh-agent` chưa có key, sai `REMOTE_USER`, hoặc sshd trên remote chưa bật |
-| `'docker' not found in login-shell PATH` trên remote | Docker chưa cài, hoặc chỉ có trong PATH của shell tương tác |
-| `permission denied ... docker.sock` trên remote | User chưa vào group `docker`, hoặc chưa đăng nhập lại |
-| Worker remote báo `Failed to connect to GCS at <HEAD_IP>:6379` | Firewall head chặn remote (mục 3), hoặc `HEAD_IP` là IP mà remote không tới được (ví dụ IP Docker bridge) |
-| Node remote lúc có lúc không trong `chia status`, task treo khi lấy kết quả | Thiếu chiều head → remote: mở firewall trên remote cho IP head |
-| Agent báo không kết nối được `http://<ip>:8000/...` | Firewall chặn cổng tool server giữa hai máy |
-| LLM sửa RTL nhưng bản build không có thay đổi | Tool và build chạy ở hai container chipyard khác nhau. Ghim bằng `cy_head`/`cy_remote` (mục 7.1) |
-| Ray head không lên, cổng 6379 đang bị chiếm | Mỗi máy chỉ chạy được một head. `chia down` cluster cũ trước (ví dụ `cluster-local.yaml`) |
-| Pull image trên remote timeout | Tăng `pull_timeout`, hoặc chạy `docker pull` trước trên remote |
-| Dữ liệu chuyển chậm qua Tailscale | Ghim build và simulate trên cùng máy (mục 7.3) |
+Xem [troubleshooting.md](troubleshooting.md) mục 5.
