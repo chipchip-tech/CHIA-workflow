@@ -46,7 +46,7 @@ elif $atomic; then
             ujust dx-group
         fi
     else
-        echo "This atomic image has no docker. On Bazzite, rebase to bazzite-dx (docs/setup-bazzite.md step 1):"
+        echo "This atomic image has no docker. On Bazzite, rebase to bazzite-dx (docs/install.md step 1):"
         echo "    brh rebase bazzite-dx:stable   # pick the variant matching your desktop/GPU"
         echo "then rerun this script."
         exit 1

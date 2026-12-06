@@ -39,9 +39,9 @@ Từ sandbox của Claude Code thường không resolve được domain này, n�
   cục bộ `local-1.15.0`), `OpenROAD-flow-scripts/` (chép từ image `chia-orfs`), `Xilinx/2025.1/`, `litex/` (từ 01/12/2026, `scripts/setup-litex.sh`). Sửa tay trên host,
   build trong container (`docs/cluster-blocks.md`).
 - **14/11/2026: bỏ fork RISCVTutorial (Chipyard 1.10.0), chuyển sang Chipyard gốc 1.15.0** và giữ cố định ở bản đó
-  (đồng bộ tiếp là việc riêng). Dựng lại toàn bộ CHIA từ đầu theo `docs/reinstall.md`: **xong cả 8 bước**, IP LAN lúc
+  (đồng bộ tiếp là việc riêng). Dựng lại toàn bộ CHIA từ đầu theo `docs/reinstall.md` (nay gộp vào `docs/install.md`): **xong cả 8 bước**, IP LAN lúc
   đó `192.168.1.7`. `build-setup.sh` chạy **đủ 11 bước** (bước 9 FireMarshal cần `setup-chipyard.sh --privileged`).
-  Mất 8 lần chạy bước 5; lỗi và cách gỡ ghi trong bước 5 của `reinstall.md`: mạng conda, hai container dựng cùng lúc
+  Mất 8 lần chạy bước 5; lỗi và cách gỡ ghi trong `docs/troubleshooting.md` mục Chipyard: mạng conda, hai container dựng cùng lúc
   (script giờ gắn nhãn và từ chối chạy trùng), `ibm/rocc-software` bị xoá (script trỏ sang bản sao `ucb-bar`), dừng
   giữa bước 6 để lại submodule FireSim tải dở hoặc chưa checkout (`git submodule status` không thấy), FireSim cũng in
   `Setup complete!` (script chỉ tin dòng đứng sau `BEGINNING STEP` cuối), FireMarshal `mount -o loop` cần
@@ -82,8 +82,8 @@ Từ sandbox của Claude Code thường không resolve được domain này, n�
 - `python scripts/chia-up-blocks.py --down` (tự dò `THIS_MACHINE`; gọi thẳng `chia down` khi thiếu biến này thì `Head:` rỗng,
   mọi `scoped ray stop` báo `psutil` và không xoá gì): kiểm chứng 15/11/2026, 4 container + Ray head `ok=True`, `docker ps` rỗng.
 
-**Đã chạy thật trên Chipyard 1.15.0** (14/11/2026; các mục có fork ở trên là với 1.10.0): toàn bộ `docs/reinstall.md`
-(bước 0–8): `scripts/setup-chipyard.sh --verify` (`VERIFY_OK`; bước 8–9 của `build-setup.sh` chạy riêng sau với `--privileged`),
+**Đã chạy thật trên Chipyard 1.15.0** (14/11/2026; các mục có fork ở trên là với 1.10.0): toàn bộ `docs/reinstall.md` cũ
+(bước 0–8; nay là `docs/install.md` bước 3–11 và phụ lục A): `scripts/setup-chipyard.sh --verify` (`VERIFY_OK`; bước 8–9 của `build-setup.sh` chạy riêng sau với `--privileged`),
 `install-chipyard-config.sh` + `MinimalSoCConfig` bản 1.15.0, ORFS, cluster theo khối đủ 5 khối (`KẾT QUẢ: OK`).
 Sau đó: bước 9 FireMarshal (`--privileged`), flow `fpga/` Arty A7-100T ra bitstream (container tay cùng image/mount
 với khối vivado, `--net=host`), rồi qua job CHIA: `examples/fpga_smoke.py --clean` (nay đã xoá) trên khối `vivado` ra `rc: 0`,
@@ -146,7 +146,7 @@ song) và `ASIC_MEM=20g`.
   scratchpad 64 KiB (bỏ bằng `testchipip.soc.WithNoScratchpads`); `tests/` build bằng CMake
   (`tests/build/hello.riscv`); `build-setup.sh` có bước 10 cài CIRCT, bước 1 thoát nếu `.conda-env` đã có (chạy
   lại phải `-s 1` và `source env.sh`; `setup-chipyard.sh` in sẵn lệnh), env conda-lock không ghim Python (lỗi
-  `sre_parse` có thể quay lại, xem `docs/setup-bazzite.md` mục 7).
+  `sre_parse` có thể quay lại, xem `docs/troubleshooting.md`).
 - Worker docker: CHIA gộp `worker_env_commands`, `setup_commands`, `worker_setup_commands` và
   `worker_start_ray_commands` thành MỘT script chạy qua `docker exec -i ... bash --login`
   (`chia/cluster/node_setup.py`). Biến môi trường đặt ở `worker_setup_commands` đi vào Ray worker;
@@ -241,7 +241,7 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
 
 ## Việc tiếp theo (gợi ý)
 
-1. (Xong 14/11/2026) `docs/reinstall.md` chạy hết trên Chipyard 1.15.0.
+1. (Xong 14/11/2026) cài lại từ đầu (`docs/install.md`) chạy hết trên Chipyard 1.15.0.
 2. (Xong 14/11/2026) FireMarshal bước 9 (`--privileged`), flow `fpga/` ra bitstream Arty A7-100T (tay và qua job CHIA).
 3. Mở project mới theo **Quy ước nhánh**, dùng cluster theo khối (`docs/cluster-blocks.md`) và `flow/` (khung
    `flow/new.py`, ví dụ `projects/demo-alu/`).

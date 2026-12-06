@@ -26,9 +26,9 @@ Chi tiết xem mục "Quy ước nhánh" trong [CLAUDE.md](CLAUDE.md).
 
 ## Bắt đầu nhanh
 
-Cài máy theo [docs/setup-bazzite.md](docs/setup-bazzite.md) (mục 1–4), rồi dùng **cluster theo khối**
+Cài theo [docs/install.md](docs/install.md) (bước 1–11), rồi dùng **cluster theo khối**
 ([docs/cluster-blocks.md](docs/cluster-blocks.md)): đây là cách chạy chính cho mọi project. Chạy trên Chipyard gốc
-**1.15.0**, dựng theo [docs/reinstall.md](docs/reinstall.md); cả 5 khối đã chạy thật (14/11/2026), kể cả flow FPGA ra
+**1.15.0**, dựng theo [docs/install.md](docs/install.md) bước 6; cả 5 khối đã chạy thật (14/11/2026), kể cả flow FPGA ra
 bitstream Arty A7-100T. `configs/cluster-local.yaml` (Chipyard có sẵn trong image) giữ lại cho Hello World.
 
 Chạy flow với ví dụ ALU: bật cluster bằng `python scripts/chia-up-blocks.py --fpga --asic`, rồi làm theo mục "Chạy"
@@ -52,12 +52,11 @@ Hướng dẫn đủ ở đầu [flow/README.md](flow/README.md).
 
 ## Tài liệu
 
-- [docs/setup-bazzite.md](docs/setup-bazzite.md): cài đặt trên Bazzite (Docker qua bazzite-dx, SSH, conda/`chia_env`, image CHIA, Hello World, agent AI, Chipyard native trong distrobox).
+- [docs/install.md](docs/install.md): cài từ máy trắng tới cluster chạy được, từng bước (Docker, SSH, `chia_env`, Hello World, Chipyard, ORFS, LiteX, Vivado, Claude Code, bật cluster), kèm phụ lục cài lại từ đầu.
 - [docs/usage-local.md](docs/usage-local.md): dùng CHIA trên một máy: bật/tắt cluster, chạy job, viết loop (`@ChiaFunction`, resources), LLM và `ChiaTool`, các node có sẵn, cache/bypass, profiling, loop mẫu.
 - [docs/usage-remote.md](docs/usage-remote.md): dùng thêm worker trên máy remote: chuẩn bị máy, firewall, SSH, `cluster-lan.yaml`, ghim và rải task qua nhiều máy, Tailscale/`tailnet:`.
 - [docs/workflow-phases.md](docs/workflow-phases.md): khung chung cho mọi project: Simulate (bắt buộc) rồi rẽ sang FPGA và/hoặc ASIC; mục tiêu, tiêu chí vào/ra, quy tắc chung của từng pha.
 - [docs/cluster-blocks.md](docs/cluster-blocks.md): cluster theo khối bật/tắt được: Chipyard gốc (tag 1.15.0) mount từ host, Verilator, Claude Code, Vivado (FPGA), OpenROAD-flow-scripts (ASIC); dựng Chipyard, bật cluster, lỗi đã gặp.
-- [docs/reinstall.md](docs/reinstall.md): cài lại toàn bộ CHIA từ đầu với Chipyard gốc 1.15.0, từng bước (xoá, `chia_env`, Chipyard đủ 11 bước, ORFS, cluster).
 
 ## Config
 

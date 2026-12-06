@@ -1,7 +1,7 @@
 # Dùng CHIA trên một máy (local)
 
 Hướng dẫn dùng CHIA khi mọi thứ chạy trên **một máy Bazzite**: Ray head, driver và tất
-cả worker container. Nếu chưa cài đặt, làm theo [setup-bazzite.md](setup-bazzite.md)
+cả worker container. Nếu chưa cài đặt, làm theo [install.md](install.md)
 trước. Khi muốn thêm máy khác làm worker, xem [usage-remote.md](usage-remote.md).
 
 Nội dung tổng hợp từ docs chính thức (`~/work/chia/docs/`), mã nguồn `chia/` (bản 2.0.1)

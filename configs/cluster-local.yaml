@@ -2,7 +2,7 @@
 # This is the config verified end-to-end with the hello-world tutorial (steps 1-4).
 #
 # Before `chia up`:
-#   loginctl enable-linger $USER          # once; see docs/setup-bazzite.md section 5
+#   loginctl enable-linger $USER          # once; see docs/install.md step 2
 #   export THIS_MACHINE=$(ip route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
 #   chia up configs/cluster-local.yaml -y
 
