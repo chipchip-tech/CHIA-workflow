@@ -237,14 +237,10 @@ Hỏng ở bước khác (1–5, 10, 11) thì không bỏ qua: gửi log để s
 **Gửi lại:** `tail -30 ~/tools/chipyard/setup.log`, `git -C ~/tools/chipyard log -1 --oneline`, dòng `VERIFY_OK`,
 và (nếu có) các bước đã bỏ.
 
-## 6. Cài và kiểm `MinimalSoCConfig`
+## 6. (Đã bỏ) `MinimalSoCConfig`
 
-```bash
-cd ~/CHIA-workflow && scripts/install-chipyard-config.sh
-```
-
-**Xong khi:** `MIXIN_OK`. Rồi build và chạy theo [chipyard-minimal-soc.md](chipyard-minimal-soc.md) mục 2–3.
-**Gửi lại:** như mục "Gửi lại" của tài liệu đó.
+Bước cài SoC nền Chipyard `MinimalSoCConfig` chỉ phục vụ các nhánh `project/*` dùng Chipyard; `flow/` không cần.
+Script và tài liệu đã xoá khỏi `setup` 06/12/2026, còn trong lịch sử git (vẫn có trên nhánh `project/soc-fmax-sky130`). Bỏ qua, sang bước 7.
 
 ## 7. ORFS (khối asic)
 

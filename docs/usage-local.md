@@ -6,7 +6,7 @@ trước. Khi muốn thêm máy khác làm worker, xem [usage-remote.md](usage-r
 
 Nội dung tổng hợp từ docs chính thức (`~/work/chia/docs/`), mã nguồn `chia/` (bản 2.0.1)
 và những gì đã chạy thật trên Bazzite. Cluster `configs/cluster-local.yaml` đã chạy
-hết 4 bước Hello World. Loop mẫu `examples/rtl_agent_loop.py` **chưa được chạy thử**.
+hết 4 bước Hello World.
 
 Mục lục:
 1. [Kiến trúc một máy](#1-kiến-trúc-một-máy)
@@ -367,32 +367,8 @@ kiện cuối kịp ghi vào log.
 
 ## 10. Loop mẫu: agent sửa RTL có phản hồi
 
-`examples/rtl_agent_loop.py` mở rộng step 4 của Hello World thành một vòng lặp thật:
-
-1. Biên dịch song song các test C trong container chipyard.
-2. Mỗi vòng: OpenCode sửa Chisel qua `BashTool`, rồi `stop()` tool để nhả slot chipyard.
-3. `ChiselBuildNode` build. Nếu `success=False`, log lỗi được đưa vào prompt của vòng sau.
-4. `VerilatorRunNode` chạy mọi test.
-5. Kiểm tra chuỗi mong đợi trong `RunResult.out`. Nếu chưa có, đưa log vào prompt và lặp lại.
-
-```bash
-cp ~/CHIA-workflow/examples/rtl_agent_loop.py ~/chia-hello-world/
-cd ~/chia-hello-world
-chia up ~/CHIA-workflow/configs/cluster-local.yaml -y
-chia job submit --working-dir . -- python rtl_agent_loop.py --iters 3
-```
-
-Trên một máy, giữ `--pin` ở giá trị mặc định `chipyard`. Loop mẫu dùng đúng API trong
-mã nguồn CHIA 2.0.1 nhưng **chưa được chạy thử**. Nếu gặp lỗi, gửi log để chỉnh lại.
-Để viết loop của riêng bạn, thay `TASK`, `EXPECT`, `TESTS` và config Chipyard
-(`"RocketConfig"`).
-
-Một số mẫu khác dễ làm từ đây:
-- **Agent làm orchestrator:** đưa cho agent một `SimTool` (mục 6), để agent tự quyết
-  chạy test nào.
-- **Quét cấu hình (sweep):** dùng nhiều `ChiselBuildNode` với các `config` khác nhau.
-  Trên một máy chúng chạy lần lượt, vì chỉ có 1 slot chipyard.
-- **So sánh model:** cùng một prompt, chạy với `OpenCodeLLM` và `ClaudeCodeLLM`, rồi so kết quả.
+Loop mẫu cũ `examples/rtl_agent_loop.py` (chưa chạy bao giờ) đã xoá khỏi `setup` 06/12/2026, còn trong lịch sử git. Loop agent đã chạy thật nằm ở
+[`flow/agent.py`](../flow/README.md): agent Claude sửa thiết kế, CHIA đo lại Sim/FPGA/ASIC, nhận hoặc loại theo gate.
 
 ## 11. Lỗi hay gặp
 

@@ -153,17 +153,10 @@ Trên 1.15.0 jar của `fpga/` là `.classpath_cache/chipyard_fpga.jar`, tách k
 `sims/verilator`, nên không còn lỗi `--top-module` như fork 1.10.0. Hàng chục `CRITICAL WARNING` ở
 `arty-master.xdc` là chân của file constraint mẫu không được dùng, bỏ qua được.
 
-Qua job CHIA (cách chính; khối vivado đã có `--net=host`, cache JVM và timeout coursier như khối chipyard):
+Qua job CHIA: `examples/fpga_smoke.py` (đã xoá khỏi `setup` 06/12/2026, còn trong lịch sử git) chạy `make SUB_PROJECT=arty100t bitstream` trên worker
+`vivado`. Kiểm khối vivado nay dùng `examples/litex_smoke.py --fpga` (mục 6, bitstream Arty 1,9 phút).
 
-```bash
-cd ~/CHIA-workflow/examples && chia job submit --working-dir . -- python fpga_smoke.py --clean
-```
-
-`examples/fpga_smoke.py` chạy `make SUB_PROJECT=arty100t bitstream` trên worker `vivado`, `--clean` xoá thư mục
-build và `.classpath_cache/chipyard_fpga.jar` để chạy lại từ sbt. Xong khi in `KẾT QUẢ: OK` (make thoát 0, có
-`.bit` mới, đọc được WNS/WHS). Log đầy đủ ở `fpga/build-arty100t-<CONFIG>-smoke.log`.
-
-**Đã chạy thật 14/11/2026** (cluster `chia-up-blocks.py --fpga`, job `--clean`): `rc: 0`, 11,1 phút, ra
+**Đã chạy thật 14/11/2026** (cluster `chia-up-blocks.py --fpga`, `fpga_smoke.py --clean`): `rc: 0`, 11,1 phút, ra
 `Arty100THarness.bit` 3 825 916 byte, WNS 0,129 ns, WHS −0,063 ns (4 endpoint, như lần chạy tay), `KẾT QUẢ: OK`;
 `chia down` gỡ sạch 4 container và head.
 

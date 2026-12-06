@@ -74,7 +74,8 @@ Từ sandbox của Claude Code thường không resolve được domain này, n�
   `/var/home/dingus/tools/Xilinx/2025.1/Vivado/bin/vivado`, `vivado v2025.1`, `KẾT QUẢ: OK`.
 - `MinimalSoCConfig` (`chipyard/`, `scripts/install-chipyard-config.sh`, `docs/chipyard-minimal-soc.md`,
   09/11/2026): SoC nền 1 Rocket + L2 128 KiB trên fork. Build Verilator, `rv64ui-p-simple` và `hello.riscv`
-  `EXIT=0`, L2 131072 byte, không có GPIO/SPI/I2C/PWM/scratchpad. Project mới kế thừa config này.
+  `EXIT=0`, L2 131072 byte, không có GPIO/SPI/I2C/PWM/scratchpad. Các file này đã xoá khỏi `setup` 06/12/2026, còn trong lịch sử git (còn ở nhánh
+  `project/soc-fmax-sky130`).
 - `chia down` không xoá được container asic (`scoped ray stop ... psutil`): `python3` trên PATH của image là
   `/opt/orfs-python` (3.14), không có `psutil`. Dockerfile đã cài `psutil`; kiểm chứng 09/11/2026:
   `ok=True`, container bị xoá sạch.
@@ -85,18 +86,17 @@ Từ sandbox của Claude Code thường không resolve được domain này, n�
 (bước 0–8): `scripts/setup-chipyard.sh --verify` (`VERIFY_OK`; bước 8–9 của `build-setup.sh` chạy riêng sau với `--privileged`),
 `install-chipyard-config.sh` + `MinimalSoCConfig` bản 1.15.0, ORFS, cluster theo khối đủ 5 khối (`KẾT QUẢ: OK`).
 Sau đó: bước 9 FireMarshal (`--privileged`), flow `fpga/` Arty A7-100T ra bitstream (container tay cùng image/mount
-với khối vivado, `--net=host`), rồi qua job CHIA: `examples/fpga_smoke.py --clean` trên khối `vivado` ra `rc: 0`,
+với khối vivado, `--net=host`), rồi qua job CHIA: `examples/fpga_smoke.py --clean` (nay đã xoá) trên khối `vivado` ra `rc: 0`,
 11,1 phút, `.bit` 3 825 916 byte, WNS 0,129 / WHS −0,063 ns, `KẾT QUẢ: OK`; `chia down` sạch. Chưa có trên 1.15.0:
 các project cũ.
 
 **Đã chạy thật 15/11/2026** (project `soc-fmax-sky130`, M1): `scripts/fakeram_sky130.py` qua ORFS sky130hd tới place
 (10 macro của `MinimalSoCConfig`: Yosys, macro placement, PDN, OpenSTA). Kênh hẹp giữa macro và mép core cần cắt row
-trong halo khi tapcell (`PDN-0179`, xem `docs/fakeram-sky130.md`). `chia-up-blocks.py --verilator-slots 4` (4 sim song
+trong halo khi tapcell (`PDN-0179`, xem `docs/fakeram-sky130.md`). `fakeram_sky130.py` và tài liệu đã xoá khỏi `setup` 06/12/2026, còn trong lịch sử git. `chia-up-blocks.py --verilator-slots 4` (4 sim song
 song) và `ASIC_MEM=20g`.
 
 **Chưa chạy thử** (viết từ docs và mã nguồn CHIA):
 - `configs/cluster-lan.yaml`, `prepare-remote-worker.sh`, `check-remote-worker.sh`.
-- `examples/rtl_agent_loop.py`: mới qua `py_compile`, API đã đối chiếu với mã nguồn CHIA 2.0.1.
 - `scripts/setup-sky130-corners.sh` (05/12/2026): sandbox không tải được PDK (proxy chặn máy chủ ciel); cú pháp ciel 3.3.0 đã đối chiếu.
 - Phần linger trong `check-bazzite-env.sh` (thêm sau lần chạy script).
 - Tailscale/`tailnet:`, phương án Podman rootless.
@@ -243,10 +243,8 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
 
 1. (Xong 14/11/2026) `docs/reinstall.md` chạy hết trên Chipyard 1.15.0.
 2. (Xong 14/11/2026) FireMarshal bước 9 (`--privileged`), flow `fpga/` ra bitstream Arty A7-100T (tay và qua job CHIA).
-3. Mở project mới theo **Quy ước nhánh**, dùng cluster theo khối (`docs/cluster-blocks.md`), config kế thừa
-   `chipyard.MinimalSoCConfig` (nền mặc định cho mọi project).
+3. Mở project mới theo **Quy ước nhánh**, dùng cluster theo khối (`docs/cluster-blocks.md`) và `flow/` (khung
+   `flow/new.py`, ví dụ `projects/demo-alu/`).
 4. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại.
-5. Chạy thử `examples/rtl_agent_loop.py` (đang trỏ `/home/ray/chipyard` của image; muốn dùng Chipyard trên host thì
-   đổi sang `~/tools/chipyard` và resource `chipyard` của cluster theo khối).
-6. `litex-soc-mini` lên board Arty A7-100T: chạy lại baseline, chạy lệnh `board` trên cluster, rồi nạp + `board_uart.py` khi có board (cần đời board, udev, `dialout`).
-7. Khi có máy thứ hai: làm theo `docs/usage-remote.md`, kiểm chứng `cluster-lan.yaml`.
+5. `litex-soc-mini` lên board Arty A7-100T: chạy lại baseline, chạy lệnh `board` trên cluster, rồi nạp + `board_uart.py` khi có board (cần đời board, udev, `dialout`).
+6. Khi có máy thứ hai: làm theo `docs/usage-remote.md`, kiểm chứng `cluster-lan.yaml`.

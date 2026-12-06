@@ -29,7 +29,7 @@ Chi tiết xem mục "Quy ước nhánh" trong [CLAUDE.md](CLAUDE.md).
 Cài máy theo [docs/setup-bazzite.md](docs/setup-bazzite.md) (mục 1–4), rồi dùng **cluster theo khối**
 ([docs/cluster-blocks.md](docs/cluster-blocks.md)): đây là cách chạy chính cho mọi project. Chạy trên Chipyard gốc
 **1.15.0**, dựng theo [docs/reinstall.md](docs/reinstall.md); cả 5 khối đã chạy thật (14/11/2026), kể cả flow FPGA ra
-bitstream Arty A7-100T qua job CHIA. `configs/cluster-local.yaml` (Chipyard có sẵn trong image) giữ lại cho Hello World.
+bitstream Arty A7-100T. `configs/cluster-local.yaml` (Chipyard có sẵn trong image) giữ lại cho Hello World.
 
 Chạy flow với ví dụ ALU: bật cluster bằng `python scripts/chia-up-blocks.py --fpga --asic`, rồi làm theo mục "Chạy"
 của [projects/demo-alu/README.md](projects/demo-alu/README.md) (baseline khoảng 3–4 phút, agent 2 vòng 15–20 phút).
@@ -58,8 +58,6 @@ Hướng dẫn đủ ở đầu [flow/README.md](flow/README.md).
 - [docs/workflow-phases.md](docs/workflow-phases.md): khung chung cho mọi project: Simulate (bắt buộc) rồi rẽ sang FPGA và/hoặc ASIC; mục tiêu, tiêu chí vào/ra, quy tắc chung của từng pha.
 - [docs/cluster-blocks.md](docs/cluster-blocks.md): cluster theo khối bật/tắt được: Chipyard gốc (tag 1.15.0) mount từ host, Verilator, Claude Code, Vivado (FPGA), OpenROAD-flow-scripts (ASIC); dựng Chipyard, bật cluster, lỗi đã gặp.
 - [docs/reinstall.md](docs/reinstall.md): cài lại toàn bộ CHIA từ đầu với Chipyard gốc 1.15.0, từng bước (xoá, `chia_env`, Chipyard đủ 11 bước, ORFS, cluster).
-- [docs/chipyard-minimal-soc.md](docs/chipyard-minimal-soc.md): SoC nền tối giản `MinimalSoCConfig` (1 Rocket, L2 128 KiB) cho mọi project: cài vào Chipyard, build, kiểm tra, kế thừa. Spec: [docs/minimal-soc-config-spec.md](docs/minimal-soc-config-spec.md).
-- [docs/prompt-template.md](docs/prompt-template.md): template prompt để mở session Claude Code mới cho một project, kèm bước phỏng vấn để dựng prompt.
 
 ## Config
 
@@ -78,11 +76,7 @@ Hướng dẫn đủ ở đầu [flow/README.md](flow/README.md).
 - [scripts/setup-litex.sh](scripts/setup-litex.sh): cài LiteX (tag ghim) vào `~/tools/litex` cho khối litex.
 - [scripts/setup-sky130-corners.sh](scripts/setup-sky130-corners.sh): tải thư viện corner ss/ff của sky130 (chưa chạy thử).
 - [scripts/board_uart.py](scripts/board_uart.py): nghe UART của SoC trên board thật và chấm theo `project.yaml`.
-- [scripts/install-chipyard-config.sh](scripts/install-chipyard-config.sh): copy `chipyard/*.scala` (Config dùng chung, ví dụ `MinimalSoCConfig`) vào Chipyard, in `diff` và `sha256sum`, kiểm tra mixin theo package và tên lớp.
 
-## Chipyard
-
-- [chipyard/MinimalSoCConfig.scala](chipyard/MinimalSoCConfig.scala): SoC nền tối giản cho mọi project.
 
 ## Docker
 
@@ -91,11 +85,9 @@ Hướng dẫn đủ ở đầu [flow/README.md](flow/README.md).
 
 ## Ví dụ
 
-- [examples/rtl_agent_loop.py](examples/rtl_agent_loop.py): loop agent sửa RTL → build → mô phỏng song song → đưa lỗi vào prompt vòng sau.
 - [examples/blocks_smoke.py](examples/blocks_smoke.py): kiểm tra các khối đang bật của cluster theo khối (môi trường Chipyard, build Verilator, `vivado -version`, `openroad -version`).
 - [examples/litex_smoke.py](examples/litex_smoke.py): kiểm khối litex (sim SoC tới `litex>`, `--fpga` ra bitstream Arty).
-- [examples/fpga_smoke.py](examples/fpga_smoke.py): build bitstream Arty A7-100T (`RocketArty100TConfig`) bằng flow `fpga/` của Chipyard trên khối vivado, in WNS/WHS.
 
 ## Test
 
-- [tests/test_setup_chipyard.sh](tests/test_setup_chipyard.sh), [tests/test_install_chipyard_config.sh](tests/test_install_chipyard_config.sh): test hai script trên với Chipyard, `git`, `docker` giả, chạy được không cần máy thật: `bash tests/<file>`.
+- [tests/test_setup_chipyard.sh](tests/test_setup_chipyard.sh): test `setup-chipyard.sh` với Chipyard, `git`, `docker` giả, chạy được không cần máy thật: `bash tests/test_setup_chipyard.sh`.

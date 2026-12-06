@@ -168,7 +168,7 @@ Board sẽ mượn, **chưa chắc là Arty A7-100T**. Phần riêng của board
 Lõi nhỏ viết bằng Verilog (như PicoRV32) nằm ngoài Chipyard: không dùng được `ChiselBuildNode`, shell Arty,
 `uart_tsi`. Phải tự dựng top SoC, testbench Verilator, top FPGA và config ORFS; các khối cluster (`verilator`,
 `vivado`, `asic`, `claude`) vẫn dùng lại được, node CHIA viết riêng. Bộ nhớ trong ASIC cần chọn: RAM bằng flip-flop
-(giữ rất nhỏ) hoặc macro/fakeram ([fakeram-sky130.md](fakeram-sky130.md)).
+(giữ rất nhỏ) hoặc macro/fakeram (`docs/fakeram-sky130.md` của nhánh `project/soc-fmax-sky130`).
 
 ### PDK
 

@@ -244,15 +244,8 @@ refs = {cfg: n.build.chia_remote(n) for cfg, n in builds.items()}   # Ray xếp 
 
 ### 7.4. Loop mẫu trên cluster hai máy
 
-```bash
-cp ~/CHIA-workflow/examples/rtl_agent_loop.py ~/chia-hello-world/
-cd ~/chia-hello-world
-chia job submit --working-dir . -- python rtl_agent_loop.py --pin cy_remote   # sửa và build trên remote
-chia job submit --working-dir . -- python rtl_agent_loop.py --pin cy_head     # sửa và build trên head
-```
-
-Simulator được chạy trên cả 3 worker `verilator_run`. Loop mẫu **chưa được chạy thử**.
-Giải thích chi tiết từng bước: [usage-local.md mục 10](usage-local.md#10-loop-mẫu-agent-sửa-rtl-có-phản-hồi).
+Loop mẫu cũ `examples/rtl_agent_loop.py` đã xoá (06/12/2026). Muốn thử hai máy, ghim task của `flow/` qua resource
+riêng như mục 7.3.
 
 ## 8. Hai máy khác mạng: Tailscale
 

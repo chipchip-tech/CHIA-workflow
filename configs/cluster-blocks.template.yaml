@@ -5,7 +5,7 @@
 #   chipyard   chipyard        bật        đã chạy thật trên Chipyard 1.15.0 (blocks_smoke.py --clean, 14/11/2026)
 #   verilator  verilator_run   bật        đã chạy thật
 #   claude     claude_creds    bật        đã chạy thật (project rocket-fmax)
-#   vivado     vivado          tắt        --fpga; đã chạy thật trên 1.15.0 (examples/fpga_smoke.py --clean, 14/11/2026)
+#   vivado     vivado          tắt        --fpga; đã chạy thật trên 1.15.0 (14/11/2026); kiểm khối: examples/litex_smoke.py --fpga
 #   asic       asic            tắt        đã chạy thật    (--asic)
 #   litex      litex           tắt        --litex; image chia-litex + mount ~/tools/litex. chạy thật 01/12/2026.
 #                                         Bật cùng --fpga thì khối vivado mount thêm ~/tools/litex (chỉ đọc).
