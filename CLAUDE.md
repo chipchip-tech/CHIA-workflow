@@ -295,6 +295,8 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   `max_cycles` 2 triệu, `fail_patterns` thêm `BOOT FA`; boot ROM đọc bỏ một word (AR 52626: 3 cạnh SCK đầu không ra
   chân). Sandbox: Sim PASS 365 830 chu kỳ; vỏ board với STARTUPE2 giả nuốt 3 cạnh PASS, bỏ lần đọc bỏ thì FAIL (trước khi
   thêm `BOOT FA`, reset giữa chừng của testbench che lỗi). Phải chạy lại baseline (ROM, bộ chia SCK đổi). Chờ đời board.
+  **STA chỉ tt và tt + OCV (06/12/2026, người dùng chốt):** `asic.sta_lib_corners` mặc định `false`; ss/ff bật lại
+  bằng `true` khi có yêu cầu (code ss chỉ báo cáo setup vẫn giữ).
   Chưa: `chipyard`.
   **Khối litex (01/12/2026, chạy thật: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`, sim tới `litex>` 8 s, bitstream Arty 1,9 phút, WNS 0,605 / WHS 0,047 ns):** LiteX ở `~/tools/litex` như công cụ khác (`scripts/setup-litex.sh`: venv từ
   Python của image + `litex_setup.py` tag 2026.08, SHA trong `litex_frozen.py`); image `chia-litex` (`docker/litex-ray.Dockerfile`

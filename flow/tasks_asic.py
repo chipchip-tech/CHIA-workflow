@@ -58,12 +58,13 @@ def _lib_dir(cfg: dict) -> Path:
 
 
 def sta_corners(cfg: dict) -> list[tuple[str, str | None, float]]:
-    """(tên, .lib hoặc None = LIB_FILES của flow, derate): tt, tt + OCV, và mọi .lib corner thật có trên máy."""
+    """(tên, .lib hoặc None = LIB_FILES của flow, derate): tt, tt + OCV, và (asic.sta_lib_corners) mọi .lib corner thật
+    có trên máy. Từ 06/12/2026 mặc định chỉ tt và tt + OCV (người dùng chốt; ss/ff bật lại khi cần)."""
     a = cfg["asic"]
     out = [("tt", None, 0.0)]
     if a.get("ocv_derate"):
         out.append((f"tt_ocv{int(round(a['ocv_derate'] * 100))}", None, float(a["ocv_derate"])))
-    for lib in sorted(_lib_dir(cfg).glob(a["corner_glob"])):
+    for lib in (sorted(_lib_dir(cfg).glob(a["corner_glob"])) if a.get("sta_lib_corners") else []):
         out.append((lib.stem.replace(a["cell_prefix"], ""), str(lib), 0.0))
     return out
 

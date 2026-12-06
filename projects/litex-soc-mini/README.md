@@ -68,7 +68,8 @@ Thư viện trên máy driver (đã có từ bước kiểm macro):
 python scripts/chia-up-blocks.py --fpga --asic --litex
 ```
 
-Một lần, để STA có corner ss/ff (thêm 2 `.lib` vào ORFS trên host):
+Từ 06/12/2026 STA chỉ chạy tt và tt + OCV (`asic.sta_lib_corners` mặc định `false`). Khi cần lại corner ss/ff: đặt
+`sta_lib_corners: true` trong `asic` của `project.yaml` và chạy một lần (thêm 2 `.lib` vào ORFS trên host):
 
 ```bash
 scripts/setup-sky130-corners.sh

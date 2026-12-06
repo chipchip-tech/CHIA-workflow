@@ -60,7 +60,8 @@ Trình duyệt tự mở trang status. Flow chạy:
 - **FPGA** (khối vivado): synth + place & route out-of-context theo part khai báo, clock 10 ns; WNS/WHS, methodology,
   LUT/FF; chạy chính tb trên netlist sau route để lấy GLS và SAIF, ra công suất động.
 - **ASIC** (khối asic): synth → floorplan → place → CTS → route → GDS; sau `finish`, DRC KLayout, LVS, STA mỗi corner
-  và GLS ASIC chạy song song. STA đọc SPEF sau route; corner: tt, tt + OCV ±10 %, và mọi `.lib` ss/ff có trong
+  và GLS ASIC chạy song song. STA đọc SPEF sau route; corner: tt và tt + OCV ±10 %. Từ 06/12/2026 chỉ hai corner này
+  (người dùng chốt, ss/ff thêm lại khi có yêu cầu): `asic.sta_lib_corners: true` thì thêm mọi `.lib` ss/ff có trong
   `platforms/sky130hd/lib` (ORFS chỉ kèm tt; `scripts/setup-sky130-corners.sh` thêm `ss_100C_1v60` và `ff_n40C_1v95`
   qua ciel). Gate: hold ≥ 0 ở mọi corner; setup ≥ 0 ở mọi corner trừ các corner khớp `asic.sta_setup_report_only`
   (mặc định `ss_*`: setup chỉ báo cáo, hiện vàng trên trang status, ghi ở `sta_setup_ws_report_ns`). Người dùng chốt
@@ -344,6 +345,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `fpga.opts`, `fpga.sweep_opt` | tham số riêng cho hàm móc; opt được `sweep power` quét |
 | `fpga.fixed` | file `.v` trong `fpga/` agent không được sửa (ngoài `fpga_top.v`, `tb_*.v`) |
 | `asic.platform`, `asic.cell_prefix`, `asic.tt_lib`, `asic.corner_glob`, `asic.ocv_derate` | platform ORFS, thư viện tt cho GLS, `.lib` corner thật (nếu có), derate OCV |
+| `asic.sta_lib_corners` | `false` (mặc định từ 06/12/2026): STA chỉ tt và tt + OCV; `true`: thêm mọi `.lib` khớp `corner_glob` (ss/ff) |
 | `asic.sta_setup_report_only` | glob tên corner chỉ báo cáo setup, hold vẫn là gate (mặc định `["ss_*"]`; `[]` để ss chặn gate như chuẩn sign-off) |
 | `asic.gls_rand_seeds` | seed của các lần GLS ASIC với giá trị đầu ngẫu nhiên, ngoài 2 lần toàn 0 và toàn 1 (mặc định `[12345, 99999, 271828]`; Verilator 5.020 với seed nhỏ cho giá trị gần toàn 1) |
 | `asic.fixed_vars` | biến `config.mk` agent không được đổi (có `asic.sram_macro` thì thêm các biến gắn macro) |

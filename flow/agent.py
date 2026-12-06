@@ -746,9 +746,10 @@ def build_prompt(step: str, prj: Project, params: dict) -> str:
                          f"{fp['top']}, the bitstream is written, "),
            "corners": "setup and hold at tt" + (f" and tt with +/-{c['asic']['ocv_derate'] * 100:g} % OCV derate"
                                                 if c["asic"].get("ocv_derate") else "")
-                      + " and at the real corner libraries if installed; at corners matching "
-                      + (", ".join(c["asic"].get("sta_setup_report_only") or []) or "none")
-                      + " only hold is a gate, their setup slack is reported (it may be negative) and is not judged"}
+                      + ((" and at the real corner libraries if installed; at corners matching "
+                          + (", ".join(c["asic"].get("sta_setup_report_only") or []) or "none")
+                          + " only hold is a gate, their setup slack is reported (it may be negative) and is not judged")
+                         if c["asic"].get("sta_lib_corners") else "")}
     wrapper = c["agent"]["fpga_wrapper"] or ("The block is implemented out of context (no board wrapper, I/O "
                                              "unconstrained)." if ooc else "")
     fmt["fpga_wrapper"] = wrapper.format(**fmt)

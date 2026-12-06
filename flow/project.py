@@ -98,6 +98,7 @@ DEFAULTS = {
         "platform": "sky130hd",
         "cell_prefix": "sky130_fd_sc_hd__",
         "tt_lib": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "sta_lib_corners": False,       # true: STA thêm mọi .lib corner thật (corner_glob, ví dụ ss/ff); false: chỉ tt, tt + OCV
         "corner_glob": "sky130_fd_sc_hd__[sf][sf]_*.lib",   # .lib corner thật (nếu có trong platforms/<p>/lib)
         "ocv_derate": 0.10,             # corner tt + OCV ±x (gate setup chính của tt)
         "sta_setup_report_only": ["ss_*"],  # corner (glob theo tên) chỉ báo cáo setup, không chặn gate; hold vẫn chặn.
