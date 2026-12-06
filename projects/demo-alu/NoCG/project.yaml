@@ -1,0 +1,11 @@
+# project.yaml - khai báo project cho flow/ (demo ALU không clock gating). Xem flow/README.md.
+extends: ../common/alu.yaml
+dut: NoCG_alu
+title: 8-bit ALU, registers with clock enable (no clock gating)
+
+fpga:
+  variants:
+    rtl: {replace: {}, synth: [], note: RTL as is (registers with clock enable)}
+
+agent:
+  variant: "This variant: registers use ordinary clock enables (feedback mux), no clock gating."

@@ -36,7 +36,7 @@ Từ sandbox của Claude Code thường không resolve được domain này, n�
   `~/tools/Xilinx`, `~/.claude`, Miniforge và thiết lập hệ thống (docker, sshd, linger, `.bashrc`).
   Cache của `rocket-fmax` đã mất.
 - Bố cục: mọi công cụ trong `~/tools`: `chipyard/` (Chipyard gốc `ucb-bar/chipyard`, ghim tag **1.15.0**, nhánh
-  cục bộ `local-1.15.0`), `OpenROAD-flow-scripts/` (chép từ image `chia-orfs`), `Xilinx/2025.1/`. Sửa tay trên host,
+  cục bộ `local-1.15.0`), `OpenROAD-flow-scripts/` (chép từ image `chia-orfs`), `Xilinx/2025.1/`, `litex/` (từ 01/12/2026, `scripts/setup-litex.sh`). Sửa tay trên host,
   build trong container (`docs/cluster-blocks.md`).
 - **14/11/2026: bỏ fork RISCVTutorial (Chipyard 1.10.0), chuyển sang Chipyard gốc 1.15.0** và giữ cố định ở bản đó
   (đồng bộ tiếp là việc riêng). Dựng lại toàn bộ CHIA từ đầu theo `docs/reinstall.md`: **xong cả 8 bước**, IP LAN lúc
@@ -97,6 +97,7 @@ song) và `ASIC_MEM=20g`.
 **Chưa chạy thử** (viết từ docs và mã nguồn CHIA):
 - `configs/cluster-lan.yaml`, `prepare-remote-worker.sh`, `check-remote-worker.sh`.
 - `examples/rtl_agent_loop.py`: mới qua `py_compile`, API đã đối chiếu với mã nguồn CHIA 2.0.1.
+- `scripts/setup-sky130-corners.sh` (05/12/2026): sandbox không tải được PDK (proxy chặn máy chủ ciel); cú pháp ciel 3.3.0 đã đối chiếu.
 - Phần linger trong `check-bazzite-env.sh` (thêm sau lần chạy script).
 - Tailscale/`tailnet:`, phương án Podman rootless.
 
@@ -172,6 +173,9 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
 - Ray kiểm phiên bản Python của worker khớp head tới **bản vá** (3.10.19 ≠ 3.10.22 là lỗi).
 - `DockerConfig.pull_before_run: false` để dùng image tự build tại máy.
 - `chia job logs -f` có thể ngắt kết nối mà job vẫn chạy; dừng job bằng `chia job stop <id>`.
+- Ray đặt `OMP_NUM_THREADS=1` trong task, và GNU `nproc` tôn trọng biến này: công cụ tự dò số lõi bằng `nproc` (ORFS
+  `NUM_CORES`) chỉ chạy 1 luồng. Phát hiện 04/12/2026 (route litex-soc-mini `openroad -threads 1`); `flow/` giờ truyền
+  `NUM_CORES` rõ ràng (mặc định 1/5 số CPU container thấy, `asic.num_cores` để ghi đè). Mọi số thời gian ASIC trước ngày này là 1 luồng.
 
 ## Quy ước làm việc
 
@@ -189,7 +193,7 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
 | Nhánh | Chứa gì | Ghi chú |
 |---|---|---|
 | `main` | Bản ổn định | **Hạn chế đụng.** Chỉ nhận merge từ `setup` qua PR, khi người dùng yêu cầu. |
-| `setup` | Tài liệu, config, script chung, `CLAUDE.md` | Sửa phần dùng chung cho mọi project ở đây. |
+| `setup` | Tài liệu, config, script chung, `flow/`, ví dụ `projects/demo-alu/`, `CLAUDE.md` | Sửa phần dùng chung cho mọi project ở đây (riêng `flow/` và `demo-alu`: sửa ở `demo`, đồng bộ sang). |
 | `project/<tên>` | Một project, code nằm trong `projects/<tên>/` | Tách từ `setup`. Tên viết thường, nối bằng `-`. |
 
 - Mở project mới: `git checkout -b project/<tên> origin/setup`, rồi tạo `projects/<tên>/`
@@ -215,6 +219,25 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   và chuyển nó sang 1.15.0 trước.
 - `project/soc-fmax-sky130` (mở 15/11/2026, Chipyard 1.15.0): loop agent tối ưu Fmax cả SoC `MinimalSoCConfig`
   (`DigitalTop`) trên sky130hd đo bằng ORFS sau place, fakeram, bậc chu kỳ 10 → 5 ns; chi tiết trong nhánh đó.
+- Nhánh `demo` (mở 20/11/2026): demo flow Sim → FPGA → ASIC có agent, phạm vi ở `docs/demo-task.md`. Code điều phối dùng
+  chung ở `flow/` (lệnh `python flow/run.py projects/<tên> baseline|agent|sweep|board ...`, mỗi project khai báo
+  `project.yaml`). Project: `projects/demo-alu/` (ALU 8 bit, NoCG và CG), `projects/ascon-core/`, `projects/litex-soc/`,
+  `projects/litex-soc-mini/` (SoC LiteX, boot SPI flash, macro SRAM, board Arty A7-100T).
+  **Đồng bộ sang `setup` (06/12/2026, người dùng chốt):** mọi thứ ngoài `projects/` cộng thêm `projects/demo-alu/` (ví dụ
+  mẫu của `flow/`) được chép từ `demo` sang `setup` rồi lên `main`. Đây là ngoại lệ của quy ước "project ở nhánh riêng".
+  `demo` vẫn là nơi phát triển: sửa ở `demo`, đồng bộ sang `setup` mỗi lần đưa lên `main`. `ascon-core`, `litex-soc`,
+  `litex-soc-mini`, `report` chỉ có ở `demo`. Lịch sử chạy, số liệu, bẫy và
+  quyết định của người dùng nằm trong `CLAUDE.md` của từng thư mục (`flow/CLAUDE.md` có các luật chung đã chốt); đọc
+  file đó trước khi sửa project hoặc `flow/`.
+  Chạy `chia-up-blocks.py` phải trong `chia_env` (env `base` không có lệnh `chia`).
+  **Khối litex (01/12/2026, chạy thật: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`, sim tới `litex>` 8 s, bitstream Arty 1,9 phút, WNS 0,605 / WHS 0,047 ns):** LiteX ở `~/tools/litex` như công cụ khác (`scripts/setup-litex.sh`: venv từ
+  Python của image + `litex_setup.py` tag 2026.08, SHA trong `litex_frozen.py`); image `chia-litex` (`docker/litex-ray.Dockerfile`
+  = `chia-chisel-build` + Verilator 5.020 + GCC RISC-V apt) chỉ chứa công cụ; `chia-up-blocks.py --litex` mount
+  `~/tools/litex` (cùng `--fpga` thì khối vivado mount chỉ đọc vì tcl LiteX trỏ vào đó); `examples/litex_smoke.py` (sim tới
+  `litex>`, `--fpga` ra bitstream Arty). GCC RISC-V 10.2 của apt build được BIOS. Chưa nạp board. Chi tiết `docs/cluster-blocks.md` mục 6.
+  **Từ 24/11/2026 chia 2 session trên nhánh `demo`:** session làm việc (củng cố demo ALU, sửa mọi thứ trừ `report/`) và
+  session slide (chỉ sửa `projects/report/**`, chuyển từ `projects/demo-alu/report/` ngày 28/11/2026; brief ở `projects/report/REPORT.md`, 4 deck tiếng Anh `projects/report/guides/`).
+  Báo cáo cũ `ProgressReport_22-11.pptx`, `Draft_22-11-2026.docx` đã xoá khỏi nhánh (còn trong lịch sử git).
 
 ## Việc tiếp theo (gợi ý)
 
@@ -225,4 +248,5 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
 4. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại.
 5. Chạy thử `examples/rtl_agent_loop.py` (đang trỏ `/home/ray/chipyard` của image; muốn dùng Chipyard trên host thì
    đổi sang `~/tools/chipyard` và resource `chipyard` của cluster theo khối).
-6. Khi có máy thứ hai: làm theo `docs/usage-remote.md`, kiểm chứng `cluster-lan.yaml`.
+6. `litex-soc-mini` lên board Arty A7-100T: chạy lại baseline, chạy lệnh `board` trên cluster, rồi nạp + `board_uart.py` khi có board (cần đời board, udev, `dialout`).
+7. Khi có máy thứ hai: làm theo `docs/usage-remote.md`, kiểm chứng `cluster-lan.yaml`.

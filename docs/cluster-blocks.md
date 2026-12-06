@@ -1,4 +1,4 @@
-# Cluster theo khối: Chipyard + Verilator + Vivado + ASIC
+# Cluster theo khối: Chipyard + Verilator + Vivado + ASIC + LiteX
 
 Cluster CHIA một máy gồm các khối bật/tắt được. Dùng chung cho mọi project từ nay về sau.
 Mọi công cụ nằm trong `~/tools` trên host và được mount vào container, nên sửa tay bằng editor được:
@@ -7,7 +7,8 @@ Mọi công cụ nằm trong `~/tools` trên host và được mount vào contai
 ~/tools/
 ├── chipyard/                 Chipyard gốc, tag 1.15.0 (khối chipyard, vivado); toolchain + build nằm trong đây
 ├── OpenROAD-flow-scripts/    ORFS chép từ image chia-orfs (khối asic)
-└── Xilinx/2025.1/            Vivado (khối vivado, mount chỉ đọc)
+├── Xilinx/2025.1/            Vivado (khối vivado, mount chỉ đọc)
+└── litex/                    LiteX: các repo của litex_setup.py + venv .venv (khối litex; khối vivado chỉ đọc)
 ```
 
 | Khối | Resource | Image | Mặc định | Trạng thái |
@@ -17,6 +18,7 @@ Mọi công cụ nằm trong `~/tools` trên host và được mount vào contai
 | `claude` | `claude_creds` | `chia-claude-code` + mount Chipyard **chỉ đọc** | bật (`--no-claude` để tắt) | ✅ (project rocket-fmax); mount Chipyard thêm 15/11/2026, chưa chạy thật |
 | `vivado` | `vivado` | `chia-chisel-build` + mount Chipyard + `~/tools/Xilinx` | tắt (`--fpga`) | ✅ 1.15.0: `vivado v2025.1` trong worker; flow `fpga/` Arty A7-100T ra bitstream trong cùng image (mục 4, 14/11/2026) |
 | `asic` | `asic` | `chia-orfs` tự build + mount `~/tools/OpenROAD-flow-scripts` | tắt (`--asic`) | ✅ `blocks_smoke.py` thấy openroad/yosys, `flow_writable` (08/11/2026) |
+| `litex` | `litex` | `chia-litex` tự build (`chia-chisel-build` + Verilator, GCC RISC-V) + mount `~/tools/litex` | tắt (`--litex`) | ✅ chạy thật 01/12/2026: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK` (mục 6) |
 
 File liên quan:
 
@@ -27,6 +29,8 @@ File liên quan:
 - `docker/orfs-ray.Dockerfile`: image cho khối asic.
 - `scripts/setup-orfs.sh`: chép ORFS từ image ra `~/tools` để sửa tay.
 - `examples/blocks_smoke.py`: kiểm tra các khối đang bật.
+- `docker/litex-ray.Dockerfile`, `scripts/setup-litex.sh`, `examples/litex_smoke.py`: image, dựng `~/tools/litex` và smoke
+  test của khối litex (mục 6).
 
 ## 1. Dựng Chipyard
 
@@ -190,6 +194,81 @@ Script `docker cp` cả `/OpenROAD-flow-scripts` của image ra `~/tools/OpenROA
 `git init` thư mục `flow/` để theo dõi thay đổi tay. `--verify` chạy flow mẫu `nangate45/gcd` và
 cần thấy `VERIFY_OK`. Khối asic mount thư mục này đè lên `/OpenROAD-flow-scripts` và chạy bằng UID
 của host (image ORFS mặc định là root), nên kết quả trong `flow/results` sửa/xoá được trên host.
+
+## 6. Khối litex (LiteX, tuỳ chọn)
+
+[LiteX](https://github.com/enjoy-digital/litex) dựng SoC bằng Python (Migen): CPU (VexRiscv, PicoRV32, Rocket...),
+bus, UART, DRAM, rồi xuất Verilog, BIOS và project Vivado cho board có trong `litex-boards` (có Arty A7). Khối này là
+lựa chọn thứ hai bên cạnh Chipyard để sinh SoC; hai khối độc lập (khối litex không cần Chipyard).
+
+Bố cục giống ORFS: image chỉ chứa công cụ hệ thống, LiteX nằm trên host ở `~/tools/litex` và được mount vào.
+
+**Bước 1: build image** (khoảng 10-20 phút, phần lớn là compile Verilator):
+
+```bash
+cd ~/CHIA-workflow && docker build -t chia-litex:latest -f docker/litex-ray.Dockerfile docker
+```
+
+Image dựng FROM `ghcr.io/ucb-bar/chia-chisel-build:latest` (image của khối chipyard/vivado), nên Ray và Python khớp head
+như khối chipyard. Thêm Verilator 5.020 build từ nguồn (`--build-arg VERILATOR_TAG`; bản apt của Ubuntu 22.04 là 4.038,
+quá cũ cho `litex_sim`), `gcc-riscv64-unknown-elf` từ apt (cách `litex_setup.py --gcc=riscv` làm trên Ubuntu),
+`libevent-dev`, `libjson-c-dev`.
+
+**Bước 2: dựng LiteX vào `~/tools/litex`** (khoảng 3-5 phút, 1 GB; cần mạng tới `github.com` và `git.m-labs.hk`, nơi
+chứa migen):
+
+```bash
+cd ~/CHIA-workflow && scripts/setup-litex.sh --verify
+```
+
+Script chạy trong container `chia-litex` bằng UID của host: tạo venv `~/tools/litex/.venv` từ Python của image (cùng
+Python với Ray worker) + `meson`, `ninja`, rồi quy trình chính thức `litex_setup.py --init --install --config=standard
+--tag=2026.08` (clone repo vào `~/tools/litex`, cài editable vào venv), ghi SHA từng repo vào `litex_frozen.py`
+(`litex_setup.py --freeze`). Repo có tag (litex, litedram, litex-boards...) đứng ở tag; repo `pythondata-*` lấy HEAD lúc
+chạy, và `litex_setup.py` tự cập nhật chính nó cùng danh sách repo từ nhánh master (hành vi của script gốc), nên
+`litex_frozen.py` là bản ghi chính xác. Đổi bản: `--tag`. `--verify` chạy `litex_sim` VexRiscv tới dấu nhắc BIOS và in
+`VERIFY_OK`. Dựng lại: xoá `~/tools/litex` rồi chạy lại.
+
+**Bước 3: bật cluster và smoke test:**
+
+```bash
+python scripts/chia-up-blocks.py --litex --fpga
+```
+
+```bash
+cd ~/CHIA-workflow/examples && chia job submit --working-dir . -- python litex_smoke.py --fpga
+```
+
+- Khối litex mount `~/tools/litex` cùng đường dẫn thật và đặt `LITEX_DIR`; task gọi `$LITEX_DIR/.venv/bin/python` (Ray
+  worker vẫn chạy Python của image). Bật cùng `--fpga` thì khối vivado mount thêm `~/tools/litex` chỉ đọc: file tcl
+  LiteX sinh ra trỏ thẳng tới Verilog CPU trong `~/tools/litex/pythondata-cpu-*`.
+- Bỏ `--fpga` (ở cả hai lệnh) nếu chỉ kiểm mô phỏng.
+- `litex_smoke.py`: probe (phiên bản, SHA), `litex_sim --cpu-type=vexriscv` (BIOS không tự thoát: task đọc log tới dấu
+  nhắc `litex>` rồi dừng), `--fpga`: xuất project Arty A7-100T (`litex_boards.targets.digilent_arty --build
+  --no-compile-gateware`: BIOS biên dịch vào ROM, chưa chạy Vivado; `--no-compile` thì ROM rỗng) ở khối litex, rồi khối
+  vivado chạy `build_digilent_arty.sh` do LiteX sinh. Kết quả trong `~/chia_demo/litex-smoke/<thời điểm>/`. Xong khi in
+  `KẾT QUẢ: OK`.
+
+**Chạy thật trên máy người dùng (01/12/2026):** build image, `setup-litex.sh --verify`, `chia-up-blocks.py --fpga --asic
+--litex` (6 khối lên), rồi `litex_smoke.py --fpga` qua job CHIA ra `KẾT QUẢ: OK`:
+
+| Bước | Kết quả |
+|---|---|
+| probe | Python 3.10.19 (venv), GCC RISC-V 10.2.0, Verilator 5.020, meson 1.12.1, tag 2026.08 (litex `b6ae9e0`, litex-boards `e430792`, vexriscv `642ecfe`, migen `4c2ae8d`) |
+| sim | VexRiscv, ROM 128 KiB, SRAM 8 KiB, BIOS CRC passed, tới `litex>` sau 8 s |
+| xuất Arty A7-100T | rc 0, ROM 7 355 từ BIOS |
+| bitstream (khối vivado, Vivado 2025.1) | rc 0, 1,9 phút, `.bit` 3 825 914 byte, WNS 0,605 ns, WHS 0,047 ns |
+
+GCC 10.2 của apt (Ubuntu 22.04) build được BIOS. Chưa: nạp bitstream lên board thật.
+
+Khối litex còn chạy bước gen của `flow/` cho project SoC (`soc.framework: litex`, ví dụ `projects/litex-soc/` ở nhánh `demo`; xem
+`flow/README.md` mục SoC).
+
+Trước đó, trong sandbox (Ubuntu 24.04, Python 3.13, Verilator
+5.020, GCC 13.2; `docker` giả chạy lệnh tại chỗ; migen lấy từ mirror GitHub vì sandbox chặn `git.m-labs.hk`):
+`setup-litex.sh --verify` chạy hết (3 phút, `VERIFY_OK`, BIOS boot tới `litex>`), `litex_smoke.py --fpga` với Vivado
+giả ra `KẾT QUẢ: OK` (sim 19 s, ROM 7 067 từ BIOS, tcl trỏ vào `LITEX_DIR`). Trên máy người dùng image là Ubuntu 22.04
+(GCC RISC-V 10.2 của apt): khác sandbox ở bản GCC.
 
 ## Lỗi đã gặp
 

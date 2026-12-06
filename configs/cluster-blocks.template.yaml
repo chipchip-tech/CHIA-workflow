@@ -7,6 +7,8 @@
 #   claude     claude_creds    bật        đã chạy thật (project rocket-fmax)
 #   vivado     vivado          tắt        --fpga; đã chạy thật trên 1.15.0 (examples/fpga_smoke.py --clean, 14/11/2026)
 #   asic       asic            tắt        đã chạy thật    (--asic)
+#   litex      litex           tắt        --litex; image chia-litex + mount ~/tools/litex. chạy thật 01/12/2026.
+#                                         Bật cùng --fpga thì khối vivado mount thêm ~/tools/litex (chỉ đọc).
 #
 # Biến môi trường (chia-up-blocks.py đặt giá trị mặc định nếu thiếu):
 #   THIS_MACHINE    IP LAN của máy (tự dò)
@@ -17,6 +19,7 @@
 #   XILINX_DIR      thư mục cài Xilinx, mặc định ~/tools/Xilinx
 #   VIVADO_VERSION  thư mục phiên bản trong XILINX_DIR (ví dụ 2025.1)
 #   ASIC_MEM        giới hạn RAM của container asic (docker --memory), mặc định 12g
+#   LITEX_DIR       LiteX dựng trên host (scripts/setup-litex.sh), mặc định ~/tools/litex
 #   WORK_DIR        thư mục làm việc chung, mount cùng đường dẫn thật vào MỌI khối (ghi được), mặc định
 #                   ~/chia_demo. Loop ghi file lớn (VCD, bitstream, GDS, báo cáo) và file agent sửa vào đây.
 #
@@ -144,6 +147,26 @@ available_node_types:
                 - "-e HOME=/tmp"
                 - "-v ${ORFS_DIR}:/OpenROAD-flow-scripts:z"
                 - "-v ${CHIPYARD_FORK}:${CHIPYARD_FORK}:z"
+                - "-v ${WORK_DIR}:${WORK_DIR}:z"
+
+    # --- Khối litex (tuỳ chọn): sinh SoC bằng LiteX (Verilog, BIOS, project Vivado) và chạy litex_sim. ---
+    # Image chia-litex (docker/litex-ray.Dockerfile) chỉ có Verilator, GCC RISC-V và thư viện; LiteX (mã nguồn + venv
+    # .venv) nằm trên host ở ${LITEX_DIR} (scripts/setup-litex.sh), mount cùng đường dẫn thật. Task gọi
+    # $LITEX_DIR/.venv/bin/python; Ray worker vẫn chạy Python của image. Không cần Chipyard.
+    litex:
+        resources: {"litex": 1}
+        num_workers: 0
+        compatible_ips: ["${THIS_MACHINE}"]
+        worker_setup_commands:
+            - "export LITEX_DIR=${LITEX_DIR}"
+            - "export PATH=/usr/local/bin:/home/ray/anaconda3/bin:$PATH"
+        docker:
+            image: "chia-litex:latest"
+            container_name: "chia-litex-${USER}"
+            pull_before_run: false
+            run_options:
+                - --shm-size=4gb
+                - "-v ${LITEX_DIR}:${LITEX_DIR}:z"
                 - "-v ${WORK_DIR}:${WORK_DIR}:z"
 
 head_env_commands: ["source ~/.bashrc && conda activate chia_env"]
