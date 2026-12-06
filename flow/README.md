@@ -200,7 +200,7 @@ soc:
   - GLS ASIC: thêm model Verilog của macro (bản chép tắt `VERBOSE`).
 - Agent cho SoC: xem Bước 3. Chưa có: sweep FPGA cho SoC (từ chối project SoC), `soc.framework: chipyard`. Sweep ASIC
   chạy được với SoC (lấy RTL từ baseline).
-- Board (06/12/2026, lệnh `board`, thử trong sandbox, **chưa chạy trên cluster, chưa nạp board**): SoC LiteX boot từ SPI
+- Board (06/12/2026, lệnh `board`; chạy thật trên cluster với litex-soc-mini, `KẾT QUẢ: OK`; **chưa nạp board**): SoC LiteX boot từ SPI
   flash lên Arty A7-100T. Bước FPGA của baseline/agent vẫn out-of-context; `flow/board.py` gen lại SoC từ `project.yaml`
   rồi dựng vỏ của kit `kit/soc/board/arty_a7_100t/` trên khối vivado:
   - `fpga_top.v`: khác vỏ ALU ở chỗ SoC tự kiểm bằng CPU + firmware qua UART, nên vỏ chỉ nối chân (ALU không có đường

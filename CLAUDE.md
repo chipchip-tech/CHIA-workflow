@@ -295,7 +295,9 @@ Kiểm chứng khi chạy thật (project `rocket-fmax`, 25/10/2026):
   `max_cycles` 2 triệu, `fail_patterns` thêm `BOOT FA`; boot ROM đọc bỏ một word (AR 52626: 3 cạnh SCK đầu không ra
   chân). Sandbox: Sim PASS 365 830 chu kỳ; vỏ board với STARTUPE2 giả nuốt 3 cạnh PASS, bỏ lần đọc bỏ thì FAIL (trước khi
   thêm `BOOT FA`, reset giữa chừng của testbench che lỗi). Baseline chạy lại 06/12/2026 (`baseline-20261206-113426`,
-  **`KẾT QUẢ: OK`**, 44,8 phút, chỉ STA tt + tt OCV; Sim 357 846 chu kỳ; `REPORT.md` mục 10). Lệnh `board` đang chạy lần đầu. Chờ đời board.
+  **`KẾT QUẢ: OK`**, 44,8 phút, chỉ STA tt + tt OCV; Sim 357 846 chu kỳ; `REPORT.md` mục 10). Lệnh `board` chạy thật 06/12/2026 (`board-20261206-122745`, **`KẾT QUẢ: OK`**: WNS 1,123 / WHS 0,024 ns, slack SPI ra 2,191 /
+  vào 3,434 ns, bitstream nén 718 855 byte, `.mcs` có `fw.bin` ở 0x400000, GLS vỏ board PASS; `check_timing` báo
+  `partial_input_delay` ở `qspi_dq1`, giải thích trong README project). Chưa nạp board; chờ đời board.
   **STA chỉ tt và tt + OCV (06/12/2026, người dùng chốt):** `asic.sta_lib_corners` mặc định `false`; ss/ff bật lại
   bằng `true` khi có yêu cầu (code ss chỉ báo cáo setup vẫn giữ).
   Chưa: `chipyard`.

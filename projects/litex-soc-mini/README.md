@@ -123,6 +123,14 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Trạng thái
 
+- 06/12/2026 12:27, lệnh `board` lần đầu trên cluster (`board-20261206-122745`): **`KẾT QUẢ: OK`**, khoảng 3 phút.
+  Vivado 2025.1 toàn chip với chân Arty: WNS 1,123 / WHS 0,024 ns (đường xấu nhất trong register file VexRiscv), LUT 1 626,
+  FF 1 455 (+27 so với OOC: bộ đếm nhịp tim), methodology chỉ SYNTH-6 (Warning), 0 critical warning. SPI: CS → pad 5,809 ns
+  (giới hạn 8, slack 2,191), pad MISO → flop 2,535 ns (giới hạn 6, slack 3,434). Bitstream nén 718 855 byte (0x0–0xAF77F),
+  `write_cfgmem` nhận `fw.bin` ở 0x400000–0x40059F. GLS `tb_board.v` trên netlist sau route PASS (84 s). `check_timing`
+  báo `partial_input_delay` (HIGH) ở `qspi_dq1`: chân này chỉ có ràng buộc max (pad → flop), không có min/hold. Hold ở đây do
+  giao thức giữ (MISO lấy mẫu sau cạnh xuống SCK 4 chu kỳ sys); chưa thêm `set_min_delay` vì với cổng không clock Vivado tính cả
+  trễ cây clock đích, dễ ra vi phạm hold giả. Chưa nạp board.
 - 06/12/2026 11:34, baseline sau phần A của board (`baseline-20261206-113426`): **`KẾT QUẢ: OK`**, 44,8 phút. Sim PASS
   357 846 chu kỳ, FPGA WNS 0,874 ns, P động SAIF 16,486 mW, ASIC STA tt 1,952 / tt + OCV 1,171 ns, DRC/LVS sạch, GLS
   PASS. Bảng so với 05/12: `REPORT.md` mục 10.
