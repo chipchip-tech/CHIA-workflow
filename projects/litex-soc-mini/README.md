@@ -123,6 +123,9 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Trạng thái
 
+- 06/12/2026 11:34, baseline sau phần A của board (`baseline-20261206-113426`): **`KẾT QUẢ: OK`**, 44,8 phút. Sim PASS
+  357 846 chu kỳ, FPGA WNS 0,874 ns, P động SAIF 16,486 mW, ASIC STA tt 1,952 / tt + OCV 1,171 ns, DRC/LVS sạch, GLS
+  PASS. Bảng so với 05/12: `REPORT.md` mục 10.
 - 06/12/2026, chuẩn bị board (thử trong sandbox, **chưa chạy trên cluster**; ROM và bộ chia SCK đổi nên phải chạy lại
   baseline, số cũ không so trực tiếp): boot ROM đọc bỏ một word, ảnh firmware ở 4 MiB (`flash_offset`), SCK 25 → 12,5 MHz,
   `max_cycles` 1 → 2 triệu, `fail_patterns` thêm `BOOT FA`, chờ UART RX tối đa 4 triệu vòng (trước 5 000). Sim PASS 365 830

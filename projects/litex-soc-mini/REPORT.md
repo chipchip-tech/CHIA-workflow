@@ -283,3 +283,25 @@ Ghi chú:
 - Số FPGA giữa các vòng giờ chỉ do phần cứng: SAIF chạy cùng một tải cố định ở mọi vòng.
 - fpga-r0 và asic-r0 bị đo lại vô ích (khoảng 46 phút, trùng từng số baseline) vì lỗi băm RTL bỏ sót một dòng giờ gen
   của LiteX; đã sửa sau lần chạy này. Không tính phần đó, agent mất khoảng 90 phút.
+
+## 10. Baseline chuẩn bị board (06/12/2026)
+
+`baseline-20261206-113426`, **`KẾT QUẢ: OK`**, 44,8 phút, 15 task CHIA. Khác lần 05/12: boot ROM đọc bỏ một word
+(AR 52626), ảnh firmware ở 4 MiB trong flash, SCK 25 → 12,5 MHz, STA chỉ tt và tt + OCV ±10 % (người dùng chốt; ss/ff
+bật lại bằng `asic.sta_lib_corners`). Agent chưa chạy lại trên baseline này.
+
+| | 05/12 (`baseline-20261205-221405`) | 06/12 (`baseline-20261206-113426`) |
+|---|---|---|
+| Sim | PASS, 264 180 chu kỳ | PASS, 357 846 chu kỳ (chép ảnh chậm gấp đôi) |
+| Coverage line / branch | 665/961 · 621/838 | 665/961 · 622/838 |
+| FPGA OOC 100 MHz: WNS / WHS | 0,79 / – ns | 0,874 / 0,083 ns |
+| LUT / FF | 1 638 / 1 428 | 1 638 / 1 428 |
+| P động SAIF (tải cố định) | 18,154 mW | 16,486 mW (SCK chậm, ít hoạt động mỗi chu kỳ) |
+| ASIC cell / die | 738 605 / 1 757 400 µm² | 738 586 / 1 756 130 µm² |
+| Công suất ASIC | 36,16 mW | 36,262 mW |
+| STA tt setup / hold | 1,89 / 0,257 ns | 1,952 / 0,245 ns |
+| STA tt + OCV setup / hold | 1,32 / 0,069 ns | 1,171 / 0,056 ns |
+| STA ss, ff | ss setup −4,25 ns (chỉ báo cáo), ff đạt | không chạy |
+| Route / LVS | 8,4 / 29 phút | 9,1 / 29,5 phút |
+
+DRC precheck sạch, LVS hộp đen khớp, antenna 0, GLS FPGA và ASIC PASS. LVS vẫn là bước dài nhất (66 % thời gian).
