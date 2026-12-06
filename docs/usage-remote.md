@@ -293,19 +293,4 @@ cần lưu ý trên Bazzite:
 
 ## 10. Lỗi hay gặp
 
-Các lỗi chung (resource, timeout của LLM, `Ctrl+C`,...) có trong
-[usage-local.md mục 11](usage-local.md#11-lỗi-hay-gặp). Dưới đây là các lỗi riêng của
-cluster nhiều máy:
-
-| Triệu chứng | Nguyên nhân / cách sửa |
-|---|---|
-| `chia up` treo ở `Waiting for SSH to worker <REMOTE_IP>` | Chưa `ssh-copy-id`, `ssh-agent` chưa có key, sai `REMOTE_USER`, hoặc sshd trên remote chưa bật |
-| `'docker' not found in login-shell PATH` trên remote | Docker chưa cài, hoặc chỉ có trong PATH của shell tương tác |
-| `permission denied ... docker.sock` trên remote | User chưa vào group `docker`, hoặc chưa đăng nhập lại |
-| Worker remote báo `Failed to connect to GCS at <HEAD_IP>:6379` | Firewall head chặn remote (mục 3), hoặc `HEAD_IP` là IP mà remote không tới được (ví dụ IP Docker bridge) |
-| Node remote lúc có lúc không trong `chia status`, task treo khi lấy kết quả | Thiếu chiều head → remote: mở firewall trên remote cho IP head |
-| Agent báo không kết nối được `http://<ip>:8000/...` | Firewall chặn cổng tool server giữa hai máy |
-| LLM sửa RTL nhưng bản build không có thay đổi | Tool và build chạy ở hai container chipyard khác nhau. Ghim bằng `cy_head`/`cy_remote` (mục 7.1) |
-| Ray head không lên, cổng 6379 đang bị chiếm | Mỗi máy chỉ chạy được một head. `chia down` cluster cũ trước (ví dụ `cluster-local.yaml`) |
-| Pull image trên remote timeout | Tăng `pull_timeout`, hoặc chạy `docker pull` trước trên remote |
-| Dữ liệu chuyển chậm qua Tailscale | Ghim build và simulate trên cùng máy (mục 7.3) |
+Xem [troubleshooting.md](troubleshooting.md) mục 5.

@@ -101,34 +101,10 @@ song) và `ASIC_MEM=20g`.
 - Phần linger trong `check-bazzite-env.sh` (thêm sau lần chạy script).
 - Tailscale/`tailnet:`, phương án Podman rootless.
 
-## Các lỗi đã gặp trên Bazzite và cách sửa
+## Các lỗi đã gặp
 
-1. **Ray head chết ngay sau `chia up`**, dù CHIA vẫn in `Head node ready`. Worker báo
-   `Failed to connect to GCS at 192.168.1.3:6379`. Nguyên nhân: systemd-logind tắt mọi
-   tiến trình của phiên SSH khi phiên đóng. Sửa: chạy `loginctl enable-linger $USER`, rồi
-   thêm `systemd-run --user --scope --quiet` trước `ray start --head ...` trong
-   `head_start_ray_commands`. Worker trong container thì không bị ảnh hưởng.
-2. **YAML lỗi `expected ',' or ']', but got '{'`** ở `cluster-opencode.yaml` gốc vì
-   `compatible_ips: [${THIS_MACHINE}]` thiếu dấu nháy. Sửa: gộp worker opencode vào
-   `cluster.yaml` và viết `compatible_ips: ["${THIS_MACHINE}"]`.
-3. **`OpenCodeLLM` báo `Timeout on attempt 1/3`**: `timeout_seconds` mặc định 600 giây
-   cho mỗi lượt, mà agent tự build thử. Tăng `timeout_seconds`, hoặc dặn agent không build.
-4. **`Ctrl+C` không dừng job**. Dùng `chia job stop <id>`.
-5. Thêm `--node-ip-address=<IP>` và `--disable-usage-stats` vào lệnh khởi động Ray head
-   để khỏi phụ thuộc IP tự dò và câu hỏi tương tác.
-
-6. **Fork Chipyard 1.10 trong image CHIA** (riêng 1.10; Chipyard gốc 1.15.0 tự tạo env conda-lock và đứng
-   trên tag release nên không cần `conda-lock==1.4.0` hay `-f`): thiếu `conda-lock` (cài `conda-lock==1.4.0`);
-   `build-setup.sh` hỏi `y/n` mãi khi không có bàn phím vì fork không đứng trên tag release (dùng
-   `-f`); `env.sh` của fork gọi `conda activate` nên phải `source .../anaconda3/etc/profile.d/conda.sh`
-   trước. `/home` là symlink tới `/var/home`: fork ghi cứng đường dẫn thật, mount phải dùng `realpath`.
-   `TutorialStarterConfig` cố ý không có core, build lỗi; thử bằng `RocketConfig`.
-   Chipyard 1.10: `WithInclusiveCache` không có tham số `nBanks` (comment trong `TutorialConfigs.scala`
-   ghi sai), dùng `WithNBanks(n)`. Thư mục build là `generated-src/chipyard.harness.TestHarness.<Config>`.
-7. **sbt/coursier treo vô hạn khi build** (java 0% CPU, `.part` đứng yên): socket TCP chết tới Maven Central,
-   coursier không có read timeout; cache coursier không mount nên mất sau mỗi `chia up`. Gỡ tạm: `sudo ss -K`
-   socket của java trên host. Sửa gốc (12/11/2026, **đã kiểm chứng 13/11**: cache coursier 234 MB sau build, không treo): mount `JVM_CACHE` + `JAVA_TOOL_OPTIONS`
-   timeout trong khối chipyard (`docs/cluster-blocks.md`).
+Mọi lỗi đã gặp (cài máy, dựng Chipyard, bật/tắt cluster, job và agent) ghi ở `docs/troubleshooting.md`, chia theo giai
+đoạn. Gặp lỗi mới thì thêm dòng vào đó. Lỗi riêng của `flow/`: `flow/README.md` mục "Khi bị chặn".
 
 ## Ghi chú kỹ thuật về CHIA (đã đối chiếu mã nguồn)
 

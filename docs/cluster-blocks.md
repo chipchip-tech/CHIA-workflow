@@ -192,40 +192,4 @@ giả ra `KẾT QUẢ: OK` (sim 19 s, ROM 7 067 từ BIOS, tcl trỏ vào `LITEX
 
 ## Lỗi đã gặp
 
-Các dòng ghi *(1.10)* gặp với fork RISCVTutorial (Chipyard 1.10.0, đã gỡ); 1.15.0 không cần cách sửa đó.
-
-| Lỗi | Nguyên nhân | Cách sửa |
-|---|---|---|
-| *(chưa gặp, có thể gặp ở 1.15.0)* `import sre_parse` ở bước 1 (conda-lock) | `build-setup.sh` 1.15.0 tạo env conda-lock không ghim Python; conda-forge có thể kéo Python ≥ 3.13 | Thêm `"python<3.13"` vào dòng `conda create -y -p "$CONDA_LOCK_ENV_PATH" ...` trong `scripts/build-setup.sh` của Chipyard, xoá `.conda-lock-env`, `.conda-env` rồi chạy lại  |
-| *(1.10)* `conda-lock: command not found` | Chipyard 1.10 dựng env bằng `conda-lock`, image không có | `pip install conda-lock==1.4.0` vào conda base của container |
-| *(1.10)* `build-setup.sh` lặp câu hỏi `y/n` mãi | Fork không đứng trên tag release; chạy không có bàn phím | `build-setup.sh -f` |
-| *(1.10)* `TutorialStarterConfig` lỗi khi sinh `.fir` | Config tutorial cố ý không có core | Dùng `RocketConfig`, hoặc bỏ comment `WithNBigCores(1)` |
-| `CondaError: Run 'conda init'` | `env.sh` gọi `conda activate` khi conda chưa nạp | `source /home/ray/anaconda3/etc/profile.d/conda.sh` trước |
-| Worker có `RISCV=None`, `Did not find Verilator in PATH` | Ghi `env.sh` vào `~/.profile` vô ích: shell chạy `ray start` đã đọc `.profile` trước đó | `source env.sh` ngay trong `worker_setup_commands` (chạy cùng shell với `ray start`) |
-| Worker có `RISCV=None` dù `cluster.gen.yaml` đúng | CHIA không thay `${CHIPYARD_FORK}` trong `worker_setup_commands` | `chia-up-blocks.py` tự thay biến trước khi ghi file (đã sửa) |
-| `Not a conda environment: /var/home/.../.conda-env` | Bazzite: `/home` là symlink tới `/var/home`; Chipyard dựng theo đường dẫn thật nhưng mount theo `/home/...` | `chia-up-blocks.py` dùng `realpath` (đã sửa). Mount tay thì dùng `$(realpath ~/tools/chipyard)` |
-| Build `chia-orfs` lỗi `AssertionError: Python (3, 14)` | `openroad/orfs` mới dùng Python 3.14, head dùng 3.10 | Dockerfile cài Python 3.10 riêng ở `/opt/raypy` cho Ray (đã sửa) |
-| `chia up --asic`: `Version mismatch ... Python: 3.10.22` | Ray so cả bản vá Python với head (3.10.19) | Dockerfile ghim `python=3.10.19` (đã sửa) |
-| Khối vivado in `Vivado v2024.2` dù host là 2025.1 | Image `chia-chisel-build` có sẵn `/usr/local/bin/vivado` | Đặt `Vivado/bin` của host lên đầu PATH (đã sửa) |
-| `settings64.sh: ... /var/home/dingus/tools/Xilinx/.../.settings64-Vitis_for_HLS.sh: No such file` | `settings64.sh` ghi cứng đường dẫn thật lúc cài; Xilinx bị mount ở `/tools/Xilinx` | Mount Xilinx đúng đường dẫn thật (`XILINX_DIR`, qua `realpath`) (đã sửa) |
-| `chia down`: `Head:` trống, mọi khối báo `scoped ray stop ... could not run (is psutil available ...)`, không container nào bị gỡ | shell không có `THIS_MACHINE`, `head_ip` của `cluster.gen.yaml` thành rỗng | `python scripts/chia-up-blocks.py --down` (tự dò IP), hoặc `THIS_MACHINE=<IP> chia down cluster.gen.yaml -y` |
-| `chia down`: `scoped ray stop in 'chia-asic-...' could not run (is psutil available ...)`, container asic không bị xoá | CHIA dừng Ray bằng `python3` của image (`/opt/orfs-python`, 3.14), không có `psutil` | Dockerfile cài `psutil` vào cả hai Python (đã sửa, kiểm chứng 09/11/2026) |
-| `docker: command not found` | Gõ `docker` khi đang ở trong container | `exit` ra host |
-
-### sbt/coursier treo khi build (khối chipyard)
-
-- **Triệu chứng:** `ChiselBuildNode` đứng ở `make` hàng chục phút, `java` gần 0% CPU, file `.part` trong
-  `~/.cache/coursier` không lớn thêm, trong khi `curl https://repo1.maven.org` vẫn trả 200 ngay.
-- **Nguyên nhân:** coursier không có read timeout; một kết nối TCP tới Maven Central bị chết giữa chừng làm nó
-  chờ mãi. Trước đây cache coursier nằm trong container (không mount) nên mất sau mỗi `chia up`, mỗi lần build
-  đầu phải tải lại hết, dễ dính lỗi này.
-- **Gỡ tạm từ host** (container chạy `--net=host`): tìm socket của java rồi cắt nó, coursier sẽ thử lại:
-  ```bash
-  sudo ss -tnp state established '( dport = :443 )' | grep java
-  sudo ss -K state established dst '[::ffff:104.18.19.12]' dport = :443
-  ```
-  (thay IP bằng IP thấy ở lệnh đầu).
-- **Sửa gốc (đã kiểm chứng 13/11/2026: cache coursier 234 MB sau lần build đầu, không treo):** template mount `${JVM_CACHE}` (mặc định `~/chia_cache/jvm`, `chia-up-blocks.py`
-  tự tạo) vào `~/.cache/coursier`, `~/.sbt`, `~/.ivy2` của khối chipyard, và đặt `JAVA_TOOL_OPTIONS` với
-  connect timeout 30 s, read timeout 120 s. Cần `chia down` rồi chạy lại `chia-up-blocks.py`; lần build đầu
-  vẫn tải lại một lần.
+Xem [troubleshooting.md](troubleshooting.md) mục 2 (dựng Chipyard, coursier treo) và mục 3 (bật/tắt cluster, từng khối).

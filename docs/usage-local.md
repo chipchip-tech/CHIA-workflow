@@ -372,15 +372,4 @@ Loop mẫu cũ `examples/rtl_agent_loop.py` (chưa chạy bao giờ) đã xoá k
 
 ## 11. Lỗi hay gặp
 
-| Triệu chứng | Nguyên nhân / cách sửa |
-|---|---|
-| `Head node ready` nhưng worker báo `Failed to connect to GCS` | Thiếu `systemd-run --user --scope` hoặc `loginctl enable-linger` (setup-bazzite mục 5) |
-| `expected ',' or ']', but got '{'` khi `chia up` | `compatible_ips: [${THIS_MACHINE}]` thiếu dấu nháy |
-| `No available node types can fulfill resource request {'xxx': ...}` | Không container nào quảng bá resource `xxx`. Thêm node type vào yaml rồi `chia up --add` |
-| Task treo ở PENDING, `chia status` cho thấy resource đã dùng hết | Một `ChiaTool` chưa `stop()` vẫn giữ slot, hoặc một job cũ vẫn chạy (`chia job list`) |
-| `Timeout on attempt 1/3` ở LLM | Tăng `timeout_seconds` của LLM, hoặc bảo agent không tự build |
-| Lệnh agent bị cắt ngang sau 120 giây | `BashTool(timeout_seconds=...)`, hoặc dùng `AsyncBashTool` |
-| `FileNotFoundError` cho file vừa tạo ở node trước | Hai node chạy ở hai container. Truyền bytes/str thay vì đường dẫn |
-| Build bị kill giữa chừng, máy đơ | Hết RAM: giảm `make_jobs`, đóng bớt ứng dụng, chỉ giữ 1 worker chipyard |
-| Job vẫn chạy sau `Ctrl+C` | Đúng như thiết kế. Dùng `chia job stop <id> --kill-tracked-pids` |
-| RTL mất sau khi bật lại cluster | Container bị xoá khi `chia down`. Lưu patch hoặc mount volume (mục 5) |
+Xem [troubleshooting.md](troubleshooting.md) mục 3 và 4.
