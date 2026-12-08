@@ -28,6 +28,8 @@ python flow/new.py projects/<tên> --top <module> --rtl <file.v ...> --tb <tb.v>
 
 - [docs/chia-api.md](docs/chia-api.md): viết loop CHIA của riêng mình: `@ChiaFunction`, resources, LLM và `ChiaTool`,
   node có sẵn, cache/bypass, profiling.
+- [docs/head-bazzite.md](docs/head-bazzite.md): cấu hình riêng máy head của người quản lý (Bazzite, `~/tools` trên ổ
+  USB, không Chipyard). Không cần khi cài máy mới.
 - [docs/multi-machine.md](docs/multi-machine.md): thêm máy worker (firewall, SSH, `cluster-lan.yaml`, Tailscale).
   Chưa kiểm chứng.
 - [projects/demo-alu/REPORT.md](projects/demo-alu/REPORT.md): kết quả demo ALU; [NOTES.md](projects/demo-alu/NOTES.md):

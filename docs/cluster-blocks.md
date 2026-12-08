@@ -209,10 +209,9 @@ Mất: flow `fpga/` của Chipyard (mục 4), SoC Chisel, phần build `RocketCo
 chỉ kiểm Verilator). Verilator đổi từ 5.022 (Chipyard) sang 5.020 (image `chia-litex`): số lint/coverage của baseline cũ
 có thể lệch, nên chạy lại baseline trước khi so.
 
-Trạng thái (08/12/2026): `--dry-run` sinh config đúng cả hai chế độ; trong sandbox (Ray cục bộ, resource `sim` +
-`verilator_run`, Verilator 5.020) `baseline --stages sim` của `demo-alu/NoCG` ra `KẾT QUẢ: OK`, trùng số bản 5.022
-(51/55 bin, line 15/16, toggle 62/62, branch 8/8). **Chưa chạy thật trên cluster**: chưa kiểm binary build trong
-`chia-litex` chạy được ở `chia-verilator-run`, chưa chạy FPGA/ASIC/GLS ở chế độ này.
+Trạng thái: chạy thật 08/12/2026 trên máy Bazzite ([head-bazzite.md](head-bazzite.md)): `blocks_smoke.py` OK, baseline
+`demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS ra `KẾT QUẢ: OK`; binary build ở khối `sim` chạy được ở `chia-verilator-run`;
+coverage Sim và diện tích ASIC trùng bản Verilator 5.022 của Chipyard. Project khác (SoC LiteX) chưa chạy lại ở chế độ này.
 
 ## Lỗi đã gặp
 
