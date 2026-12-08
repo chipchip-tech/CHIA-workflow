@@ -8,12 +8,12 @@ Lệnh tiện hơn (submit + trang status trên trình duyệt): python flow/run
 
 Các bước (mỗi việc là một task CHIA trên khối có resource tương ứng; bước sau chỉ chạy khi bước trước qua gate):
   Gen   (project SoC, soc.framework) gen_soc (litex: SoC + BIOS → Verilog, chép vào rtl/; flow sinh run_sim.sh theo đó)
-  Sim   sim_build (chipyard: lint + Verilator build) → sim_run (verilator: RESULT PASS, coverage, VCD)
+  Sim   sim_build (sim: lint + Verilator build) → sim_run (verilator: RESULT PASS, coverage, VCD)
   FPGA  fpga (vivado: build.tcl tới bitstream, công suất SAIF, methodology, GLS netlist sau route). WNS/WHS < 0 hay
         methodology có Critical thì ghi "chưa đạt sign-off" nhưng không dừng (ở clock cao baseline có thể chưa đạt;
         agent phải đạt)
   ASIC  asic_synth → floorplan → place → cts → route → finish (asic), rồi CÙNG LÚC: asic_drc, asic_lvs, asic_sta_<corner>
-        (asic, mỗi task một phần slot) và asic_gls (chipyard)
+        (asic, mỗi task một phần slot) và asic_gls (sim)
 Kết quả: <WORK_DIR>/<group>/<project>/<run_id>/ (bản chép nguồn rtl/ sim/ fpga/ asic/ và kết quả build,
 results/baseline.json, status.html, profile/ timeline của CHIA).
 """
@@ -34,8 +34,8 @@ from flow.common import sha256
 from flow.orchestrate import Runner, asic_merged, first_failed, run_asic, run_fpga, run_gen, run_sim
 from flow.project import Project, parse_kv
 
-NEED = {"gen": [("litex", "litex")], "sim": [("chipyard", "chipyard"), ("verilator_run", "verilator")], "fpga": [("vivado", "vivado")],
-        "asic": [("asic", "asic"), ("chipyard", "chipyard")]}
+NEED = {"gen": [("litex", "litex")], "sim": [("sim", "sim"), ("verilator_run", "verilator")], "fpga": [("vivado", "vivado")],
+        "asic": [("asic", "asic"), ("sim", "sim")]}
 
 
 def check_cluster(steps: list[str], extra: list[tuple[str, str]] = ()) -> None:

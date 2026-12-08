@@ -18,8 +18,8 @@ from flow import tasks_gen as G
 from flow import tasks_sim as S
 
 # Task -> khối của cluster (resource) chạy nó, và nhãn tiếng Anh cho trang status.
-BLOCK = {"gen_soc": "litex", "sim_build": "chipyard", "sim_run": "verilator", "fpga_sim": "vivado", "fpga": "vivado", "board": "vivado",
-         "asic_gls": "chipyard", "agent": "claude"}
+BLOCK = {"gen_soc": "litex", "sim_build": "sim", "sim_run": "verilator", "fpga_sim": "vivado", "fpga": "vivado", "board": "vivado",
+         "asic_gls": "sim", "agent": "claude"}
 LABEL = {"gen_soc": "SoC + BIOS", "sim_build": "lint + build", "sim_run": "run testbench", "fpga_sim": "xsim (early check)",
          "fpga": "Vivado impl · power · GLS", "board": "board bitstream · GLS", "asic_synth": "synth", "asic_floorplan": "floorplan",
          "asic_place": "place", "asic_cts": "CTS", "asic_route": "route", "asic_finish": "finish (GDS)",

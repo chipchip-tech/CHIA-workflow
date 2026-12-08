@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Bật cluster CHIA theo khối từ configs/cluster-blocks.template.yaml.
 
-Mặc định bật chipyard + verilator + claude. Tuỳ chọn:
+Mặc định bật sim + verilator + claude. Tuỳ chọn:
   --fpga        bật khối vivado
   --asic        bật khối asic (cần image chia-orfs:latest)
   --litex       bật khối litex (cần image chia-litex:latest và ~/tools/litex từ scripts/setup-litex.sh); cùng --fpga
                 thì khối vivado mount thêm ~/tools/litex chỉ đọc (tcl do LiteX sinh trỏ vào Verilog CPU trong đó)
   --no-claude   tắt khối claude
-  --no-chipyard máy không có Chipyard: khối `chipyard` (resource `chipyard`, flow dùng cho lint, build sim, GLS ASIC)
-                chạy image chia-litex (chỉ cần Verilator của image, bản 5.020) thay cho chia-chisel-build + Chipyard;
+  --no-chipyard máy không có Chipyard: khối `sim` (flow dùng cho lint, build sim, GLS ASIC) chạy image chia-litex
+                (chỉ cần Verilator của image, bản 5.020) thay cho chia-chisel-build + Chipyard, bỏ resource `chipyard`;
                 bỏ env.sh và mount Chipyard ở mọi khối. Bật mặc định khi CHIA_NO_CHIPYARD=1 (đặt trong ~/.bashrc
                 của máy đó). Không dùng được flow fpga/ của Chipyard và blocks_smoke.py phần build RocketConfig.
   --verilator-slots N   số slot verilator_run (mặc định 1): N sim chạy song song trong 1 container
@@ -62,14 +62,14 @@ NO_CHIPYARD_IMAGE = "chia-litex:latest"
 
 
 def drop_chipyard(cfg: dict) -> None:
-    """Chế độ --no-chipyard. Flow chỉ cần Verilator ở resource `chipyard` (sim_build, asic_gls), nên khối này chạy image
+    """Chế độ --no-chipyard. Flow chỉ cần Verilator ở resource `sim` (sim_build, asic_gls), nên khối sim chạy image
     chia-litex (Verilator trong /usr/local/bin, cùng Python/Ray với chia-chisel-build) và chỉ mount WORK_DIR. Các khối
-    khác bỏ `source ${CHIPYARD_FORK}/env.sh` và mount Chipyard; tên resource giữ nguyên nên code flow/ không đổi."""
+    khác bỏ `source ${CHIPYARD_FORK}/env.sh` và mount Chipyard. Bỏ resource `chipyard` (không còn Chipyard để build)."""
     nodes = cfg["available_node_types"]
-    cy = nodes["chipyard"]
+    cy = nodes["sim"]
+    cy["resources"] = {"sim": 1}
     cy["worker_setup_commands"] = ["export PATH=/usr/local/bin:/home/ray/anaconda3/bin:$PATH"]
     cy["docker"]["image"] = NO_CHIPYARD_IMAGE
-    cy["docker"]["container_name"] = "chia-sim-${USER}"
     cy["docker"]["run_options"] = ["--shm-size=4gb", "-v ${WORK_DIR}:${WORK_DIR}:z"]
     for node in nodes.values():
         d = node["docker"]
@@ -86,7 +86,7 @@ def main() -> None:
     ap.add_argument("--litex", action="store_true", help="bật khối litex (SoC builder LiteX)")
     ap.add_argument("--no-claude", action="store_true", help="tắt khối claude")
     ap.add_argument("--no-chipyard", action="store_true", default=os.environ.get("CHIA_NO_CHIPYARD") == "1",
-                    help="không dùng Chipyard: khối chipyard chạy image chia-litex (mặc định theo CHIA_NO_CHIPYARD=1)")
+                    help="không dùng Chipyard: khối sim chạy image chia-litex (mặc định theo CHIA_NO_CHIPYARD=1)")
     ap.add_argument("--verilator-slots", type=int, default=1, help="số slot verilator_run (mặc định 1)")
     ap.add_argument("--out", default="cluster.gen.yaml", help="file config sinh ra (mặc định ./cluster.gen.yaml)")
     ap.add_argument("--dry-run", action="store_true", help="không chạy chia up")
@@ -131,7 +131,7 @@ def main() -> None:
         fail(f"{fork}/env.sh không có: Chipyard chưa dựng xong (scripts/setup-chipyard.sh), "
              "hoặc máy không dùng Chipyard thì thêm --no-chipyard")
 
-    enabled = {"chipyard": True, "verilator": True, "claude": not args.no_claude,
+    enabled = {"sim": True, "verilator": True, "claude": not args.no_claude,
                "vivado": args.fpga, "asic": args.asic, "litex": args.litex}
 
     if args.fpga:

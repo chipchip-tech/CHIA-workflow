@@ -382,7 +382,7 @@ def main_asic(args, prj: Project) -> None:
     (sweep / "results").mkdir(parents=True)
     ray.init(address="auto", ignore_reinit_error=True)
     have = ray.cluster_resources()
-    for r in ("asic", "chipyard"):
+    for r in ("asic", "sim"):
         if not have.get(r):
             raise SystemExit(f"LỖI: cluster không có khối {r}: `python scripts/chia-up-blocks.py --asic ...`")
     start_collector(log_dir=str(sweep / "profile"))

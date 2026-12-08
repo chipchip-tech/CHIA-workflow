@@ -1,4 +1,4 @@
-"""tasks_asic.py - task CHIA của bước ASIC (ORFS, khối asic; GLS ở khối chipyard).
+"""tasks_asic.py - task CHIA của bước ASIC (ORFS, khối asic; GLS ở khối sim).
 
 asic_stage(synth|floorplan|place|cts|route|finish)  `make <stage>` của ORFS, WORK_HOME trong thư mục chạy. finish còn đọc
         số liệu (metrics JSON, 6_finish.rpt, netlist), vẽ ảnh layout, và chuẩn bị GLS (model cell Yosys từ .lib tt).
@@ -8,7 +8,7 @@ asic_drc     `make drc`: KLayout chạy bộ luật DRC đầy đủ của platf
 asic_lvs     `make lvs`: KLayout so GDS với netlist CDL; gate: khớp. Có asic.sram_macro: macro là hộp đen
 asic_sta     một corner: kit asic/signoff.tcl qua `make run` (SPEF sau route, derate OCV hoặc .lib corner thật);
              gate: setup và hold slack >= 0, có ít nhất một clock
-asic_gls     (khối chipyard) Verilator chạy asic/gls/tb_gls_<dut>.v trên 6_final.v + model cell; gate: RESULT: PASS
+asic_gls     (khối sim) Verilator chạy asic/gls/tb_gls_<dut>.v trên 6_final.v + model cell; gate: RESULT: PASS
 """
 from __future__ import annotations
 
@@ -381,10 +381,10 @@ def asic_sta(run_dir: str, cfg: dict, corner: list, timeout_s: int = 3600) -> di
     return c
 
 
-@ChiaFunction(resources={"chipyard": 1})
+@ChiaFunction(resources={"sim": 1})
 @timed
 def asic_gls(run_dir: str, cfg: dict, plusargs: list[str], timeout_s: int = 1800) -> dict:
-    """Mô phỏng gate-level của netlist ASIC sau route bằng Verilator của khối chipyard. Gate: RESULT: PASS."""
+    """Mô phỏng gate-level của netlist ASIC sau route bằng Verilator của khối sim. Gate: RESULT: PASS."""
     dut, s = cfg["dut"], cfg["sim"]
     b = os.path.join(run_dir, "asic", "gls", "build")
     own = os.path.join(run_dir, "asic", "gls", f"tb_gls_{dut}.v")

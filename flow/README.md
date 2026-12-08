@@ -86,7 +86,7 @@ python flow/run.py projects/my-block baseline
 
 Trình duyệt tự mở trang status. Flow chạy:
 
-- **Sim** (khối chipyard → verilator): lint `-Wall` (mặc định chỉ chặn lỗi, cảnh báo ghi lại), build và chạy tb, xét
+- **Sim** (khối sim → verilator): lint `-Wall` (mặc định chỉ chặn lỗi, cảnh báo ghi lại), build và chạy tb, xét
   PASS/FAIL theo regex, coverage line/toggle/branch của DUT, VCD.
 - **FPGA** (khối vivado): synth + place & route out-of-context theo part khai báo, clock 10 ns; WNS/WHS, methodology,
   LUT/FF; chạy chính tb trên netlist sau route để lấy GLS và SAIF, ra công suất động.
@@ -318,9 +318,9 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 ## Đồ thị task
 
 ```
-[gen_soc (litex), project SoC] ─► sim_build (chipyard) ─► sim_run (verilator) ─► fpga [fpga_sim trước ở pha 2] (vivado)
+[gen_soc (litex), project SoC] ─► sim_build (sim) ─► sim_run (verilator) ─► fpga [fpga_sim trước ở pha 2] (vivado)
   ─► asic_synth ─► floorplan ─► place ─► cts ─► route ─► finish (asic, lần lượt)
-       └─► asic_drc ‖ asic_lvs ‖ asic_sta_<corner>… (asic, mỗi task cfg.asic.check_slots = 0,25 slot) ‖ asic_gls (chipyard)
+       └─► asic_drc ‖ asic_lvs ‖ asic_sta_<corner>… (asic, mỗi task cfg.asic.check_slots = 0,25 slot) ‖ asic_gls (sim)
 ```
 
 Bước sau chỉ chạy khi bước trước qua gate. Ở baseline, FPGA chưa đạt sign-off (timing, methodology) chỉ là cảnh báo;

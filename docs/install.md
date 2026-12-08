@@ -183,7 +183,7 @@ Viết loop CHIA của riêng mình: [chia-api.md](chia-api.md).
 
 ## 6. Chipyard 1.15.0 (nhiều giờ)
 
-Flow dùng Verilator và toolchain trong env của Chipyard (khối `chipyard`: lint, build sim, GLS ASIC). Chipyard gốc
+Flow dùng Verilator và toolchain trong env của Chipyard (khối `sim`: lint, build sim, GLS ASIC; máy không muốn dựng Chipyard thì bỏ bước này và dùng `--no-chipyard`, xem [cluster-blocks.md](cluster-blocks.md) mục 7). Chipyard gốc
 [`ucb-bar/chipyard`](https://github.com/ucb-bar/chipyard) ghim tag **1.15.0** ở `~/tools/chipyard`, đủ 11 bước của
 `build-setup.sh`.
 
@@ -226,7 +226,7 @@ Các lỗi khác đã gặp khi dựng (mạng conda ở bước 1, `rocc-softwa
 
 **Xong khi:** thấy `VERIFY_OK` và `== Xong`.
 
-Làm việc tay với Chipyard (sửa trên host, build trong container dùng lâu dài; đừng build cùng lúc với khối `chipyard` của
+Làm việc tay với Chipyard (sửa trên host, build trong container dùng lâu dài; đừng build cùng lúc với khối `sim` của
 CHIA vì hai bên ghi chung thư mục):
 
 ```bash

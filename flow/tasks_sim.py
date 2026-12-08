@@ -1,6 +1,6 @@
 """tasks_sim.py - task CHIA của bước Sim (sim.kind = "verilator").
 
-sim_build  khối chipyard   lint (verilator --lint-only -Wall trên rtl/) + Verilator build sim/run_sim.sh (BUILD_ONLY=1)
+sim_build  khối sim        lint (verilator --lint-only -Wall trên rtl/) + Verilator build sim/run_sim.sh (BUILD_ONLY=1)
 sim_run    khối verilator  chạy binary; gate: RESULT: PASS (và không có FCOV_ERROR); số liệu: dòng FCOV của
                            functional coverage, line/toggle/branch của file RTL (build/coverage.dat), VCD
 Quy ước của project: sim/run_sim.sh nhận BUILD_ONLY/SKIP_BUILD, testbench in `RESULT: PASS|FAIL k=v ...`.
@@ -19,10 +19,10 @@ FCOV_RE = re.compile(r"^FCOV: hit=(\d+) total=(\d+)", re.M)
 FCOV_MISS_RE = re.compile(r"^FCOV_MISS: (.*)$", re.M)
 
 
-@ChiaFunction(resources={"chipyard": 1})
+@ChiaFunction(resources={"sim": 1})
 @timed
 def sim_build(run_dir: str, cfg: dict) -> dict:
-    """Build testbench bằng Verilator của Chipyard (worker chipyard đã nạp env.sh). Gate lint: RTL của DUT (rtl/*.v,
+    """Build testbench bằng Verilator của khối sim (Chipyard đã nạp env.sh, hoặc image chia-litex khi --no-chipyard). Gate lint: RTL của DUT (rtl/*.v,
     cố định) phải sạch với -Wall (cảnh báo nào cũng là lỗi)."""
     sim = os.path.join(run_dir, "sim")
     _, ver, _ = sh("verilator --version", sim)

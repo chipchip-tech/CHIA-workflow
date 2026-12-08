@@ -43,12 +43,12 @@ Mỗi việc là một task CHIA (`@ChiaFunction(resources=...)`), chạy trên 
 
 | Task | Khối (resource) | Công cụ |
 |---|---|---|
-| `sim_build` | `chipyard` | lint `verilator --lint-only -Wall` trên RTL + Verilator 5.022 của Chipyard build testbench |
+| `sim_build` | `sim` | lint `verilator --lint-only -Wall` trên RTL + Verilator build testbench (5.022 của Chipyard; 5.020 của image `chia-litex` khi `--no-chipyard`) |
 | `sim_run` | `verilator` (`verilator_run`) | chạy binary `Vtb`, coverage, VCD |
 | `fpga_sim` (chỉ pha 2, lọc sớm), `fpga` | `vivado` | xsim + UNISIM; Vivado synth → P&R → bitstream, methodology, công suất SAIF, mô phỏng gate-level netlist sau route (`tb_gls.v`) |
 | `asic_synth` … `asic_finish` (6 task, lần lượt) | `asic` | ORFS tới GDS + ảnh layout; finish chuẩn bị luôn model cell cho GLS (Yosys từ `.lib`) |
 | `asic_drc`, `asic_lvs`, `asic_sta_<corner>` (**chạy cùng lúc** sau finish, mỗi task 0,25 slot `asic`) | `asic` | KLayout DRC, KLayout LVS, OpenSTA sau route (`flow/kit/asic/signoff.tcl`, corner tt và tt + OCV ±10 %, SPEF) |
-| `asic_gls` (cùng lúc với ba loại trên) | `chipyard` | Verilator chạy testbench trên netlist `6_final.v` |
+| `asic_gls` (cùng lúc với ba loại trên) | `sim` | Verilator chạy testbench trên netlist `6_final.v` |
 | `agent` (pha 2) | `claude` (`claude_creds`) | Claude Code, chạy trong thư mục của vòng |
 
 Gate và điều kiện nhận ở pha 2:
