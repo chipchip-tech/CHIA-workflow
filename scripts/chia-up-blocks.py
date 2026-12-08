@@ -64,7 +64,7 @@ NO_CHIPYARD_IMAGE = "chia-litex:latest"
 def drop_chipyard(cfg: dict) -> None:
     """Chế độ --no-chipyard. Flow chỉ cần Verilator ở resource `sim` (sim_build, asic_gls), nên khối sim chạy image
     chia-litex (Verilator trong /usr/local/bin, cùng Python/Ray với chia-chisel-build) và chỉ mount WORK_DIR. Các khối
-    khác bỏ `source ${CHIPYARD_FORK}/env.sh` và mount Chipyard. Bỏ resource `chipyard` (không còn Chipyard để build)."""
+    khác bỏ `source ${CHIPYARD_FORK}/env.sh`, mount Chipyard và cache JVM (sbt chỉ chạy khi build Chipyard). Bỏ resource `chipyard` (không còn Chipyard để build)."""
     nodes = cfg["available_node_types"]
     cy = nodes["sim"]
     cy["resources"] = {"sim": 1}
@@ -73,7 +73,7 @@ def drop_chipyard(cfg: dict) -> None:
     cy["docker"]["run_options"] = ["--shm-size=4gb", "-v ${WORK_DIR}:${WORK_DIR}:z"]
     for node in nodes.values():
         d = node["docker"]
-        d["run_options"] = [o for o in d.get("run_options", []) if "${CHIPYARD_FORK}" not in o]
+        d["run_options"] = [o for o in d.get("run_options", []) if "${CHIPYARD_FORK}" not in o and "${JVM_CACHE}" not in o]
         if "worker_setup_commands" in node:
             node["worker_setup_commands"] = [c.replace("source ${CHIPYARD_FORK}/env.sh && ", "")
                                              for c in node["worker_setup_commands"]]
@@ -114,7 +114,7 @@ def main() -> None:
     for k in ("CHIPYARD_FORK", "ORFS_DIR", "XILINX_DIR", "JVM_CACHE", "WORK_DIR", "LITEX_DIR"):
         os.environ[k] = os.path.realpath(os.environ[k])
     # Tạo trước thư mục cache, nếu không docker tạo chúng với chủ root và container không ghi được.
-    for sub in ("coursier", "sbt", "ivy2"):
+    for sub in () if args.no_chipyard else ("coursier", "sbt", "ivy2"):
         (Path(os.environ["JVM_CACHE"]) / sub).mkdir(parents=True, exist_ok=True)
     Path(os.environ["WORK_DIR"]).mkdir(parents=True, exist_ok=True)
     if not os.environ.get("THIS_MACHINE"):
@@ -166,7 +166,7 @@ def main() -> None:
     header = (f"# SINH TỰ ĐỘNG bởi scripts/chia-up-blocks.py từ {TEMPLATE.name}. Đừng sửa tay.\n"
               f"# Khối bật: {', '.join(n for n, on in enabled.items() if on)}\n"
               f"# CHIPYARD_FORK={'(không dùng, --no-chipyard)' if args.no_chipyard else fork}  ORFS_DIR={os.environ['ORFS_DIR']}  VIVADO_VERSION={os.environ['VIVADO_VERSION']}"
-              f"  JVM_CACHE={os.environ['JVM_CACHE']}  LITEX_DIR={os.environ['LITEX_DIR']}\n"
+              f"  JVM_CACHE={'(không dùng)' if args.no_chipyard else os.environ['JVM_CACHE']}  LITEX_DIR={os.environ['LITEX_DIR']}\n"
               f"# ASIC_MEM={os.environ['ASIC_MEM']}  verilator_run={args.verilator_slots}  WORK_DIR={os.environ['WORK_DIR']}\n")
     body = yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True, width=1000)
     # CHIA không thay ${VAR} trong worker_setup_commands (chỉ trong run_options), nên tự thay

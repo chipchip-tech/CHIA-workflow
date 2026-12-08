@@ -201,7 +201,7 @@ Flow `flow/` chỉ dùng Chipyard để lấy Verilator ở khối `sim` (`sim_b
 | Khối | Thay đổi |
 |---|---|
 | `sim` | Chạy image `chia-litex` (Verilator 5.020 trong `/usr/local/bin`, cùng Python/Ray với `chia-chisel-build`), chỉ mount `WORK_DIR`, chỉ có resource `sim` (bỏ `chipyard`). Code `flow/` không đổi |
-| `vivado` | Bỏ `source env.sh` của Chipyard và mount Chipyard; chỉ còn Vivado |
+| `vivado` | Bỏ `source env.sh` của Chipyard, mount Chipyard và cache JVM (`JVM_CACHE` không dùng, không tạo `~/chia_cache/jvm`); chỉ còn Vivado |
 | `claude`, `asic` | Bỏ mount Chipyard |
 | `verilator`, `litex` | Không đổi |
 
