@@ -15,6 +15,9 @@ bitstream; SAIF + GLS bằng testbench Sim trên netlist); PASS/FAIL theo regex;
 sandbox: `cfg` 3 project trùng từng khoá bản Python, `EXP_SIG` của hàm móc trùng; baseline 3 project chạy lại trên cluster 01/12/2026 (người dùng báo chạy được; chưa đối chiếu từng số với lần trước).
 **STA chỉ tt và tt + OCV (06/12/2026, người dùng chốt):** `asic.sta_lib_corners` mặc định `false`; ss/ff bật lại
 bằng `true` khi có yêu cầu (code ss chỉ báo cáo setup vẫn giữ).
+**Khối `sim` (08/12/2026):** resource `chipyard` của `sim_build`/`asic_gls` đổi tên thành `sim` (máy dùng Chipyard: khối
+`sim` giữ thêm resource `chipyard`; `--no-chipyard`: image `chia-litex`, chỉ `sim`). Chạy thật baseline `demo-alu/NoCG`
+ở chế độ `--no-chipyard`, số trùng bản Chipyard. Trang status hiện nhãn `chipyard` cho lần chạy cũ.
 Chưa: `chipyard`.
 
 ## Luật chung cho mọi project (người dùng đã chốt; chi tiết trong `projects/litex-soc-mini/CLAUDE.md`, nhánh `demo`)

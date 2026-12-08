@@ -13,18 +13,8 @@ framework co-design phần cứng/phần mềm của UC Berkeley, chạy trên R
 
 ## Máy của người dùng (head)
 
-- OS `ghcr.io/ublue-os/bazzite-dx-nvidia:stable`. User `dingus`, home `/var/home/dingus` (`/home` là symlink: mount phải
-  dùng `realpath`). IP LAN đổi theo mạng; `THIS_MACHINE` tự dò.
-- 20 CPU, 23 GB RAM (dưới 32 GB khuyến nghị nhưng đủ), 1 GPU NVIDIA, khoảng 259 GB trống ở `/var`.
-- Đã xong `docs/install.md` bước 1–11: docker không sudo, sshd, SSH không mật khẩu, linger, Miniforge `~/miniforge3`,
-  `chia_env` (Python 3.10.19, Ray 2.54.0, `chialoops` 2.0.1, `PYTHONNOUSERSITE=1`). Lệnh `chia`, `chia-up-blocks.py`, `flow/run.py`
-  phải chạy trong `chia_env` (env `base` không có `chia`).
-- `~/tools`: `chipyard/` (Chipyard gốc, tag **1.15.0** cố định, nhánh cục bộ `local-1.15.0`, đủ 11 bước `build-setup.sh`),
-  `OpenROAD-flow-scripts/`, `litex/` (tag 2026.08), `Xilinx/2025.1/`. Sửa tay trên host, build trong container.
-- `~/CHIA-workflow` là bản `git clone`, cập nhật bằng `git pull`. Người dùng **không `git push` được** (GitHub đăng nhập
-  bằng Google): muốn đưa file từ máy họ lên repo thì dùng GitHub web, `gh auth login`, hoặc họ dán nội dung.
-- Lưu trữ cũ ở `~/archive/`: fork RISCVTutorial (Chipyard 1.10.0, bundle + patch của `minsoc-fmax`, checkpoint Vivado),
-  ORFS `minsoc_*`, repo cũ. Chưa có máy remote nào.
+Máy Bazzite của người quản lý: [`docs/head-bazzite.md`](docs/head-bazzite.md) (OS, phần cứng, `chia_env`, `~/tools`
+trên ổ USB, không dùng Chipyard với `CHIA_NO_CHIPYARD=1`, không `git push` được). Đọc trước khi đưa lệnh cho người dùng.
 
 ## Đã kiểm chứng và chưa
 
@@ -33,6 +23,7 @@ framework co-design phần cứng/phần mềm của UC Berkeley, chạy trên R
 | `docs/install.md` bước 1–11 | Chạy thật: lần đầu 10/2026, cài lại từ đầu 14/11/2026 (Chipyard 1.15.0, 8 lần chạy bước Chipyard, lỗi ghi ở `docs/troubleshooting.md`), LiteX 01/12/2026 |
 | Cluster theo khối (6 khối) | Chạy thật: `blocks_smoke.py` và `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`; `chia-up-blocks.py --down` gỡ sạch (`docs/cluster-blocks.md`) |
 | `flow/` + `projects/demo-alu` | Chạy thật baseline, agent, board (chi tiết `flow/CLAUDE.md`, `projects/demo-alu/CLAUDE.md`) |
+| Chế độ `--no-chipyard` (khối `sim` chạy `chia-litex`) + `~/tools` trên ổ USB | Chạy thật 08/12/2026: `blocks_smoke.py` OK, baseline `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS `KẾT QUẢ: OK`, số trùng bản Chipyard (`docs/head-bazzite.md`) |
 | Flow `fpga/` của Chipyard (Arty, Rocket) | Chạy thật 14/11/2026 (`docs/cluster-blocks.md` mục 4); cần board file Digilent và `--net=host` |
 | `scripts/setup-sky130-corners.sh` | Chưa chạy (sandbox không tải được PDK); cú pháp ciel 3.3.0 đã đối chiếu |
 | Nhiều máy: `cluster-lan.yaml`, `prepare-remote-worker.sh`, `check-remote-worker.sh`, Tailscale | Chưa chạy |
@@ -107,5 +98,6 @@ mục "Khi bị chặn".
 
 1. `litex-soc-mini` lên board Arty A7-100T: nạp + `board_uart.py` khi có board (cần đời board, udev, `dialout`).
 2. Mở project mới theo **Quy ước nhánh**, dùng `flow/` (khung `flow/new.py`, ví dụ `projects/demo-alu/`).
-3. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại.
+3. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại (máy head đã bỏ Chipyard 08/12/2026: phải dựng lại
+   theo `docs/install.md` bước 6 và bỏ `CHIA_NO_CHIPYARD`).
 4. Khi có máy thứ hai: làm theo `docs/multi-machine.md`, kiểm chứng `cluster-lan.yaml`.
