@@ -18,7 +18,6 @@ bằng `true` khi có yêu cầu (code ss chỉ báo cáo setup vẫn giữ).
 **Khối `sim` (08/12/2026):** resource `chipyard` của `sim_build`/`asic_gls` đổi tên thành `sim` (máy dùng Chipyard: khối
 `sim` giữ thêm resource `chipyard`; `--no-chipyard`: image `chia-litex`, chỉ `sim`). Chạy thật baseline `demo-alu/NoCG`
 ở chế độ `--no-chipyard`, số trùng bản Chipyard. Trang status hiện nhãn `chipyard` cho lần chạy cũ.
-Chưa: `chipyard`.
 
 ## Luật chung cho mọi project (người dùng đã chốt; chi tiết trong `projects/litex-soc-mini/CLAUDE.md`, nhánh `demo`)
 
