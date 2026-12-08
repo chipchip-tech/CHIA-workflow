@@ -1,6 +1,6 @@
 """Kiểm tra các khối của configs/cluster-blocks.template.yaml đang bật.
 
-  chipyard   môi trường fork + build Verilator qua ChiselBuildNode; cluster bật --no-chipyard thì chỉ kiểm Verilator
+  sim        môi trường fork + build Verilator qua ChiselBuildNode; cluster bật --no-chipyard thì chỉ kiểm Verilator
   vivado     `vivado -version`            (chỉ khi bật --fpga)
   asic       `openroad -version`, `yosys -V` (chỉ khi bật --asic)
 
@@ -29,8 +29,8 @@ def _env() -> dict:
     return d
 
 
-@ChiaFunction(resources={"chipyard": 1})
-def probe_chipyard() -> dict:
+@ChiaFunction(resources={"sim": 1})
+def probe_sim() -> dict:
     return _env()
 
 
@@ -57,19 +57,19 @@ def main() -> None:
     res = ray.cluster_resources()
     ok = True
 
-    env = get(probe_chipyard.chia_remote())
-    print("[chipyard] env:", env)
+    env = get(probe_sim.chia_remote())
+    print("[sim] env:", env)
     fork = os.path.dirname(os.path.dirname(env["RISCV"] or "")) if env["RISCV"] else None
     if not env["RISCV"] and env["verilator"]:
-        print("[chipyard] không có Chipyard (chia-up-blocks.py --no-chipyard): chỉ dùng Verilator của image, bỏ qua build")
+        print("[sim] không có Chipyard (chia-up-blocks.py --no-chipyard): chỉ dùng Verilator của image, bỏ qua build")
     elif not (fork and env["verilator"]):
-        print("[chipyard] LỖI: worker chưa nạp env.sh của fork")
+        print("[sim] LỖI: worker chưa nạp env.sh của fork")
         ok = False
     elif not args.no_build:
         node = ChiselBuildNode(fork, args.config, target=BuildTarget.VERILATOR,
                                make_jobs=16, timeout_seconds=7200, clean=args.clean)
         art = get(node.build.options(resources={"chipyard": 1}).chia_remote(node))
-        print(f"[chipyard] build {args.config} (clean={args.clean}): SUCCESS={art.success}")
+        print(f"[sim] build {args.config} (clean={args.clean}): SUCCESS={art.success}")
         if not art.success:
             print((art.stdout + art.stderr)[-3000:])
             ok = False

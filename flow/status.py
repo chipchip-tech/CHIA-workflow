@@ -20,8 +20,8 @@ from pathlib import Path
 
 STEPS = ("gen", "sim", "fpga", "asic")
 TITLE = {"gen": "SoC generation", "sim": "Simulation", "fpga": "FPGA", "asic": "ASIC"}
-BLOCKS = ["litex", "chipyard", "verilator", "vivado", "asic", "claude"]
-BLOCK_NOTE = {"litex": "LiteX SoC builder", "chipyard": "Verilator build · GLS", "verilator": "simulation runs", "vivado": "synth · P&R · xsim",
+BLOCKS = ["litex", "sim", "verilator", "vivado", "asic", "claude"]
+BLOCK_NOTE = {"litex": "LiteX SoC builder", "sim": "Verilator build · GLS", "chipyard": "Verilator build · GLS (old runs)", "verilator": "simulation runs", "vivado": "synth · P&R · xsim",
               "asic": "Yosys + OpenROAD + KLayout", "claude": "Claude Code agent"}
 
 e = lambda s: html.escape(str(s))
@@ -400,7 +400,7 @@ def step_card(step: str, cfg: dict, state: str, gs: list, blocks: list[str], hea
             + (f'<div class="headline">{e(headline)}</div>' if headline else "") + "</div>")
 
 
-STEP_BLOCKS = {"gen": ["litex"], "sim": ["chipyard", "verilator"], "fpga": ["vivado"], "asic": ["asic", "chipyard"]}
+STEP_BLOCKS = {"gen": ["litex"], "sim": ["sim", "verilator"], "fpga": ["vivado"], "asic": ["asic", "sim"]}
 
 
 def flow_html(cards: list[str]) -> str:

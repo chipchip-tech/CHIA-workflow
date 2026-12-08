@@ -33,7 +33,7 @@ Máy Bazzite (THIS_MACHINE, ví dụ 192.168.1.3)
 ├─ Ray HEAD (GCS :6379, dashboard :8265)            ← chạy trong systemd-run --user --scope
 ├─ DRIVER: python my_loop.py                         ← chạy trên host, trong chia_env
 │
-├─ container chia-chipyard-<user>-0   resources {"chipyard": 1}
+├─ container chia-sim-<user>-0        resources {"sim": 1, "chipyard": 1}
 │     /home/ray/chipyard: Chipyard + RISC-V gcc + Verilator + sbt/Java
 ├─ container chia-verilator-<user>-0  resources {"verilator_run": 1}
 └─ container chia-opencode-<user>-0   resources {"opencode_creds": 1}
@@ -77,10 +77,10 @@ chia down $CL -y            # tắt worker rồi tắt head (giải phóng ~20 G
 
 - Dashboard: <http://127.0.0.1:8265>. Tab Jobs có log, tab Cluster cho biết task chạy ở
   container nào.
-- Muốn vào xem bên trong một container: `docker exec -it chia-chipyard-$USER-0 bash`.
+- Muốn vào xem bên trong một container: `docker exec -it chia-sim-$USER-0 bash`.
 - **Mọi thay đổi bên trong container sẽ mất khi `chia down`**, kể cả RTL do agent sửa.
   Muốn trả Chipyard về bản gốc mà không tắt cả cluster:
-  `docker rm -f chia-chipyard-$USER-0 && chia up --add $CL -y`.
+  `docker rm -f chia-sim-$USER-0 && chia up --add $CL -y`.
 - Máy có 23 GB RAM thì chỉ nên để **1** worker chipyard: mỗi lần build RocketConfig tốn
   12–16 GB.
 
