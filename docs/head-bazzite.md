@@ -21,7 +21,7 @@ máy khác cách làm có thể khác (ví dụ vẫn dựng Chipyard, không d�
 
 `~/.bashrc` có `export CHIA_NO_CHIPYARD=1`, nên `chia-up-blocks.py` luôn chạy chế độ `--no-chipyard`
 ([cluster-blocks.md](cluster-blocks.md) mục 7): khối `sim` chạy image `chia-litex` (Verilator 5.020), không mount hay
-`source` gì của Chipyard. Chipyard (`~/tools/chipyard`, 27 GB) và cache JVM (`~/chia_cache/jvm`) đã xoá. Muốn dùng lại
+`source` gì của Chipyard. Chipyard (`~/tools/chipyard`, 27 GB) và cache JVM (`~/chia_cache/jvm`, cả thư mục `~/chia_cache`) đã xoá; chế độ này không tạo lại chúng. Muốn dùng lại
 Chipyard (flow `fpga/` của Chipyard, các nhánh `project/*` cũ) thì dựng lại theo [install.md](install.md) bước 6 và bỏ
 biến này.
 
