@@ -212,8 +212,9 @@ có thể lệch, nên chạy lại baseline trước khi so.
 Trạng thái: chạy thật 08/12/2026 trên máy Bazzite ([head-bazzite.md](head-bazzite.md)): `blocks_smoke.py` OK, baseline
 `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS ra `KẾT QUẢ: OK`; binary build ở khối `sim` chạy được ở `chia-verilator-run`;
 coverage Sim và diện tích ASIC trùng bản Verilator 5.022 của Chipyard. `demo-alu/CG` và `litex-soc-mini` cũng
-ra `KẾT QUẢ: OK`, FPGA/ASIC trùng số; riêng coverage line/branch của `litex-soc-mini` cao hơn lần chạy bằng 5.022 (chưa rõ
-nguyên nhân, xem [head-bazzite.md](head-bazzite.md)).
+ra `KẾT QUẢ: OK`, FPGA/ASIC trùng số; riêng coverage line/branch của `litex-soc-mini` cao hơn lần chạy bằng 5.022 (cùng số chu kỳ,
+cùng kết quả: do cách hai bản Verilator đếm coverage, xem [head-bazzite.md](head-bazzite.md)). Coverage chỉ so được giữa
+các lần chạy cùng bản Verilator.
 
 ## Lỗi đã gặp
 

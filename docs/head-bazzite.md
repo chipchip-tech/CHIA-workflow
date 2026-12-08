@@ -87,5 +87,6 @@ Lưu ý khi dùng:
 - `litex-soc-mini` (`baseline-20261208-204854`): `KẾT QUẢ: OK`, khoảng 1 giờ 2 phút (LVS 39 phút là bước dài nhất).
   FPGA (LUT 1 638, FF 1 428, WNS 0,874 ns, P động 16,486 mW) và ASIC (738 586 µm², STA tt 1,952 / tt + OCV 1,171 ns, DRC 0,
   LVS khớp, GLS PASS) trùng baseline 06/12 (`baseline-20261206-113426`, Verilator 5.022). **Coverage Sim khác:** line
-  853/961, branch 664/838 so với 665/961, 622/838 lúc trước; code project và flow không đổi giữa hai lần, nghi do bản
-  Verilator (5.020 so với 5.022), chưa xác nhận.
+  853/961, branch 664/838 so với 665/961, 622/838 lúc trước; code project và flow không đổi giữa hai lần, số chu kỳ (357 846),
+  ký tự UART (98), 389 cảnh báo lint giống hệt nhau, nên khác biệt là do cách Verilator 5.020 và 5.022 (bản conda-forge của
+  Chipyard) đếm coverage, không phải do hành vi mô phỏng. Từ 08/12/2026 chỉ so coverage với các lần chạy cùng bản 5.020.
