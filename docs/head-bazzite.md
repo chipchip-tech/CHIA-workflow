@@ -82,3 +82,10 @@ Lưu ý khi dùng:
   sạch, PASS, 51/55 bin, line 15/16, toggle 62/62, branch 8/8 (trùng số bản Verilator 5.022 của Chipyard); binary build ở
   khối `sim` chạy được ở `chia-verilator-run`. FPGA 188,68 MHz: LUT 141, FF 139, WNS 0,588 ns, GLS PASS. ASIC: 3077,95 µm²
   (trùng baseline cũ), 356 cell, STA tt setup 6,815 ns, DRC 0, LVS khớp, GLS ASIC PASS.
+- `demo-alu/CG` (`baseline-20261208-204445`): `KẾT QUẢ: OK`. Sim 51/57 bin, line 14/15, toggle 68/69, branch 8/10; FPGA
+  latch LUT 142, WNS 0,0 ns, 2 critical TIMING-14 (đã biết, như trước); ASIC 2975,35 µm² (trùng baseline cũ), GLS PASS.
+- `litex-soc-mini` (`baseline-20261208-204854`): `KẾT QUẢ: OK`, khoảng 1 giờ 2 phút (LVS 39 phút là bước dài nhất).
+  FPGA (LUT 1 638, FF 1 428, WNS 0,874 ns, P động 16,486 mW) và ASIC (738 586 µm², STA tt 1,952 / tt + OCV 1,171 ns, DRC 0,
+  LVS khớp, GLS PASS) trùng baseline 06/12 (`baseline-20261206-113426`, Verilator 5.022). **Coverage Sim khác:** line
+  853/961, branch 664/838 so với 665/961, 622/838 lúc trước; code project và flow không đổi giữa hai lần, nghi do bản
+  Verilator (5.020 so với 5.022), chưa xác nhận.
