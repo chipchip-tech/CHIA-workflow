@@ -190,6 +190,29 @@ Trước đó, trong sandbox (Ubuntu 24.04, Python 3.13, Verilator
 giả ra `KẾT QUẢ: OK` (sim 19 s, ROM 7 067 từ BIOS, tcl trỏ vào `LITEX_DIR`). Trên máy người dùng image là Ubuntu 22.04
 (GCC RISC-V 10.2 của apt): khác sandbox ở bản GCC.
 
+## 7. Máy không có Chipyard (`--no-chipyard`, tuỳ chọn)
+
+Mặc định vẫn như các mục trên. Máy nào không muốn dựng Chipyard (bỏ [install.md](install.md) bước 6, tiết kiệm 3–6 giờ và
+vài chục GB) thì bật cluster với `--no-chipyard`, hoặc đặt `export CHIA_NO_CHIPYARD=1` trong `~/.bashrc` của máy đó để
+script tự bật cờ này. Cần image `chia-litex:latest` (bước 8).
+
+Flow `flow/` chỉ dùng Chipyard để lấy Verilator ở resource `chipyard` (`sim_build`: lint + build sim; `asic_gls`). Ở chế
+độ này:
+
+| Khối | Thay đổi |
+|---|---|
+| `chipyard` | Chạy image `chia-litex` (Verilator 5.020 trong `/usr/local/bin`, cùng Python/Ray với `chia-chisel-build`), container `chia-sim-<user>`, chỉ mount `WORK_DIR`. Tên resource giữ nguyên nên code `flow/` không đổi |
+| `vivado` | Bỏ `source env.sh` của Chipyard và mount Chipyard; chỉ còn Vivado |
+| `claude`, `asic` | Bỏ mount Chipyard |
+| `verilator`, `litex` | Không đổi |
+
+Mất: flow `fpga/` của Chipyard (mục 4), SoC Chisel, phần build `RocketConfig` của `blocks_smoke.py` (script tự nhận ra và
+chỉ kiểm Verilator). Verilator đổi từ 5.022 (Chipyard) sang 5.020 (image `chia-litex`): số lint/coverage của baseline cũ
+có thể lệch, nên chạy lại baseline trước khi so.
+
+Trạng thái: `--dry-run` sinh config đúng (sandbox, 08/12/2026). **Chưa chạy thật**: chưa kiểm binary sim build trong
+`chia-litex` chạy được ở `chia-verilator-run`, chưa chạy lại baseline.
+
 ## Lỗi đã gặp
 
 Xem [troubleshooting.md](troubleshooting.md) mục 2 (dựng Chipyard, coursier treo) và mục 3 (bật/tắt cluster, từng khối).
