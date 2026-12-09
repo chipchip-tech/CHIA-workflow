@@ -13,6 +13,10 @@ ROM chứa BIOS LiteX (mặc định), hoặc firmware của project khi params 
 Builder biên dịch thư viện phần mềm LiteX (không BIOS), rồi make firmware (Makefile của thư mục đó) thành fw.bin và
 nạp vào ROM (hook init_mems của Builder, trước khi ghi Verilog). Không gọi công cụ FPGA nào.
 `identifier: false` bỏ khối identifier (ROM chuỗi tên SoC).
+`boot: sdcard` (09/12/2026): như spiflash nhưng không có LiteSPI; thêm bộ SPI master cho thẻ SD (add_spi_sdcard của LiteX,
+CSR, cổng spisdcard_clk/cs_n/mosi/miso), boot ROM soc/boot/boot_sd.S (khởi tạo thẻ ở 400 kHz, đọc sector thô từ
+soc.sd_sector ở soc.sdcard_mhz), ảnh thẻ rtl/<dut>_sdcard.init (cùng định dạng ảnh flash), ảnh tải công suất
+rtl/<dut>_sdcard_power.init.
 `boot: spiflash`: thêm SPI flash ngoài (LiteSPI 1x, đọc qua cửa sổ memory-mapped, lệnh FAST READ 0x0B, model W25Q128JV),
 cổng spiflash_cs_n/clk/mosi/miso. ROM chỉ chứa boot ROM (soc/boot/boot.S: chép firmware từ flash sang SRAM rồi nhảy
 tới đầu SRAM); firmware link vào SRAM (soc/fw/linker_sram.ld) và ghi thành ảnh flash rtl/<dut>_flash.init (mỗi dòng
@@ -42,6 +46,11 @@ IOS = [
 ]
 
 
+SPISDCARD_IOS = [
+    ("spisdcard", 0, Subsignal("clk", Pins(1)), Subsignal("cs_n", Pins(1)), Subsignal("mosi", Pins(1)),
+     Subsignal("miso", Pins(1))),
+]
+SD_INIT_HZ = 400e3                      # xung SPI lúc khởi tạo thẻ (chuẩn SD: <= 400 kHz tới khi ACMD41 xong)
 SPIFLASH_IOS = [
     ("spiflash", 0, Subsignal("cs_n", Pins(1)), Subsignal("clk", Pins(1)), Subsignal("mosi", Pins(1)),
      Subsignal("miso", Pins(1))),
@@ -95,8 +104,10 @@ class Platform(GenericPlatform):
 
 class SoC(SoCCore):
     def __init__(self, p, fw_src=None, out="", boot_src=None, rtl="", power_src=None):
-        spi = p.get("boot", "rom") == "spiflash"
-        platform = Platform(device="", io=IOS + (SPIFLASH_IOS if spi else []))
+        self.chia_boot = boot = p.get("boot", "rom")
+        spi = boot in ("spiflash", "sdcard")    # có bộ nhớ ngoài chứa firmware, boot ROM chép vào SRAM
+        self.img_suffix = {"spiflash": "_flash", "sdcard": "_sdcard"}.get(boot, "")
+        platform = Platform(device="", io=IOS + {"spiflash": SPIFLASH_IOS, "sdcard": SPISDCARD_IOS}.get(boot, []))
         platform.name = p["dut"]
         self.fw_src, self.fw_out, self.fw_bytes = fw_src, out, 0
         self.boot_src, self.boot_bytes, self.rtl, self.dut = (boot_src if spi else None), 0, rtl, p["dut"]
@@ -113,7 +124,11 @@ class SoC(SoCCore):
                          integrated_main_ram_size=int(p["main_ram_kib"]) * 1024,
                          uart_name="serial", uart_baudrate=int(p["uart_baud"]))
         self.crg = CRG(platform, platform.request("clk"), platform.request("rst"), out)
-        if spi:
+        self.chia_sd = (p.get("sdcard_mhz", 12.5), int(p.get("sd_sector", 64)))
+        if boot == "sdcard":
+            # SPIMaster 8 bit, CSR (control/status/mosi/miso/cs/loopback/clk_divider), bộ chia mặc định = 400 kHz.
+            self.add_spi_sdcard(spi_clk_freq=SD_INIT_HZ)
+        elif spi:
             from litespi.modules import W25Q128JV
             from litespi.opcodes import SpiNorFlashOpCodes
             self.add_spi_flash(mode="1x", module=W25Q128JV(SpiNorFlashOpCodes.READ_1_1_1_FAST),
@@ -141,19 +156,30 @@ class SoC(SoCCore):
         return len(img)
 
     def _boot_cfg(self):
-        """boot_cfg.h cho boot.S: địa chỉ dạng số thuần (csr.h/mem.h của LiteX có code C và hậu tố L, assembler không đọc
-        được). Địa chỉ CSR UART lấy từ csr.h vừa sinh."""
+        """boot_cfg.h cho boot.S / boot_sd.S: địa chỉ dạng số thuần (csr.h/mem.h của LiteX có code C và hậu tố L,
+        assembler không đọc được). Địa chỉ CSR lấy từ csr.h vừa sinh."""
         csr = open(os.path.join(self.fw_out, "software", "include", "generated", "csr.h")).read()
         base = int(re.search(r"#define CSR_BASE (0x[0-9a-fA-F]+)L?", csr).group(1), 16)
         off = lambda n: int(re.search(rf"#define CSR_{n}_ADDR \(CSR_BASE \+ (0x[0-9a-fA-F]+)L?\)", csr).group(1), 16)
         r = self.bus.regions
-        img = self.chia_flash_off
-        if img < 0 or img % 4096 or img + max(self.flash_bytes, getattr(self, "power_flash_bytes", 0)) > r["spiflash"].size:
-            raise SystemExit(f"soc.flash_offset 0x{img:x}: phải là bội 4 KiB và ảnh {self.flash_bytes} byte phải nằm trong flash "
-                             f"{r['spiflash'].size} byte")
-        vals = {"SPIFLASH_BASE": r["spiflash"].origin, "FLASH_IMG": r["spiflash"].origin + img,
-                "SRAM_BASE": r["sram"].origin, "SRAM_SIZE": r["sram"].size,
+        vals = {"SRAM_BASE": r["sram"].origin, "SRAM_SIZE": r["sram"].size,
                 "UART_RXTX": base + off("UART_RXTX"), "UART_TXFULL": base + off("UART_TXFULL")}
+        if self.chia_boot == "sdcard":
+            mhz, sector = self.chia_sd
+            hz = self.sys_clk_freq
+            fast = max(2, -(-int(hz) // int(float(mhz) * 1e6)))      # bộ chia >= 2, làm tròn lên (không vượt sdcard_mhz)
+            sd0 = base + off("SPISDCARD_CONTROL")
+            vals.update({"SD_CSR": sd0, "SD_SECTOR": sector, "SD_DIV_INIT": -(-int(hz) // int(SD_INIT_HZ)),
+                         "SD_DIV_FAST": fast,
+                         **{f"SD_{n}_OFF": base + off(f"SPISDCARD_{n}") - sd0
+                            for n in ("CONTROL", "STATUS", "MOSI", "MISO", "CS", "CLK_DIVIDER")}})
+            self.sd_spi_hz = hz / fast
+        else:
+            img = self.chia_flash_off
+            if img < 0 or img % 4096 or img + max(self.flash_bytes, getattr(self, "power_flash_bytes", 0)) > r["spiflash"].size:
+                raise SystemExit(f"soc.flash_offset 0x{img:x}: phải là bội 4 KiB và ảnh {self.flash_bytes} byte phải nằm trong "
+                                 f"flash {r['spiflash'].size} byte")
+            vals.update({"SPIFLASH_BASE": r["spiflash"].origin, "FLASH_IMG": r["spiflash"].origin + img})
         b = os.path.join(self.fw_out, "boot")
         os.makedirs(b, exist_ok=True)
         with open(os.path.join(b, "boot_cfg.h"), "w") as f:
@@ -169,13 +195,14 @@ class SoC(SoCCore):
         self.fw_bytes = os.path.getsize(binf)
         rom_bin = binf
         if self.boot_src:
-            self.flash_bytes = self._flash_image(binf, "_flash")
+            self.flash_bytes = self._flash_image(binf, self.img_suffix)
             if self.power_src:          # tải đo công suất cố định (agent không sửa): ảnh riêng cho SAIF
                 pbin = self._make("power_fw", self.power_src, f"FW_SRC={self.power_src}", *ld, binname="fw.bin")
                 self.power_fw_bytes = os.path.getsize(pbin)
-                self.power_flash_bytes = self._flash_image(pbin, "_flash_power")
+                self.power_flash_bytes = self._flash_image(pbin, self.img_suffix + "_power")
             self._boot_cfg()
-            rom_bin = self._make("boot", self.boot_src, f"BOOT_SRC={self.boot_src}")
+            asm = "boot_sd.S" if self.chia_boot == "sdcard" else "boot.S"
+            rom_bin = self._make("boot", self.boot_src, f"BOOT_SRC={self.boot_src}", f"BOOT_ASM={asm}")
             self.boot_bytes = os.path.getsize(rom_bin)
         data = get_mem_data(rom_bin, data_width=self.bus.data_width, endianness=self.cpu.endianness)
         depth = self.bus.regions["rom"].size // (self.bus.data_width // 8)
@@ -198,9 +225,9 @@ def main() -> None:
     fw_src = os.path.abspath(fw) if fw else None
     if fw_src and not os.path.isfile(os.path.join(fw_src, "Makefile")):
         raise SystemExit(f"không có {fw_src}/Makefile (firmware)")
-    boot = os.path.abspath("boot") if p.get("boot", "rom") == "spiflash" else None
+    boot = os.path.abspath("boot") if p.get("boot", "rom") in ("spiflash", "sdcard") else None
     if boot and not fw_src:
-        raise SystemExit("boot: spiflash cần firmware")
+        raise SystemExit(f"boot: {p['boot']} cần firmware")
     if boot and not os.path.isfile(os.path.join(boot, "Makefile")):
         raise SystemExit(f"không có {boot}/Makefile (boot ROM)")
     power = os.path.abspath("power_fw") if boot and os.path.isfile(os.path.join("power_fw", "Makefile")) else None
@@ -229,6 +256,8 @@ def main() -> None:
         "bios_bytes": os.path.getsize(bios) if os.path.isfile(bios) and not fw_src else 0,
         "firmware": fw, "fw_bytes": soc.fw_bytes, "boot": p.get("boot", "rom"), "boot_bytes": soc.boot_bytes,
         "flash_bytes": getattr(soc, "flash_bytes", 0), "flash_offset": int(p.get("flash_offset", 0)),
+        "sd_sector": int(p.get("sd_sector", 64)) if p.get("boot") == "sdcard" else None,
+        "sd_spi_hz": getattr(soc, "sd_spi_hz", None),
         "power_fw_bytes": getattr(soc, "power_fw_bytes", 0), "power_flash_bytes": getattr(soc, "power_flash_bytes", 0),
         "rom_words": sum(1 for _ in open(os.path.join(gw, f"{p['dut']}_rom.init"))) if f"{p['dut']}_rom.init" in inits else 0,
         "verilog_lines": sum(1 for _ in open(top)),

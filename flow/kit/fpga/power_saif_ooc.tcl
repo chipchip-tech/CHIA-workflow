@@ -5,7 +5,7 @@
 # 2. xsim chạy CHÍNH testbench của bước Sim (sim_cfg.tcl: tb_top, dut_inst, tb_files, inc_dirs; define GLS) trên netlist
 #    đó tới $finish, ghi SAIF của instance DUT (xsim_pw/act.saif) và log (xsim_pw/xsim.log: flow đọc PASS/FAIL làm GLS);
 #    Có ảnh tải công suất (../rtl/*_flash_power.init, SoC LiteX từ 05/12/2026): chạy 2 lần, lần GLS với ảnh firmware test
-#    (xsim_pw/xsim.log, không SAIF) và lần SAIF với +flash=<ảnh tải> (xsim_pw/xsim_power.log), để agent sửa firmware test
+#    (xsim_pw/xsim.log, không SAIF) và lần SAIF với +bootimg=<ảnh tải> (xsim_pw/xsim_power.log), để agent sửa firmware test
 #    không làm đổi số công suất;
 # 3. read_saif vào bản đã route, report_power (mW) -> reports/power_saif.rpt.
 # Số chu kỳ không dùng (testbench tự quyết thời lượng); giữ tham số để cùng lời gọi với bản có vỏ board.
@@ -45,11 +45,11 @@ proc run_xsim {log batch args} {
         set fh [open $log a]; puts $fh "\nGLS_TIMEOUT: xsim chạy quá $sim_timeout s (testbench treo trên netlist?)"; close $fh
     }
 }
-set power_img [lsort [glob -nocomplain *_flash_power.init]]
+set power_img [lsort [glob -nocomplain *_flash_power.init *_sdcard_power.init]]
 if {[llength $power_img] == 1} {
     set fh [open run.tcl w]; puts $fh "run -all"; puts $fh "quit"; close $fh
     run_xsim xsim.log run.tcl
-    run_xsim xsim_power.log saif.tcl -testplusarg flash=[lindex $power_img 0]
+    run_xsim xsim_power.log saif.tcl -testplusarg bootimg=[lindex $power_img 0]
 } else {
     run_xsim xsim.log saif.tcl
 }

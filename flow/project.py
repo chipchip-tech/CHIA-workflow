@@ -25,7 +25,10 @@ KIT = Path(__file__).resolve().parent / "kit"
 STEPS = ("gen", "sim", "fpga", "asic")
 SOC_FRAMEWORKS = ("litex", "chipyard")
 # Khoá soc agent không được đổi: testbench UART và firmware phụ thuộc vào chúng.
-SOC_FIXED_KEYS = ("framework", "firmware", "done", "max_cycles", "uart_baud", "boot", "spiflash_mhz", "flash_offset")
+SOC_FIXED_KEYS = ("framework", "firmware", "done", "max_cycles", "uart_baud", "boot", "spiflash_mhz", "flash_offset",
+                  "sdcard_mhz", "sd_sector")
+# soc.boot có bộ nhớ ngoài chứa firmware (boot ROM của kit chép vào SRAM): hậu tố ảnh rtl/<dut><hậu tố>.init.
+EXT_BOOT = {"spiflash": "_flash", "sdcard": "_sdcard"}
 
 DEFAULTS = {
     "group": None,                      # thư mục nhóm trong WORK_DIR (mặc định: tên thư mục cha của project)
@@ -59,6 +62,12 @@ DEFAULTS = {
         "spiflash_mhz": 25,             # xung SPI flash (LiteX làm tròn theo bộ chia chẵn của clock hệ thống)
         "flash_offset": 0,              # byte: vị trí ảnh firmware trong flash (bội 4 KiB). Board Arty: bitstream chiếm đầu
                                         # flash, đặt 0x400000; Sim/FPGA/ASIC dùng cùng giá trị (boot ROM đọc ở đó)
+                                        # "sdcard" (10/12/2026): như spiflash nhưng firmware nằm trên thẻ SD đọc ở chế độ
+                                        # SPI (LiteX add_spi_sdcard, CSR), boot ROM kit soc/boot/boot_sd.S; testbench có
+                                        # model thẻ nạp rtl/<dut>_sdcard.init
+        "sdcard_mhz": 12.5,             # xung SPI của thẻ SD sau khởi tạo (lúc khởi tạo luôn 400 kHz, chuẩn SD)
+        "sd_sector": 64,                # sector 512 byte chứa đầu ảnh firmware trên thẻ (ghi thô, trước phân vùng đầu
+                                        # tiên thường ở sector 2048; 64 như idbloader của Rockchip)
     },
     "sim": {
         "kind": "verilator",            # "verilator": testbench Verilog/SV tự kiểm; "chipyard": chưa làm
@@ -161,6 +170,7 @@ KIT_FILES = {
     "soc/fw/linker.ld": "soc/fw/linker.ld",
     "soc/fw/linker_sram.ld": "soc/fw/linker_sram.ld",
     "soc/boot/boot.S": "soc/boot/boot.S",
+    "soc/boot/boot_sd.S": "soc/boot/boot_sd.S",
     "soc/boot/Makefile": "soc/boot/Makefile",
     "soc/boot/linker.ld": "soc/boot/linker.ld",
 }
@@ -329,10 +339,12 @@ class Project:
                                    (fw != "fw" and not (self.dir / "soc" / fw / "Makefile").is_file())):
                 err.append(f"soc.firmware phải là \"fw\" (bản mẫu của kit) hoặc thư mục soc/<tên>/ có Makefile "
                            f"(đang là {fw!r})")
-            if c["soc"]["boot"] not in ("rom", "spiflash"):
-                err.append(f"soc.boot phải là rom hoặc spiflash (đang là {c['soc']['boot']!r})")
-            elif c["soc"]["boot"] == "spiflash" and not fw:
-                err.append("soc.boot: spiflash cần soc.firmware (BIOS LiteX không chạy từ SRAM)")
+            if c["soc"]["boot"] not in ("rom", *EXT_BOOT):
+                err.append(f"soc.boot phải là rom, {', '.join(EXT_BOOT)} (đang là {c['soc']['boot']!r})")
+            elif c["soc"]["boot"] in EXT_BOOT and not fw:
+                err.append(f"soc.boot: {c['soc']['boot']} cần soc.firmware (BIOS LiteX không chạy từ SRAM)")
+            if not (isinstance(c["soc"]["sd_sector"], int) and 1 <= c["soc"]["sd_sector"] < 1 << 22):
+                err.append("soc.sd_sector phải là số nguyên 1..4194303 (sector 512 byte, không ghi đè MBR ở sector 0)")
             if not re.fullmatch(r'[ -!#-\[\]-~]{1,16}', str(c["soc"]["done"])):
                 err.append("soc.done phải dài 1-16 ký tự in được, không có \" hay \\")
             if "fpga" in c["steps"] and c["fpga"]["mode"] != "ooc":
@@ -433,7 +445,7 @@ class Project:
                 continue
             if top == "soc" and not (rel.startswith(f"soc/{self.cfg['soc']['framework']}_") or
                                      (rel.startswith("soc/fw/") and self.cfg["soc"]["firmware"] == "fw") or
-                                     (rel.startswith("soc/boot/") and self.cfg["soc"]["boot"] == "spiflash")):
+                                     (rel.startswith("soc/boot/") and self.cfg["soc"]["boot"] in EXT_BOOT)):
                 continue
             target = dst / rel
             k = KIT / kit_rel.format(platform=self.cfg["asic"]["platform"], ooc=ooc)
@@ -442,7 +454,7 @@ class Project:
                 shutil.copy2(k, target)
         soc = self.cfg.get("soc") or {}
         fw = soc.get("firmware")
-        if fw and soc.get("boot") == "spiflash" and (dst / "soc" / fw).is_dir() and not (dst / "soc" / "power_fw").exists():
+        if fw and soc.get("boot") in EXT_BOOT and (dst / "soc" / fw).is_dir() and not (dst / "soc" / "power_fw").exists():
             # Tải đo công suất cố định: bản chép firmware của project lúc baseline. Agent chỉ sửa soc/<firmware>, cây của
             # vòng agent chép từ baseline nên giữ nguyên power_fw; SAIF của FPGA chạy ảnh này (litex_gen.py).
             shutil.copytree(dst / "soc" / fw, dst / "soc" / "power_fw", ignore=shutil.ignore_patterns(*ignore))
