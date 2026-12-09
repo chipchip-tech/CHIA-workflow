@@ -6,6 +6,7 @@ File khai báo là YAML (PyYAML có sẵn trong chia_env vì Ray cần), chỉ c
   UART do flow sinh trong thư mục chạy (xem flow/README.md, mục SoC).
 - `fpga.hook: <file.py>:<hàm>`: hàm móc `f(fpga_dir, opts) -> (list[str], dict)` thêm tuỳ chọn synth_design (code để
   riêng trong file .py; đường dẫn tính từ file YAML khai báo nó).
+- `fpga.board_dir: <thư mục>`: vỏ board của project RTL cho lệnh `board` (đường dẫn tính từ file YAML khai báo nó).
 Xem flow/README.md cho mọi trường; DEFAULTS ở dưới là giá trị khi project không ghi. Khoá lạ hoặc sai kiểu bị báo lỗi.
 """
 from __future__ import annotations
@@ -84,6 +85,8 @@ DEFAULTS = {
                                         # (flow tự sinh build.tcl, không bitstream). Mặc định theo việc có fpga/build.tcl
         "part": None,                   # BẮT BUỘC khi bật fpga, ví dụ xc7a100tcsg324-1
         "board": "",                    # chỉ để hiển thị
+        "board_dir": None,              # project RTL: thư mục vỏ board của lệnh `board` (tính từ file khai báo, như hook),
+                                        # chứa <board>/fpga_top.v (@DUT@ thay bằng dut), board.xdc, tb_board.v
         "top": "fpga_top",
         "period_ns": None,              # mặc định của --fpga-period (None: chu kỳ của clock chính)
         "variants": {"rtl": {"replace": {}, "synth": [], "note": "RTL as is"}},
@@ -171,7 +174,7 @@ FREE = {("sim", "plusargs"), ("fpga", "variants"), ("fpga", "opts"), ("agent", "
 
 
 def _load_yaml(f: Path, prj_dir: Path, seen: tuple = ()) -> dict:
-    """Đọc một file khai báo YAML, gộp chuỗi `extends`; đường dẫn hook đổi sang tính từ thư mục project."""
+    """Đọc một file khai báo YAML, gộp chuỗi `extends`; đường dẫn hook, board_dir đổi sang tính từ thư mục project."""
     f = f.resolve()
     if f in seen:
         raise SystemExit(f"LỖI: extends vòng lặp: {' -> '.join(map(str, seen + (f,)))}")
@@ -187,6 +190,9 @@ def _load_yaml(f: Path, prj_dir: Path, seen: tuple = ()) -> dict:
     if isinstance(hook, str) and ":" in hook:
         file, func = hook.rsplit(":", 1)
         d["fpga"]["hook"] = f"{os.path.relpath(f.parent / file, prj_dir)}:{func}"
+    bdir = (d.get("fpga") or {}).get("board_dir") if isinstance(d.get("fpga"), dict) else None
+    if isinstance(bdir, str):
+        d["fpga"]["board_dir"] = os.path.relpath(f.parent / bdir, prj_dir)
     parent = d.pop("extends", None)
     if parent is None:
         return d
@@ -381,6 +387,9 @@ class Project:
                 err.append("asic.sram_macro mới làm cho sky130hd (macro OpenRAM sky130)")
         if c["fpga"]["mode"] not in ("board", "ooc"):
             err.append("fpga.mode phải là board hoặc ooc")
+        bdir = c["fpga"]["board_dir"]
+        if bdir is not None and (soc or not (self.dir / str(bdir)).is_dir()):
+            err.append(f"fpga.board_dir chỉ cho project RTL và phải là thư mục có thật (đang là {bdir!r})")
         hook = c["fpga"]["hook"]
         if hook is not None:
             file, _, func = str(hook).rpartition(":")

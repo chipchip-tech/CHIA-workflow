@@ -19,6 +19,8 @@ fpga:
   opts: {en_pct: 30}
   sweep_opt: en_pct
   fixed: [golden_sig.py]
+  # Vỏ board có tương tác (switch, nút, LED, UART) cho lệnh `python flow/run.py <demo> board`; không dùng ở baseline/agent.
+  board_dir: board
 
 asic:
   platform: sky130hd
