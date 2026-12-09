@@ -21,7 +21,7 @@ bằng `true` khi có yêu cầu (code ss chỉ báo cáo setup vẫn giữ).
 **Lệnh `board` cho project RTL (09/12/2026, chạy thật trên cluster và board với demo-alu/NoCG):** `fpga.board_dir` (vỏ board của
 project, chỉ để nạp thử, người dùng chốt: bản FPGA gốc của baseline/agent giữ nguyên; cluster `board-20261209-132940` OK, nạp JTAG lên Arty Rev E, bấm nút PASS); `build.tcl` của kit dùng chung SoC
 và RTL (báo cáo SPI chỉ khi có cổng `qspi_cs`, `.mcs` chỉ bitstream khi không có firmware, `synth_opts.tcl`), thêm
-`program_jtag.tcl`. Đường SoC chạy lại sau khi sửa (`litex-soc-mini` `board-20261209-135137`, OK): WNS, slack SPI, kích thước bitstream trùng bản 06/12.
+`program_jtag.tcl`. Agent so `project.yaml` với baseline bỏ qua khoá flow thêm sau mà project để mặc định (thêm `board_dir` từng bắt chạy lại baseline litex-soc-mini). Đường SoC chạy lại sau khi sửa (`litex-soc-mini` `board-20261209-135137`, OK): WNS, slack SPI, kích thước bitstream trùng bản 06/12.
 
 ## Luật chung cho mọi project (người dùng đã chốt; chi tiết trong `projects/litex-soc-mini/CLAUDE.md`, nhánh `demo`)
 
