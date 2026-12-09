@@ -6,6 +6,9 @@ khác. Chi tiết từng lần chạy, kể cả lần hỏng, nằm trong `READ
 - Baseline: `baseline-20261204-201152` (04/12/2026 20:11)
 - Agent: `agent-20261204-225539` (04/12/2026 22:55, `--rounds 2`)
 - Sau rà soát chuẩn thiết kế: baseline `baseline-20261205-221405`, agent `agent-20261205-225807` (mục 9)
+- Chuẩn bị board: baseline `baseline-20261206-113426` (mục 10)
+- Sau khi bỏ Chipyard (Verilator 5.020): baseline `baseline-20261208-204854` (mục 11)
+- Board Arty A7-100T thật: `board-20261209-131004` (mục 12)
 
 ## 1. Mục tiêu và phạm vi
 
@@ -211,7 +214,8 @@ Cùng SoC, cùng gate; mỗi mốc là một baseline chạy thật.
   (đường dài nhất 14,25 ns, tương đương khoảng 70 MHz), hold đạt mọi corner. Người dùng chốt ss chỉ báo cáo setup:
   100 MHz là tần số ở tt (gate tt + OCV ±10 %), không phải tần số đảm bảo cho chip chậm nhất như chuẩn sign-off.
   Macro SRAM chỉ có `.lib` TT, nên số ss còn lạc quan nếu đường critical đi qua SRAM.
-- FPGA chạy out-of-context: chưa có chân I/O, chưa có bitstream cho board, chưa chạy trên board thật.
+- FPGA của baseline/agent chạy out-of-context (không chân I/O). Bản lên board (lệnh `board`, vỏ riêng) đã chạy trên
+  Arty A7-100T thật 09/12/2026 (mục 12), nhưng agent chưa tối ưu bản board.
 - Đối chiếu flop: FPGA 1 427 FF, ASIC 2 837 flop. Register file 32 × 32 của VexRiscv nằm trong LUTRAM trên FPGA nhưng
   thành khoảng 1 000 flop trên ASIC; khoảng 400 còn lại chưa đối chiếu từng cell.
 - Mỗi cấu hình mới chạy một lần, trừ phần cứng baseline được đo lại trong job agent (trùng từng số).
@@ -231,11 +235,9 @@ Sửa trong code 05/12/2026, đã chạy lại trên cluster cùng ngày (số l
 
 ## 8. Việc tiếp theo
 
-- Chạy SoC trên board Arty A7-100T: vỏ `fpga_top.v` (clock, reset, UART, SPI flash qua `STARTUPE2`), tham số offset ảnh
-  firmware trong flash (bitstream chiếm đầu flash), gộp bitstream + firmware thành `.mcs`, nạp và đọc UART. Kế hoạch
-  chi tiết trong `README.md`, mục Việc tiếp theo.
-- Cài `.lib` ss/ff, chạy lại baseline rồi agent với các sửa đổi 05/12/2026 (cũng cho số thời gian sạch sau khi sửa
-  hàm băm phần cứng).
+- ~~Chạy SoC trên board Arty A7-100T~~: xong 09/12/2026 (mục 12).
+- ~~Cài `.lib` ss/ff, chạy lại baseline rồi agent~~: xong 05/12/2026 (mục 9). Còn: chạy lại agent trên baseline mới
+  (từ 06/12) để có số thời gian sạch sau khi sửa hàm băm phần cứng.
 - Sau đó: công suất ASIC từ VCD của GLS thay vector-less, IR drop (PSM của OpenROAD), đối chiếu 400 flop, thử LEC bằng
   `eqy`. Việc lớn, làm khi có mục tiêu: padframe/Caravel, DFT.
 
@@ -305,3 +307,36 @@ bật lại bằng `asic.sta_lib_corners`). Agent chưa chạy lại trên basel
 | Route / LVS | 8,4 / 29 phút | 9,1 / 29,5 phút |
 
 DRC precheck sạch, LVS hộp đen khớp, antenna 0, GLS FPGA và ASIC PASS. LVS vẫn là bước dài nhất (66 % thời gian).
+
+## 11. Baseline sau khi bỏ Chipyard (08/12/2026)
+
+`baseline-20261208-204854`, **`KẾT QUẢ: OK`**, khoảng 1 giờ 2 phút (LVS 39 phút là bước dài nhất). Máy head bỏ Chipyard:
+khối `sim` (lint, build testbench, GLS ASIC) chạy Verilator 5.020 của image `chia-litex` thay cho Verilator 5.022 của
+Chipyard; `~/tools` (Vivado, ORFS, LiteX) chuyển sang ổ USB. Code project và flow không đổi so với mục 10.
+
+| | 06/12 (Verilator 5.022) | 08/12 (Verilator 5.020) |
+|---|---|---|
+| Sim | PASS, 357 846 chu kỳ, 98 ký tự UART, 389 cảnh báo lint | giống hệt |
+| Coverage line / branch | 665/961 · 622/838 | **853/961 · 664/838** |
+| FPGA: LUT / FF, WNS, P động SAIF | 1 638 / 1 428, 0,874 ns, 16,486 mW | giống hệt |
+| ASIC cell, STA tt / tt + OCV setup | 738 586 µm², 1,952 / 1,171 ns | giống hệt |
+| DRC, LVS, GLS FPGA và ASIC | sạch, khớp, PASS | giống hệt |
+
+Hành vi mô phỏng không đổi (cùng số chu kỳ, cùng ký tự UART), nên chênh lệch coverage đến từ cách hai bản Verilator đếm
+điểm coverage. Từ 08/12/2026 chỉ so coverage giữa các lần chạy cùng bản 5.020; số coverage ở mục 4–10 (5.022) không so
+trực tiếp với số mới.
+
+## 12. Chạy trên board Arty A7-100T thật (09/12/2026)
+
+Board: Arty A7 Rev E (`PB200-319`), XC7A100T CSG324, flash Spansion S25FL128S (`S25FL128SAG`, JEDEC ID 01 20 18).
+
+| Bước | Kết quả |
+|---|---|
+| `board` trên cluster (`board-20261209-131004`) | `KẾT QUẢ: OK`, khoảng 1,5 phút. LUT 1 626, FF 1 455, WNS 1,123 / WHS 0,024 ns ở 100 MHz, slack SPI ra 2,191 / vào 3,434 ns, bitstream nén 718 855 byte, `.mcs` có firmware 1 440 byte ở 0x400000, GLS vỏ board PASS. Trùng từng số lần 06/12 |
+| Nạp SPI flash từ máy cắm board (Vivado 2025.1, JTAG) | xoá + ghi + verify 20 s, FPGA tự cấu hình lại từ flash (DONE = 1) |
+| UART 1 Mbaud sau nút RESET (`scripts/board_uart.py`) | `CHIA firmware`, `cpu test: ok`, `sram test: ok`, `timer test: ok`, `RX?` (máy trả `CHIA`), `uart_rx test: ok`, `CHIA FW DONE` → **PASS** |
+
+Đã kiểm trên phần cứng thật: boot ROM chép firmware từ SPI flash qua `STARTUPE2` (có lần đọc bỏ theo AMD AR 52626),
+SCK 12,5 MHz, firmware chạy trong SRAM, UART hai chiều 1 Mbaud, bộ đồng bộ reset 2 flop với nút RESET của board. Đây là
+bản FPGA (SRAM dạng LUTRAM/flop); bản ASIC với macro SRAM mới qua mô phỏng gate-level.
+
