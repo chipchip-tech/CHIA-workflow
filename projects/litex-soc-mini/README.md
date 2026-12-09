@@ -116,14 +116,20 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Việc tiếp theo
 
-- **Board Arty A7-100T** (06/12/2026, phần A xong trong sandbox, chưa chạy trên cluster): lệnh `board` của flow (xem
-  `flow/README.md`), `soc.flash_offset` 4 MiB, SCK 12,5 MHz, boot ROM đọc bỏ một word (AR 52626). Board có
-  (09/12/2026, đọc từ ảnh): Arty A7 `PB200-319` Rev E, FPGA Artix-7 100T CSG324 (nhãn dán, không thấy cấp tốc độ; Arty
-  A7-100T là `-1`), flash IC3 nhãn `S25FL128SAG` (khớp part mặc định `s25fl128sxxxxxx0-spi-x1_x2_x4`), jumper MODE (JP1)
-  đang cắm. Còn lại: udev rule cáp Digilent + nhóm `dialout` trên Bazzite, Vivado chạy trên host, nạp và nghe UART.
+- **Board Arty A7-100T: xong, chạy thật trên board 09/12/2026** (xem Trạng thái). Board: Arty A7 `PB200-319` Rev E,
+  Artix-7 100T CSG324, flash IC3 `S25FL128SAG` (JEDEC ID 01 20 18; part mặc định của `program_flash.tcl` đúng), jumper
+  MODE (JP1) cắm. Máy cắm board cần: udev rule của Vivado (`install_drivers`), nhóm `dialout`, `pyserial` trong
+  `chia_env`, Vivado chạy trên host (`docs/head-bazzite.md`).
 
 ## Trạng thái
 
+- 09/12/2026 13:10, **board thật chạy PASS**. `board` (`board-20261209-131004`): `KẾT QUẢ: OK`, số trùng lần 06/12 (LUT
+  1 626, FF 1 455, WNS 1,123 / WHS 0,024 ns, SPI slack 2,191 / 3,434 ns, bitstream 718 855 byte, GLS vỏ board PASS 6/6).
+  Nạp từ host bằng `program_flash.tcl` (Vivado 2025.1, cáp Digilent `210319B7C678A`): flash đọc ID Mfg 01, type 20,
+  capacity 18; xoá + ghi + verify 20 s, `boot_hw_device` DONE HIGH. `board_uart.py --port /dev/ttyUSB1` sau khi bấm RESET:
+  `CHIA firmware`, `cpu test: ok`, `sram test: ok`, `timer test: ok`, `RX?` (script trả `CHIA`), `uart_rx test: ok`,
+  `CHIA FW DONE`, `[uart] PASS`. Boot từ SPI flash (STARTUPE2, đọc bỏ một word, SCK 12,5 MHz) và UART 1 Mbaud chạy đúng
+  trên phần cứng.
 - 06/12/2026 12:27, lệnh `board` lần đầu trên cluster (`board-20261206-122745`): **`KẾT QUẢ: OK`**, khoảng 3 phút.
   Vivado 2025.1 toàn chip với chân Arty: WNS 1,123 / WHS 0,024 ns (đường xấu nhất trong register file VexRiscv), LUT 1 626,
   FF 1 455 (+27 so với OOC: bộ đếm nhịp tim), methodology chỉ SYNTH-6 (Warning), 0 critical warning. SPI: CS → pad 5,809 ns
