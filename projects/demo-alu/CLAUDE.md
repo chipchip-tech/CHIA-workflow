@@ -28,3 +28,8 @@ báo TIMING-14, chỉ cảnh báo ở baseline), GLS FPGA (`tb_gls.v`) và ASIC 
 KLayout, antenna, STA sau route `asic/signoff.tcl` (tt và tt + OCV ±10 %, chỉ có `.lib` tt). ORFS trên máy: `load_design`
 chỉ nhận `.odb`. **Agent `--rounds 2` với đủ gate chạy thật 26/11/2026** (`KẾT QUẢ: OK` cả hai): NoCG nhận sim-r1, asic-r1
 (die −27,5 %); CG nhận sim-r1, fpga-r1 (methodology 2 → 0, P động −21,3 %), asic-r1 (die −20,5 %, công suất −20,4 %).
+**Vỏ board có tương tác (09/12/2026, người dùng chọn switch + nút + UART; chỉ để thử, `fpga/` gốc giữ nguyên):**
+`common/board/arty_a7_100t/` (`fpga_top.v` với `@DUT@`, `board.xdc`, `tb_board.v`), khai báo `fpga.board_dir: board` trong
+`common/alu.yaml`. SW3 chọn tự kiểm/bằng tay, SW2..0 chọn phép, BTN0..3 ngẫu nhiên/a+1/b+1/lặp, mô hình tham chiếu
+`ref_alu` riêng trong vỏ, UART 1 Mbaud. Sandbox: iverilog NoCG + CG 3 biến thể PASS (3,57 triệu chu kỳ, 17 s), cố ý sai SUB
+thì FAIL; Yosys khoảng 770 LUT. Chưa chạy trên cluster, chưa nạp board.

@@ -1,17 +1,21 @@
-"""board.py - dựng SoC LiteX lên board thật (vỏ board + bitstream + ảnh nạp SPI flash), do CHIA điều phối.
+"""board.py - dựng project lên board thật (vỏ board + bitstream + ảnh nạp SPI flash), do CHIA điều phối.
 
-Chạy từ GỐC repo, cluster có khối litex và vivado:
+Chạy từ GỐC repo, cluster có khối vivado (SoC LiteX: thêm khối litex):
   chia job submit --working-dir . -- python -m flow.board --project projects/litex-soc-mini [--board arty_a7_100t]
 Lệnh tiện hơn: python flow/run.py <project> board
 
-Các bước:
-  Gen    gen_soc (khối litex): sinh lại SoC + firmware từ project.yaml (cùng bước gen của baseline: cùng RTL, cùng ảnh)
-  Board  board (khối vivado): vỏ board của kit flow/kit/soc/board/<board>/ (fpga_top.v, board.xdc, build.tcl), bitstream,
-         .mcs (bitstream ở 0x0, firmware ở soc.flash_offset), GLS: testbench SoC chạy trên netlist sau route của cả vỏ
-         board (STARTUPE2, model SPI flash, UART, reset giữa chừng). Gate: timing đạt, GLS PASS.
-Không thay bước FPGA của baseline/agent (vẫn out-of-context); lệnh này chỉ đóng gói bản hiện tại của project để nạp board.
-Kết quả: <WORK_DIR>/<group>/<project>/<run_id>/board/ (out/fpga_top.bit, out/fpga_top.mcs, program_flash.tcl, reports/),
-results/board.json. Nạp board và nghe UART: xem flow/README.md mục "Board".
+Hai loại project:
+  SoC LiteX (soc.framework: litex, boot spiflash):
+    Gen    gen_soc (khối litex): sinh lại SoC + firmware từ project.yaml (cùng bước gen của baseline: cùng RTL, cùng ảnh)
+    Board  board (khối vivado): vỏ board của kit flow/kit/soc/board/<board>/ (fpga_top.v, board.xdc, build.tcl),
+           bitstream, .mcs (bitstream ở 0x0, firmware ở soc.flash_offset), GLS: testbench SoC chạy trên netlist sau route
+           của cả vỏ board (STARTUPE2, model SPI flash, UART, reset giữa chừng).
+  Project RTL có fpga.board_dir (ví dụ demo-alu): vỏ board của project <board_dir>/<board>/ (fpga_top.v với @DUT@,
+    board.xdc, tb_board.v) + build.tcl, program_*.tcl của kit; RTL theo biến thể FPGA --variant (mặc định biến thể
+    đầu). Board: bitstream, .mcs (chỉ bitstream), GLS: tb_board.v trên netlist sau route.
+Gate: timing đạt, GLS PASS. Không thay bước FPGA của baseline/agent; lệnh này chỉ đóng gói bản hiện tại của project để
+nạp board. Kết quả: <WORK_DIR>/<group>/<project>/<run_id>/board/ (out/fpga_top.bit, out/fpga_top.mcs,
+program_jtag.tcl, program_flash.tcl, reports/), results/board.json. Nạp board: xem flow/README.md mục "Board".
 """
 from __future__ import annotations
 
@@ -39,10 +43,21 @@ def init_to_bin(init: Path, out: Path) -> int:
     return len(data)
 
 
-def check(cfg: dict, board: str) -> None:
+def check(cfg: dict, board: str, prj_dir: Path) -> None:
     b = BOARDS[board]
     soc = cfg.get("soc") or {}
     err = []
+    if not soc.get("framework"):                    # project RTL: vỏ board của project
+        bd = prj_dir / str(cfg["fpga"]["board_dir"] or "") / board
+        if not cfg["fpga"]["board_dir"]:
+            err.append("project RTL cần fpga.board_dir (thư mục vỏ board: <board>/fpga_top.v, board.xdc, tb_board.v)")
+        else:
+            err += [f"thiếu {bd / f}" for f in ("fpga_top.v", "board.xdc", "tb_board.v") if not (bd / f).is_file()]
+        if cfg["fpga"]["part"] != b["part"]:
+            err.append(f"fpga.part {cfg['fpga']['part']} khác part của board {b['part']}")
+        if err:
+            raise SystemExit("LỖI: " + "; ".join(err))
+        return
     if soc.get("framework") != "litex" or soc.get("boot") != "spiflash":
         err.append("lệnh board cần SoC LiteX boot từ SPI flash (soc.framework: litex, soc.boot: spiflash)")
     if abs(float(cfg["clocks"][0]["period_ns"]) - b["clk_ns"]) > 1e-6:
@@ -75,17 +90,46 @@ def prepare(prj: Project, run_dir: Path, board: str) -> Path:
     return bd
 
 
+def prepare_rtl(prj: Project, run_dir: Path, board: str, variant: str) -> Path:
+    """<run_dir>/board/ của project RTL: build.tcl, program_*.tcl của kit; vỏ của project (thay @DUT@); sources.f theo
+    biến thể FPGA (replace: ../rtl/x -> ../fpga/<file>); synth_opts.tcl với tuỳ chọn synth của biến thể."""
+    cfg = prj.cfg
+    bd = run_dir / "board"
+    bd.mkdir()
+    kit = KIT / "soc" / "board" / board
+    for name in ("build.tcl", "program_jtag.tcl", "program_flash.tcl"):
+        (bd / name).write_text((kit / name).read_text())
+    src = prj.dir / str(cfg["fpga"]["board_dir"]) / board
+    for f in src.iterdir():
+        if f.is_file():
+            (bd / f.name).write_text(f.read_text().replace("@DUT@", cfg["dut"]))
+    v = cfg["fpga"]["variants"][variant]
+    rep = v.get("replace") or {}
+    files = [rep.get(f"../{r}") and f"../fpga/{rep[f'../{r}']}" or f"../{r}" for r in rtl_files(cfg)]
+    (bd / "sources.f").write_text(f"# sources.f - flow/board.py: RTL của project (biến thể FPGA {variant}) + vỏ board.\n"
+                                  + "\n".join(files) + "\nfpga_top.v\n")
+    if v.get("synth"):
+        (bd / "synth_opts.tcl").write_text(f"set synth_args {{{' '.join(v['synth'])}}}\n")
+    print(f"[board {prj.name}] vỏ board {src}, biến thể FPGA {variant}: {', '.join(files)}", flush=True)
+    return bd
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--project", required=True)
     ap.add_argument("--work-dir", default=os.path.realpath(os.path.expanduser("~/chia_demo")))
     ap.add_argument("--run-id", default=time.strftime("board-%Y%m%d-%H%M%S"))
     ap.add_argument("--board", default="arty_a7_100t", choices=sorted(BOARDS))
+    ap.add_argument("--variant", help="project RTL: biến thể FPGA (fpga.variants), mặc định biến thể đầu")
     args = ap.parse_args()
 
     prj = Project(args.project)
     cfg = prj.cfg
-    check(cfg, args.board)
+    check(cfg, args.board, prj.dir)
+    is_soc = bool(cfg["soc"]["framework"])
+    variant = args.variant or next(iter(cfg["fpga"]["variants"]))
+    if not is_soc and variant not in cfg["fpga"]["variants"]:
+        raise SystemExit(f"LỖI: --variant {variant}: không có trong fpga.variants ({', '.join(cfg['fpga']['variants'])})")
     tag = f"[board {prj.name}]"
     run_dir = prj.run_root(args.work_dir) / args.run_id
     if run_dir.exists():
@@ -94,8 +138,9 @@ def main() -> None:
     (run_dir / "results").mkdir()
 
     ray.init(address="auto", ignore_reinit_error=True)
-    check_cluster(["gen", "fpga"])
+    check_cluster(["gen", "fpga"] if is_soc else ["fpga"])
     report = {"project": prj.name, "phase": "board", "board": args.board, "run_id": args.run_id,
+              "variant": None if is_soc else variant,
               "run_dir": str(run_dir), "steps": {}, "stopped_at": None, "t0": time.time()}
     out = run_dir / "results" / "board.json"
     save = lambda: out.write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str))
@@ -103,25 +148,36 @@ def main() -> None:
     print(f"{tag} run_dir = {run_dir}", flush=True)
     d = str(run_dir)
 
-    g = run_gen(R, d, cfg)["gen_soc"]
-    report["steps"]["gen_soc"] = g
-    print_gen(tag, g)
-    if not g.get("ok"):
-        report["stopped_at"] = "gen_soc"
+    b = None
+    if is_soc:
+        g = run_gen(R, d, cfg)["gen_soc"]
+        report["steps"]["gen_soc"] = g
+        print_gen(tag, g)
+        if not g.get("ok"):
+            report["stopped_at"] = "gen_soc"
+        else:
+            prj.after_gen(run_dir, g)
+            prepare(prj, run_dir, args.board)
+            b = R.run("board", F.board_build.chia_remote(d, cfg, int(cfg["soc"]["flash_offset"])))
     else:
-        prj.after_gen(run_dir, g)
-        prepare(prj, run_dir, args.board)
-        b = R.run("board", F.board_build.chia_remote(d, cfg, int(cfg["soc"]["flash_offset"])))
+        prepare_rtl(prj, run_dir, args.board, variant)
+        b = R.run("board", F.board_build.chia_remote(d, cfg, None))
+    if b is not None:
         report["steps"]["board"] = b
+        spi = (f"; SPI slack ra {b.get('spi_out_slack_ns')} / vào {b.get('spi_in_slack_ns')} ns" if is_soc else "")
         print(f"{tag} {b.get('vivado')}: LUT={b.get('lut')} FF={b.get('ff')} WNS={b.get('wns_ns')} WHS={b.get('whs_ns')} "
-              f"ns (timing {'đạt' if b.get('timing_met') else 'KHÔNG đạt'}); SPI slack ra {b.get('spi_out_slack_ns')} / "
-              f"vào {b.get('spi_in_slack_ns')} ns; methodology critical={b.get('methodology_critical')}", flush=True)
+              f"ns (timing {'đạt' if b.get('timing_met') else 'KHÔNG đạt'}){spi}; "
+              f"methodology critical={b.get('methodology_critical')}", flush=True)
         print(f"{tag} bitstream {b.get('bitstream')} ({b.get('bit_bytes')} byte); mcs {b.get('mcs')}", flush=True)
         print(f"{tag} GLS vỏ board: {b.get('gls_result')}", flush=True)
         if not b.get("ok"):
             report["stopped_at"] = "board"
         else:
-            print(f"{tag} nạp: cd {run_dir / 'board'} && vivado -mode batch -nojournal -source program_flash.tcl "
+            cd = f"cd {run_dir / 'board'} && vivado -mode batch -nojournal -source"
+            if not is_soc:
+                print(f"{tag} nạp nhanh (JTAG, mất khi tắt nguồn): {cd} program_jtag.tcl -tclargs out/fpga_top.bit",
+                      flush=True)
+            print(f"{tag} nạp{' lâu dài (SPI flash)' if not is_soc else ''}: {cd} program_flash.tcl "
                   "-tclargs out/fpga_top.mcs", flush=True)
     save()
     print(f"{tag} số liệu: {out}", flush=True)

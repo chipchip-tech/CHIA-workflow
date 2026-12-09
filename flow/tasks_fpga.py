@@ -187,14 +187,16 @@ def fpga_build(run_dir: str, cfg: dict, timeout_s: int = 3600, power_cycles: int
 
 @ChiaFunction(resources={"vivado": 1})
 @timed
-def board_build(run_dir: str, cfg: dict, flash_offset: int, timeout_s: int = 3600) -> dict:
-    """Vỏ board (flow/board.py chuẩn bị <run_dir>/board/): build.tcl tới bitstream + .mcs (bitstream ở 0x0, firmware ở
-    flash_offset), rồi GLS: tb_board.v (testbench SoC, DUT là fpga_top) trên netlist funcsim sau route + model flash.
-    ok: có .bit và .mcs, timing đạt (WNS, WHS >= 0), GLS PASS theo sim.pass_patterns. Methodology chỉ ghi lại."""
+def board_build(run_dir: str, cfg: dict, flash_offset: int | None, timeout_s: int = 3600) -> dict:
+    """Vỏ board (flow/board.py chuẩn bị <run_dir>/board/): build.tcl tới bitstream + .mcs (bitstream ở 0x0; SoC: thêm
+    firmware ở flash_offset, project RTL: flash_offset None, chỉ bitstream), rồi GLS: tb_board.v (DUT là fpga_top) trên
+    netlist funcsim sau route (SoC: kèm model flash). ok: có .bit và .mcs, timing đạt (WNS, WHS >= 0), GLS PASS theo
+    sim.pass_patterns. Methodology chỉ ghi lại."""
     bd = os.path.join(run_dir, "board")
     os.makedirs(os.path.join(bd, "out"), exist_ok=True)
     _, ver, _ = sh("vivado -version | head -1", bd)
-    rc, out, sec = sh(f"vivado -mode batch -nojournal -log out/vivado.log -source build.tcl -tclargs {flash_offset} fw.bin",
+    targs = f"{flash_offset} fw.bin" if flash_offset is not None else "0"
+    rc, out, sec = sh(f"vivado -mode batch -nojournal -log out/vivado.log -source build.tcl -tclargs {targs}",
                       bd, timeout=timeout_s)
     rep = lambda name: read(os.path.join(bd, "reports", name))
     util, log, tim = rep("util.rpt"), read(os.path.join(bd, "out", "vivado.log")), rep("timing.rpt")
@@ -224,7 +226,8 @@ def board_build(run_dir: str, cfg: dict, flash_offset: int, timeout_s: int = 360
     gls_ok = False
     if os.path.isfile(os.path.join(bd, "out", "funcsim.v")):
         gto = int(cfg["sim"].get("gls_timeout_s", 600))
-        grc, gout, gsec = sh("rm -rf xsim_gls && mkdir xsim_gls && cd xsim_gls && cp ../../rtl/*_flash.init . && "
+        grc, gout, gsec = sh("rm -rf xsim_gls && mkdir xsim_gls && cd xsim_gls && "
+                             "{ cp ../../rtl/*.init . 2>/dev/null || true; } && "
                              "xvlog -nolog ../out/funcsim.v ../tb_board.v $XILINX_VIVADO/data/verilog/src/glbl.v && "
                              "xelab -nolog -L unisims_ver -s tbb tb_board glbl && "
                              f"timeout {gto} xsim -nolog tbb -R", bd, timeout=gto + 900)

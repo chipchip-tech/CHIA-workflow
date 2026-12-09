@@ -231,7 +231,7 @@ soc:
   - GLS ASIC: thêm model Verilog của macro (bản chép tắt `VERBOSE`).
 - Agent cho SoC: xem Bước 3. Chưa có: sweep FPGA cho SoC (từ chối project SoC), `soc.framework: chipyard`. Sweep ASIC
   chạy được với SoC (lấy RTL từ baseline).
-- Board (06/12/2026, lệnh `board`; chạy thật trên cluster với litex-soc-mini, `KẾT QUẢ: OK`; **chưa nạp board**): SoC LiteX boot từ SPI
+- Board (06/12/2026, lệnh `board`; chạy thật trên cluster với litex-soc-mini, `KẾT QUẢ: OK`; nạp board Arty A7 Rev E thật 09/12/2026, UART PASS): SoC LiteX boot từ SPI
   flash lên Arty A7-100T. Bước FPGA của baseline/agent vẫn out-of-context; `flow/board.py` gen lại SoC từ `project.yaml`
   rồi dựng vỏ của kit `kit/soc/board/arty_a7_100t/` trên khối vivado:
   - `fpga_top.v`: khác vỏ ALU ở chỗ SoC tự kiểm bằng CPU + firmware qua UART, nên vỏ chỉ nối chân (ALU không có đường
@@ -254,6 +254,15 @@ soc:
     thứ 8) mới chặn được. Model unisim của Vivado không mô phỏng chuyện này.
   - Trên máy cắm board: `scripts/board_uart.py <project>` nghe UART (pyserial, baud của project), trả lời `RX?` bằng
     `CHIA`, chấm theo `pass_patterns` (bỏ mẫu `TB:`/`RESULT:` chỉ testbench in) và `fail_patterns`.
+
+- Board cho project RTL (09/12/2026, thử trong sandbox, **chưa chạy trên cluster**): project khai báo `fpga.board_dir`
+  (thư mục vỏ board của riêng project, tính từ file YAML như `fpga.hook`) chứa `<board>/fpga_top.v` (`@DUT@` thay bằng
+  `dut`), `board.xdc`, `tb_board.v`. `flow/board.py` chép chúng cùng `build.tcl`, `program_jtag.tcl`, `program_flash.tcl`
+  của kit; `sources.f` lấy RTL theo biến thể FPGA (`--variant`, mặc định biến thể đầu; `replace` đổi thành
+  `../fpga/<file>`, `synth` ghi vào `synth_opts.tcl`). Không có bước gen; `.mcs` chỉ chứa bitstream. Gate như SoC: `.bit`
+  + `.mcs`, WNS/WHS >= 0, GLS `tb_board.v` trên netlist sau route PASS. Vỏ này chỉ để nạp board thử; bước FPGA của
+  baseline/agent vẫn đo `fpga/fpga_top.v` của project. Ví dụ: `projects/demo-alu/common/board/` (switch, nút, LED, UART).
+  Nạp nhanh qua JTAG (mất khi tắt nguồn): `program_jtag.tcl out/fpga_top.bit`; nạp lâu dài: `program_flash.tcl out/fpga_top.mcs`.
 
 ### Khi bị chặn
 
@@ -307,7 +316,7 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 | `orchestrate.py` | gửi task, đợi song song (`ray.wait`), ghi sự kiện cho trang status; các nhánh `run_gen`, `run_sim`, `run_fpga`, `run_asic` dùng chung cho baseline và agent |
 | `tasks_gen.py`, `tasks_sim.py`, `tasks_fpga.py`, `tasks_asic.py` | các task CHIA và cách đọc kết quả của công cụ |
 | `baseline.py` | pha 1 |
-| `board.py` | SoC lên board: gen + vỏ board của kit, bitstream, `.mcs`, GLS vỏ board (`results/board.json`, không có trang status) |
+| `board.py` | Lên board: SoC (gen + vỏ board của kit) hoặc project RTL (vỏ `fpga.board_dir`), bitstream, `.mcs`, GLS vỏ board (`results/board.json`, không có trang status) |
 | `agent.py` | pha 2 + `results/compare.md`; luật phạm vi sửa và luật nhận/loại |
 | `status.py` | trang status (tiếng Anh): flow có gate, timeline Gantt theo khối, kết quả, log và file. Dùng chung cho mọi project: số ô flow và cột kết quả theo `steps` (1–3 bước), nhãn công cụ và dòng thông tin (DUT, clock, part, platform) lấy từ `project.yaml`, dòng ICG/công suất instance chỉ hiện khi project có, thêm dòng của `sim.metrics` |
 | `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project; quét ASIC: một biến ORFS trên bản baseline (02/12/2026, thử trong sandbox với `run_asic` giả, chưa chạy trên cluster): mỗi điểm chép baseline, chỉ đổi dòng `export <VAR>` của `asic/config.mk`, chạy đủ ASIC và gate, các điểm chạy lần lượt để thời gian route so được; bảng có dòng baseline, số vi phạm DRT mỗi vòng |
@@ -373,6 +382,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `fpga.variants` | `{tên: {replace: {dòng sources.f: file thay}, synth: [tham số], note}}`; biến thể đầu là mặc định |
 | `fpga.power_instance` | instance dưới top đọc công suất riêng |
 | `fpga.hook` | `<file.py>:<hàm>`: hàm móc thêm tham số synth_design (xem trên) |
+| `fpga.board_dir` | project RTL: thư mục vỏ board cho lệnh `board` (`<board>/fpga_top.v` với `@DUT@`, `board.xdc`, `tb_board.v`); chỉ dùng khi nạp board |
 | `fpga.opts`, `fpga.sweep_opt` | tham số riêng cho hàm móc; opt được `sweep power` quét |
 | `fpga.fixed` | file `.v` trong `fpga/` agent không được sửa (ngoài `fpga_top.v`, `tb_*.v`) |
 | `asic.platform`, `asic.cell_prefix`, `asic.tt_lib`, `asic.corner_glob`, `asic.ocv_derate` | platform ORFS, thư viện tt cho GLS, `.lib` corner thật (nếu có), derate OCV |

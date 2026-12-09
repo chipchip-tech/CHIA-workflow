@@ -74,6 +74,7 @@ projects/demo-alu/
 ├── README.md, REPORT.md
 ├── common/alu.yaml   phần chung của hai khai báo (part, plusargs, mô tả cho agent); `extends` từ NoCG/CG
 ├── common/alu_hooks.py   hàm móc EN_THR/EXP_SIG của fpga_top (`fpga.hook`)
+├── common/board/arty_a7_100t/   vỏ board có tương tác (switch, nút, LED, UART) cho lệnh `board`, chỉ để thử trên board
 └── NoCG/, CG/         mỗi demo một bộ nguồn riêng
     ├── project.yaml   khai báo cho flow/: DUT, biến thể FPGA, mô tả biến thể (phần chung ở common/alu.yaml)
     ├── rtl/           <DUT>.v (CG thêm icg_sim.v); RTL đưa sẵn, không ai sửa
@@ -130,6 +131,46 @@ Các tham số khác:
 - `flow.agent`: `--baseline <run_dir>`, `--steps`, `--rounds`, `--model`, `--agent-timeout`. Baseline phải chạy bằng
   `flow/` (baseline của script cũ không có `cfg`, agent từ chối).
 
+## Thử trên board Arty A7-100T
+
+Chỉ để kiểm bằng tay trên board thật; bản FPGA của baseline/agent (`fpga/fpga_top.v`) không đổi. Vỏ
+`common/board/arty_a7_100t/fpga_top.v` dùng chung cho NoCG và CG (`@DUT@`):
+
+| Điều khiển | Việc |
+|---|---|
+| SW3 = 0 | Tự kiểm như `fpga/fpga_top.v` (LFSR + MISR, khung 1 048 576 chu kỳ), UART in `AUTO frames=... PASS` ở khung 1, 129, ... |
+| SW3 = 1 | Bằng tay: SW2..SW0 chọn phép (000 ADD, 001 SUB, 010 AND, 011 OR, 100 XOR, 101 SHL, 110 SHR, 111 SLT) |
+| BTN0 / BTN1 / BTN2 / BTN3 | a, b ngẫu nhiên / a + 1 / b + 1 / chạy lại a, b cũ với phép đang chọn |
+| LD4..LD7 | tự kiểm: nhịp tim, PASS, FAIL, xong khung đầu; bằng tay: y[3:0] |
+| LD0 (RGB) | xanh lá: đúng, đỏ: sai, xanh dương: tự kiểm chưa xong khung đầu |
+| LD1 / LD2 (RGB) | xanh dương khi zero / carry = 1 (bằng tay) |
+| LD3 (RGB) | tím: đang ở chế độ bằng tay |
+| RESET | về đầu, xoá cờ FAIL và bộ đếm |
+
+Mỗi lần bấm nút, ALU tính một phép, vỏ so với mô hình tham chiếu viết riêng (hàm `ref_alu`, theo đặc tả, không dùng code
+DUT) rồi in ra UART (1 Mbaud, `/dev/ttyUSB1`), ví dụ `#0003 SUB a=71 b=DC -> y=95 z=0 c=1 | ref y=95 z=0 c=1 | PASS`.
+
+```bash
+python scripts/chia-up-blocks.py --fpga --no-claude
+```
+
+```bash
+python flow/run.py projects/demo-alu/NoCG board
+```
+
+Nạp nhanh qua JTAG (mất khi tắt nguồn), rồi xem UART (thoát bằng Ctrl+]):
+
+```bash
+source ~/tools/Xilinx/2025.1/Vivado/settings64.sh && cd <run_dir>/board && vivado -mode batch -nojournal -source program_jtag.tcl -tclargs out/fpga_top.bit
+```
+
+```bash
+python -m serial.tools.miniterm /dev/ttyUSB1 1000000
+```
+
+CG chọn biến thể FPGA bằng `board --variant bufgce` (mặc định `latch`). Nạp lâu dài vào SPI flash: `program_flash.tcl`
+với `out/fpga_top.mcs` (thay chương trình SoC đang nằm trong flash).
+
 ## Trạng thái kiểm chứng
 
 | Phần | Trạng thái |
@@ -143,5 +184,5 @@ Các tham số khác:
 | Coverage ở bước Sim (thêm 25/11/2026) | **Chạy thật 25/11/2026** (`baseline.py --stages sim`, Verilator 5.022 của Chipyard): NoCG 51/55 bin, CG 51/57 bin, trùng số trong sandbox. Agent với luật mới: chạy thật 25/11 (`REPORT.md` mục 9) |
 | FPGA: clock chung, biến thể BUFGCE/CE, công suất SAIF, `fpga_sweep.py` (thêm 25/11/2026) | **Chạy thật 25/11/2026** `baseline.py --stages fpga` ở 100 MHz (NoCG, CG `bufgce`, CG `ce`) có SAIF; `fpga_sweep.py fmax` và `power --period 5.3` chạy thật cả hai demo |
 | Gate sign-off (lint, DRC KLayout, antenna, STA corner, GLS FPGA và ASIC, methodology FPGA; thêm 25/11/2026) | **Chạy thật 25/11/2026** baseline đủ 3 bước cả hai demo (`baseline-20261125-230550`, `baseline-20261125-231121`), `KẾT QUẢ: OK`. Chỉ có corner tt (chưa có `.lib` ss/ff). Agent `--rounds 2` với các gate này: **chạy thật 26/11/2026**, cả hai `KẾT QUẢ: OK` (`REPORT.md` mục 9) |
-| Nạp bitstream xuống board | Chưa (chưa có board) |
+| Lệnh `board` (vỏ board có tương tác, Arty A7-100T) | Thử trong sandbox 09/12/2026 (RTL bằng iverilog: NoCG và CG cả 3 biến thể PASS; cố ý làm sai SUB thì dòng UART và tb đều FAIL; Yosys tổng hợp được). Chưa chạy trên cluster, chưa nạp board |
 | Slide, video | Chưa làm |
