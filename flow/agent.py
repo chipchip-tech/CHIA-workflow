@@ -56,7 +56,7 @@ from flow.baseline import check_cluster, finish_profile, task_logger
 from flow.common import profile_info, sha256, timed
 from flow import generate as GN
 from flow.orchestrate import Runner, asic_merged, first_failed, run_asic, run_fpga, run_gen, run_sim
-from flow.project import Project
+from flow.project import DEFAULTS, Project
 from flow.tasks_fpga import sources
 
 # Không chép sang vòng mới (kết quả build), và là thứ được dọn ở vòng bị loại.
@@ -983,6 +983,13 @@ def main() -> None:
         # baseline (cây nguồn của agent là cây baseline, nên config.mk, testbench... là bản của baseline).
         cur = json.loads(json.dumps({k: cfg[k] for k in ("dut", "clocks", "soc", "sim", "fpga", "asic")}, default=str))
         old = {k: base_rep["cfg"].get(k) for k in cur}
+        # Khoá flow thêm sau lần baseline (baseline cũ không ghi) mà project để mặc định thì không phải thay đổi thật
+        # (09/12/2026: fpga.board_dir làm agent đòi chạy lại baseline litex-soc-mini dù thiết kế không đổi).
+        defaults = json.loads(json.dumps(DEFAULTS, default=str))
+        for k in cur:
+            if isinstance(cur[k], dict) and isinstance(old[k], dict):
+                cur[k] = {kk: v for kk, v in cur[k].items()
+                          if kk in old[k] or v != (defaults.get(k) or {}).get(kk, object())}
         diff_keys = [k for k in cur if cur[k] != old[k]]
         if diff_keys:
             raise SystemExit(f"LỖI: project.yaml khác lúc chạy baseline {base_dir} ở mục {diff_keys}: chạy lại baseline")
