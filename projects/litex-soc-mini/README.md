@@ -117,9 +117,10 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 ## Việc tiếp theo
 
 - **Board Arty A7-100T** (06/12/2026, phần A xong trong sandbox, chưa chạy trên cluster): lệnh `board` của flow (xem
-  `flow/README.md`), `soc.flash_offset` 4 MiB, SCK 12,5 MHz, boot ROM đọc bỏ một word (AR 52626). Còn lại: đời board
-  (chip flash thật, tên part cho `program_flash.tcl`), udev rule cáp Digilent + nhóm `dialout` trên Bazzite, nạp và nghe
-  UART.
+  `flow/README.md`), `soc.flash_offset` 4 MiB, SCK 12,5 MHz, boot ROM đọc bỏ một word (AR 52626). Board có
+  (09/12/2026, đọc từ ảnh): Arty A7 `PB200-319` Rev E, FPGA Artix-7 100T CSG324 (nhãn dán, không thấy cấp tốc độ; Arty
+  A7-100T là `-1`), flash IC3 nhãn `S25FL128SAG` (khớp part mặc định `s25fl128sxxxxxx0-spi-x1_x2_x4`), jumper MODE (JP1)
+  đang cắm. Còn lại: udev rule cáp Digilent + nhóm `dialout` trên Bazzite, Vivado chạy trên host, nạp và nghe UART.
 
 ## Trạng thái
 

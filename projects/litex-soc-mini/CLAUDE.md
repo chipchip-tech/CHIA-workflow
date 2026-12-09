@@ -32,4 +32,4 @@ chân). Sandbox: Sim PASS 365 830 chu kỳ; vỏ board với STARTUPE2 giả nu�
 thêm `BOOT FA`, reset giữa chừng của testbench che lỗi). Baseline chạy lại 06/12/2026 (`baseline-20261206-113426`,
 **`KẾT QUẢ: OK`**, 44,8 phút, chỉ STA tt + tt OCV; Sim 357 846 chu kỳ; `REPORT.md` mục 10). Lệnh `board` chạy thật 06/12/2026 (`board-20261206-122745`, **`KẾT QUẢ: OK`**: WNS 1,123 / WHS 0,024 ns, slack SPI ra 2,191 /
 vào 3,434 ns, bitstream nén 718 855 byte, `.mcs` có `fw.bin` ở 0x400000, GLS vỏ board PASS; `check_timing` báo
-`partial_input_delay` ở `qspi_dq1`, giải thích trong README project). Chưa nạp board; chờ đời board.
+`partial_input_delay` ở `qspi_dq1`, giải thích trong README project). Chưa nạp board. Board có 09/12/2026: Rev E, 100T CSG324, flash `S25FL128SAG` (part mặc định đúng), JP1 cắm.
