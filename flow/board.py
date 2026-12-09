@@ -5,11 +5,13 @@ Chạy từ GỐC repo, cluster có khối vivado (SoC LiteX: thêm khối litex
 Lệnh tiện hơn: python flow/run.py <project> board
 
 Hai loại project:
-  SoC LiteX (soc.framework: litex, boot spiflash):
+  SoC LiteX (soc.framework: litex, boot spiflash hoặc sdcard):
     Gen    gen_soc (khối litex): sinh lại SoC + firmware từ project.yaml (cùng bước gen của baseline: cùng RTL, cùng ảnh)
     Board  board (khối vivado): vỏ board của kit flow/kit/soc/board/<board>/ (fpga_top.v, board.xdc, build.tcl),
            bitstream, .mcs (bitstream ở 0x0, firmware ở soc.flash_offset), GLS: testbench SoC chạy trên netlist sau route
            của cả vỏ board (STARTUPE2, model SPI flash, UART, reset giữa chừng).
+           boot sdcard: vỏ fpga_top_sdcard.v + board_sdcard.xdc (thẻ microSD qua Pmod MicroSD ở cổng JD), .mcs chỉ có
+           bitstream, firmware ra board/sdcard.bin để ghi lên thẻ (scripts/sdcard_write.sh); GLS kèm model thẻ SD.
   Project RTL có fpga.board_dir (ví dụ demo-alu): vỏ board của project <board_dir>/<board>/ (fpga_top.v với @DUT@,
     board.xdc, tb_board.v) + build.tcl, program_*.tcl của kit; RTL theo biến thể FPGA --variant (mặc định biến thể
     đầu). Board: bitstream, .mcs (chỉ bitstream), GLS: tb_board.v trên netlist sau route.
@@ -58,13 +60,14 @@ def check(cfg: dict, board: str, prj_dir: Path) -> None:
         if err:
             raise SystemExit("LỖI: " + "; ".join(err))
         return
-    if soc.get("framework") != "litex" or soc.get("boot") != "spiflash":
-        err.append("lệnh board cần SoC LiteX boot từ SPI flash (soc.framework: litex, soc.boot: spiflash)")
+    if soc.get("framework") != "litex" or soc.get("boot") not in ("spiflash", "sdcard"):
+        err.append("lệnh board cần SoC LiteX boot từ SPI flash hoặc thẻ SD (soc.framework: litex, "
+                   "soc.boot: spiflash | sdcard)")
     if abs(float(cfg["clocks"][0]["period_ns"]) - b["clk_ns"]) > 1e-6:
         err.append(f"clock của SoC phải là {b['clk_ns']} ns (vỏ {board} nối thẳng clock của board, không MMCM)")
     if cfg["fpga"]["part"] != b["part"]:
         err.append(f"fpga.part {cfg['fpga']['part']} khác part của board {b['part']}")
-    off = int(soc.get("flash_offset", 0))
+    off = int(soc.get("flash_offset", 0)) if soc.get("boot") == "spiflash" else 4 << 20
     # Bitstream 100T không nén khoảng 3,8 MB; ảnh firmware phải nằm sau nó (write_cfgmem cũng báo lỗi nếu chồng nhau).
     if off < (4 << 20) or off % 65536:
         err.append(f"soc.flash_offset {off} phải >= 4 MiB (sau bitstream) và chia hết 64 KiB (sector flash)")
@@ -73,20 +76,30 @@ def check(cfg: dict, board: str, prj_dir: Path) -> None:
 
 
 def prepare(prj: Project, run_dir: Path, board: str) -> Path:
-    """<run_dir>/board/: file của kit (thay @DUT@), sources.f, tb_board.v, fw.bin."""
+    """<run_dir>/board/: file của kit (thay @DUT@), sources.f, tb_board.v; boot spiflash: fw.bin (ảnh firmware cho
+    .mcs); boot sdcard: vỏ *_sdcard (fpga_top_sdcard.v, board_sdcard.xdc chép thành fpga_top.v, board.xdc) và sdcard.bin
+    (ảnh ghi lên thẻ từ sector soc.sd_sector, scripts/sdcard_write.sh)."""
     cfg = prj.cfg
+    sd = cfg["soc"]["boot"] == "sdcard"
     kit = KIT / "soc" / "board" / board
     bd = run_dir / "board"
     bd.mkdir()
     for f in kit.iterdir():
-        if f.is_file():
-            (bd / f.name).write_text(f.read_text().replace("@DUT@", cfg["dut"]))
+        shell = f.stem in ("fpga_top", "board", "fpga_top_sdcard", "board_sdcard")   # vỏ theo kiểu boot
+        if not f.is_file() or (shell and f.stem.endswith("_sdcard") != sd):
+            continue
+        (bd / f.name.replace("_sdcard", "")).write_text(f.read_text().replace("@DUT@", cfg["dut"]))
     (bd / "sources.f").write_text("# sources.f - flow/board.py: RTL của SoC (bản Sim/FPGA) + vỏ board.\n"
                                   + "\n".join(f"../{r}" for r in rtl_files(cfg)) + "\nfpga_top.v\n")
     (bd / "tb_board.v").write_text(soc_tb(cfg, board=True))
-    n = init_to_bin(run_dir / "rtl" / f"{cfg['dut']}_flash.init", bd / "fw.bin")
-    print(f"[board {prj.name}] ảnh firmware {n} byte -> board/fw.bin (đặt ở 0x{int(cfg['soc']['flash_offset']):x})",
-          flush=True)
+    if sd:
+        n = init_to_bin(run_dir / "rtl" / f"{cfg['dut']}_sdcard.init", bd / "sdcard.bin")
+        print(f"[board {prj.name}] ảnh firmware {n} byte -> board/sdcard.bin (ghi lên thẻ từ sector "
+              f"{int(cfg['soc']['sd_sector'])})", flush=True)
+    else:
+        n = init_to_bin(run_dir / "rtl" / f"{cfg['dut']}_flash.init", bd / "fw.bin")
+        print(f"[board {prj.name}] ảnh firmware {n} byte -> board/fw.bin (đặt ở 0x{int(cfg['soc']['flash_offset']):x})",
+              flush=True)
     return bd
 
 
@@ -158,7 +171,8 @@ def main() -> None:
         else:
             prj.after_gen(run_dir, g)
             prepare(prj, run_dir, args.board)
-            b = R.run("board", F.board_build.chia_remote(d, cfg, int(cfg["soc"]["flash_offset"])))
+            off = int(cfg["soc"]["flash_offset"]) if cfg["soc"]["boot"] == "spiflash" else None
+            b = R.run("board", F.board_build.chia_remote(d, cfg, off))
     else:
         prepare_rtl(prj, run_dir, args.board, variant)
         b = R.run("board", F.board_build.chia_remote(d, cfg, None))
@@ -179,6 +193,9 @@ def main() -> None:
                       flush=True)
             print(f"{tag} nạp{' lâu dài (SPI flash)' if not is_soc else ''}: {cd} program_flash.tcl "
                   "-tclargs out/fpga_top.mcs", flush=True)
+            if is_soc and cfg["soc"]["boot"] == "sdcard":
+                print(f"{tag} ghi firmware lên thẻ SD (máy có đầu đọc thẻ): scripts/sdcard_write.sh "
+                      f"{run_dir / 'board' / 'sdcard.bin'} /dev/sdX {int(cfg['soc']['sd_sector'])}", flush=True)
     save()
     print(f"{tag} số liệu: {out}", flush=True)
     print(f"KẾT QUẢ: {'OK' if report['stopped_at'] is None else 'DỪNG ở ' + report['stopped_at']}", flush=True)

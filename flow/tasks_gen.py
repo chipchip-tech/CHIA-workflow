@@ -3,7 +3,8 @@
 gen_soc  khối litex  chạy <run_dir>/soc/litex_gen.py bằng Python của venv LiteX ($LITEX_DIR/.venv, không phải Python
                      của Ray worker): SoCCore + BIOS (GCC RISC-V) → Verilog. Chép Verilog top, Verilog CPU và file .init
                      vào <run_dir>/rtl/ (các khối sau không cần LiteX). Gate: có Verilog top và ROM có BIOS (hoặc
-                     firmware, hoặc boot ROM); soc.boot = spiflash: có ảnh flash rtl/<dut>_flash.init.
+                     firmware, hoặc boot ROM); soc.boot = spiflash: có ảnh flash rtl/<dut>_flash.init;
+                     sdcard: ảnh thẻ rtl/<dut>_sdcard.init.
                      soc/knobs.json (nếu có, agent FPGA/ASIC ghi): giá trị trong agent.soc_knobs ghi đè mục soc.
                      asic.sram_macro: tách khối SRAM ra rtl/<dut>_sram.v (flow/macro.py), nhánh ASIC thay bằng macro.
 """
@@ -55,8 +56,9 @@ def gen_soc(run_dir: str, cfg: dict, timeout_s: int = 1800) -> dict:
     m = re.search(r"^GEN_JSON (\{.*\})$", log, re.M)
     info = json.loads(m.group(1)) if m else {}
     ok = rc == 0 and bool(info.get("rtl")) and info.get("rom_words", 0) > 0
-    if ok and soc.get("boot") == "spiflash":           # firmware trong SPI flash: phải có ảnh flash cho testbench
-        ok = info.get("flash_bytes", 0) > 0 and os.path.isfile(os.path.join(run_dir, "rtl", f"{cfg['dut']}_flash.init"))
+    sfx = {"spiflash": "_flash", "sdcard": "_sdcard"}.get(soc.get("boot"))
+    if ok and sfx:                       # firmware trong SPI flash/thẻ SD: phải có ảnh cho testbench
+        ok = info.get("flash_bytes", 0) > 0 and os.path.isfile(os.path.join(run_dir, "rtl", f"{cfg['dut']}{sfx}.init"))
     split = None
     if ok and cfg["asic"].get("sram_macro") and "asic" in cfg["steps"]:
         # Nhánh ASIC thay SRAM bằng macro: tách khối SRAM ra module riêng (Sim, FPGA dùng bản hành vi này).

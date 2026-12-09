@@ -6,7 +6,8 @@ Gọi từ Project.copy_sources. File nào project đã có thì giữ nguyên (
   asic/constraint.sdc   clock chính + độ trễ vào/ra (io_pct × chu kỳ), như designs/*/gcd của ORFS
   sim/tb_<dut>.v        (project SoC, soc.framework) testbench UART: clock + reset, giải mã serial_tx, in ký tự ra log,
                         PASS khi thấy soc.done (dấu nhắc BIOS `litex>`), FAIL khi quá max_cycles; soc.boot = spiflash:
-                        thêm model SPI flash đọc rtl/<dut>_flash.init (ảnh firmware bước gen ghi)
+                        thêm model SPI flash đọc rtl/<dut>_flash.init (ảnh firmware bước gen ghi); soc.boot = sdcard:
+                        model thẻ SD chế độ SPI đọc rtl/<dut>_sdcard.init
   fpga/ (mode ooc)      sources.f (RTL), build.tcl (synth_design -mode out_of_context, place, route, báo cáo),
                         sim_cfg.tcl (testbench cho mô phỏng netlist sau route: SAIF + GLS)
   asic/ (asic.sram_macro)  macro/ (file macro chép từ asic.macro_lib), <dut>_sram_macro.v (wrapper), tapcell.tcl,
@@ -71,6 +72,120 @@ IGN_SIM = '''
             $finish;'''
 
 
+SD_MODEL = """
+    // Model thẻ SD (soc.boot = sdcard), chế độ SPI 0 (SD Physical Layer Simplified Spec, phần SPI): nhận lệnh 6 byte
+    // (01xxxxxx, tham số 32 bit, CRC7|1), trả R1 sau 1 byte chờ (Ncr). Kiểm những gì thẻ thật đòi:
+    //   - trước CMD0 đầu tiên phải có >= 74 xung với CS cao, CMD0 phải có CRC 0x95; thiếu: thẻ không trả lời
+    //   - CMD8 phải có CRC 0x87 (sai: R1 0x09), trả R7 lặp lại điện áp + mẫu kiểm
+    //   - ACMD41 (sau CMD55) bận 2 lần rồi xong; thẻ SDHC cần HCS = 1, không có thì bận mãi
+    //   - trước khi ACMD41 xong, xung SCK phải <= 400 kHz; sau đó <= 25 MHz; nhanh hơn: RESULT: FAIL
+    //   - CMD58 trả OCR (CCS = 1: SDHC, +sd_sdsc: thẻ SDSC, CCS = 0, CMD17 theo địa chỉ byte bội 512)
+    //   - CMD17: R1, 2 byte chờ, token 0xFE, 512 byte, 2 byte CRC; lệnh khác: R1 có bit lệnh lạ (0x04)
+    // Ảnh {img} (mỗi dòng một byte hex, bước gen ghi; +bootimg=<file> chọn ảnh khác, ví dụ ảnh tải công suất của SAIF)
+    // nằm từ sector {sector} (byte SD_BASE), cửa sổ SD_BYTES byte; ngoài cửa sổ đọc ra 0x00. +sd_nocard: không cắm thẻ.
+    wire sck, cs_n, mosi;
+    reg  miso = 1'b1;
+    localparam integer SD_BYTES = 16384, SD_BASE = {base};
+    reg [7:0] sdmem [0:SD_BYTES-1];
+    reg [8*96-1:0] sd_file;
+    reg sd_sdsc = 1'b0, sd_nocard = 1'b0;
+    integer sd_i;
+    initial begin
+        for (sd_i = 0; sd_i < SD_BYTES; sd_i = sd_i + 1) sdmem[sd_i] = 8'h00;
+        if (!$value$plusargs("bootimg=%s", sd_file)) sd_file = "{img}";
+        sd_sdsc = $test$plusargs("sd_sdsc");
+        sd_nocard = $test$plusargs("sd_nocard");
+        if (sd_nocard) $display("TB: sdcard none");
+        else begin
+            $display("TB: sdcard image %0s (%0s)", sd_file, sd_sdsc ? "SDSC" : "SDHC");
+            $readmemh(sd_file, sdmem);
+        end
+    end
+    reg [7:0] sd_in = 8'hff, sd_out = 8'hff;
+    reg [7:0] sd_q [0:1023];
+    reg [7:0] sd_c [0:5];
+    integer sd_bit = 0, sd_qh = 0, sd_qt = 0, sd_cn = 0, sd_pre = 0, sd_acmd = 0, sd_a, sd_k;
+    reg sd_spi = 1'b0, sd_app = 1'b0, sd_ready = 1'b0;
+    reg [31:0] sd_arg;
+    reg [5:0] sd_idx;
+    reg [7:0] sd_r1;
+    real sd_t = 0.0;
+    task sd_push(input [7:0] b);
+        begin sd_q[sd_qt] = b; sd_qt = sd_qt + 1; end
+    endtask
+    task sd_exec;
+        begin
+            sd_idx = sd_c[0][5:0];
+            sd_arg = {{sd_c[1], sd_c[2], sd_c[3], sd_c[4]}};
+            sd_r1 = sd_ready ? 8'h00 : 8'h01;
+            if (!sd_spi) begin
+                if (sd_idx == 0 && sd_c[5] == 8'h95 && sd_pre >= 74) begin
+                    sd_spi = 1'b1;
+                    sd_push(8'hff); sd_push(8'h01);
+                end else
+                    $display("TB: sdcard ignored CMD%0d before init (%0d clocks with CS high, CRC %h)", sd_idx, sd_pre, sd_c[5]);
+            end else begin
+                sd_push(8'hff);
+                if (sd_idx == 0) begin
+                    sd_ready = 1'b0; sd_acmd = 0;
+                    sd_push(sd_c[5] == 8'h95 ? 8'h01 : 8'h09);
+                end else if (sd_idx == 8) begin
+                    if (sd_c[5] != 8'h87) sd_push(sd_r1 | 8'h08);
+                    else begin
+                        sd_push(sd_r1); sd_push(8'h00); sd_push(8'h00); sd_push({{4'h0, sd_arg[11:8]}}); sd_push(sd_arg[7:0]);
+                    end
+                end else if (sd_idx == 55) sd_push(sd_r1);
+                else if (sd_idx == 41 && sd_app) begin
+                    if (sd_sdsc || sd_arg[30]) sd_acmd = sd_acmd + 1;
+                    if (sd_acmd >= 3) sd_ready = 1'b1;
+                    sd_push(sd_ready ? 8'h00 : 8'h01);
+                end else if (sd_idx == 58) begin
+                    sd_push(sd_r1); sd_push({{sd_ready, sd_ready & ~sd_sdsc, 6'h00}}); sd_push(8'hff); sd_push(8'h80); sd_push(8'h00);
+                end else if (sd_idx == 16) sd_push(sd_arg == 512 ? sd_r1 : sd_r1 | 8'h40);
+                else if (sd_idx == 17 && sd_ready) begin
+                    if (sd_sdsc && sd_arg[8:0] != 0) sd_push(8'h20);
+                    else begin
+                        sd_a = (sd_sdsc ? sd_arg : sd_arg * 512) - SD_BASE;
+                        sd_push(8'h00); sd_push(8'hff); sd_push(8'hff); sd_push(8'hfe);
+                        for (sd_k = 0; sd_k < 512; sd_k = sd_k + 1)
+                            sd_push((sd_a + sd_k >= 0 && sd_a + sd_k < SD_BYTES) ? sdmem[sd_a + sd_k] : 8'h00);
+                        sd_push(8'h00); sd_push(8'h00);
+                    end
+                end else sd_push(sd_r1 | 8'h04);
+                sd_app = sd_idx == 55;
+            end
+        end
+    endtask
+    always @(posedge cs_n) begin sd_bit = 0; sd_cn = 0; sd_qh = 0; sd_qt = 0; sd_out = 8'hff; miso = 1'b1; end
+    always @(posedge sck) if (!sd_nocard) begin
+        if (cs_n) begin
+            if (!sd_spi) sd_pre = sd_pre + 1;
+        end else begin
+            if (sd_t > 0.0 && $realtime - sd_t < (sd_ready ? 39.9 : 2490.0)) begin
+                $display("");
+                $display("RESULT: FAIL sdcard SCK period %0.1f ns (max %0s) cycles=%0d", $realtime - sd_t,
+                         sd_ready ? "25 MHz" : "400 kHz before ACMD41 done", cyc);
+                $finish;
+            end
+            sd_t = $realtime;
+            sd_in = {{sd_in[6:0], mosi}};
+            sd_bit = sd_bit + 1;
+            if (sd_bit == 8) begin
+                sd_bit = 0;
+                if (sd_cn > 0 || (sd_in[7:6] == 2'b01 && sd_qh == sd_qt)) begin
+                    sd_c[sd_cn] = sd_in;
+                    sd_cn = sd_cn + 1;
+                    if (sd_cn == 6) begin sd_cn = 0; sd_qh = 0; sd_qt = 0; sd_exec; end
+                end
+                if (sd_qh < sd_qt) begin sd_out = sd_q[sd_qh]; sd_qh = sd_qh + 1; end
+                else sd_out = 8'hff;
+            end
+        end
+    end
+    always @(negedge sck) if (!cs_n && !sd_nocard) miso = sd_out[7 - sd_bit];
+"""
+
+
 def soc_tb(cfg: dict, board: bool = False) -> str:
     """Testbench cho SoC có cổng clk, rst, serial_tx, serial_rx (litex_gen.py của kit): giải mã UART 8N1 trên serial_tx.
     board=True: module tb_board, DUT là vỏ board fpga_top (kit soc/board/arty_a7_100t: nút reset mức thấp, SCK lấy ở
@@ -80,10 +195,15 @@ def soc_tb(cfg: dict, board: bool = False) -> str:
     cpb = max(4, round(1e9 / per / soc["uart_baud"]))
     done = str(soc["done"])
     n = len(done)
-    spi = soc.get("boot") == "spiflash"
-    spi_ports = ", .spiflash_clk(sck), .spiflash_cs_n(cs_n), .spiflash_mosi(mosi), .spiflash_miso(miso)" if spi else ""
+    boot = soc.get("boot")
+    spi, sd = boot == "spiflash", boot == "sdcard"
+    spi_ports = (", .spiflash_clk(sck), .spiflash_cs_n(cs_n), .spiflash_mosi(mosi), .spiflash_miso(miso)" if spi else
+                 ", .spisdcard_clk(sck), .spisdcard_cs_n(cs_n), .spisdcard_mosi(mosi), .spisdcard_miso(miso)" if sd else "")
     tb_top = "tb_board" if board else cfg["sim"]["tb_top"]
-    if board:
+    if board and sd:
+        dut_inst = ("fpga_top dut (.CLK100MHZ(clk), .ck_rst(~rst), .uart_txd_in(rx), .uart_rxd_out(tx), .sd_cs_n(cs_n), "
+                    ".sd_mosi(mosi), .sd_miso(miso), .sd_sck(sck), .led());")
+    elif board:
         dut_inst = ("fpga_top dut (.CLK100MHZ(clk), .ck_rst(~rst), .uart_txd_in(rx), .uart_rxd_out(tx), .qspi_cs(cs_n), "
                     ".qspi_dq0(mosi), .qspi_dq1(miso), .qspi_dq2(), .qspi_dq3(), .led());\n"
                     "`ifndef TB_CCLK\n`define TB_CCLK dut.u_startup.USRCCLKO\n`endif\n"
@@ -96,7 +216,7 @@ def soc_tb(cfg: dict, board: bool = False) -> str:
     // Model SPI flash (soc.boot = spiflash): chế độ SPI 0, lệnh READ 0x03 và FAST READ 0x0B (8 chu kỳ dummy), địa chỉ
     // 24 bit, đọc liên tục khi cs_n còn thấp. Ảnh nằm ở FLASH_OFF (soc.flash_offset), cửa sổ FLASH_BYTES byte; ngoài cửa
     // sổ đọc ra 0xff. Nội dung: {cfg['dut']}_flash.init (mỗi dòng một byte hex, bước gen ghi;
-    // +flash=<file> chọn ảnh khác, ví dụ ảnh tải công suất {cfg['dut']}_flash_power.init của SAIF), phần còn lại đọc ra
+    // +bootimg=<file> chọn ảnh khác, ví dụ ảnh tải công suất {cfg['dut']}_flash_power.init của SAIF), phần còn lại đọc ra
     // 0xff như flash đã xoá. Lệnh khác: RESULT: FAIL (tb_board: bỏ qua tới khi cs_n lên, như flash thật).
     wire sck, cs_n, mosi;
     reg  miso = 1'b1;
@@ -108,7 +228,7 @@ def soc_tb(cfg: dict, board: bool = False) -> str:
     reg [8*96-1:0] flash_file;
     initial begin
         for (f_i = 0; f_i < FLASH_BYTES; f_i = f_i + 1) flash[f_i] = 8'hff;
-        if (!$value$plusargs("flash=%s", flash_file)) flash_file = "{cfg['dut']}_flash.init";
+        if (!$value$plusargs("bootimg=%s", flash_file)) flash_file = "{cfg['dut']}_flash.init";
         $display("TB: flash image %0s", flash_file);
         $readmemh(flash_file, flash);
     end
@@ -128,10 +248,12 @@ def soc_tb(cfg: dict, board: bool = False) -> str:
             miso = (f_a >= FLASH_OFF && f_a < FLASH_OFF + FLASH_BYTES) ? flash[f_a - FLASH_OFF][7 - f_k % 8] : 1'b1;
         end
     end
-""" if spi else ""
+""" if spi else SD_MODEL.replace("{img}", f"{cfg['dut']}_sdcard.init").replace(
+        "{base}", str(int(soc.get("sd_sector", 64)) * 512)).replace(
+        "{sector}", str(int(soc.get("sd_sector", 64)))).replace("{{", "{").replace("}}", "}") if sd else ""
     return f"""`timescale 1ns/1ps
 // {tb_top}.v - SINH BỞI flow/generate.py (project SoC không có testbench riêng{"; vỏ board fpga_top" if board else ""}).
-// Clock {per:g} ns, reset 16 chu kỳ, {"SPI flash nạp firmware, " if spi else ""}UART {soc['uart_baud']} baud ({cpb} chu kỳ/bit) trên serial_tx: in từng ký tự ra log;
+// Clock {per:g} ns, reset 16 chu kỳ, {"SPI flash nạp firmware, " if spi else "thẻ SD nạp firmware, " if sd else ""}UART {soc['uart_baud']} baud ({cpb} chu kỳ/bit) trên serial_tx: in từng ký tự ra log;
 // thấy "RX?" thì gửi "CHIA" vào serial_rx; sau ký tự thứ 8 reset SoC giữa chừng (+no_midrst: bỏ).
 // Mã màu ANSI (ESC [ ... chữ cái) không tính vào chuỗi so khớp. RESULT: PASS khi chuỗi gần nhất là "{done}"; RESULT: FAIL khi quá +max_cycles. +vcd: ghi wave.vcd (rất lớn).
 module {tb_top};

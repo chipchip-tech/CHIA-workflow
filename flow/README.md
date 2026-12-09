@@ -136,8 +136,9 @@ Project SoC (bước gen) dùng cùng lệnh, phạm vi sửa khác:
   RTL (`run_sim.sh`, `sources.f`, `VERILOG_FILES`), qua gate Sim rồi mới đo bước đó.
 - Khi ROM/RTL của bản tốt nhất khác baseline (ví dụ Sim vừa nhận firmware mới), bước FPGA/ASIC mở đầu bằng vòng
   tham chiếu `<bước>-r0`: đo lại bản tốt nhất, không có agent, làm mốc so sánh cho các vòng sau. Với `soc.boot:
-  spiflash`, ảnh flash (`rtl/*_flash.init`) không tính vào phần cứng: firmware mới không kéo theo `asic-r0`. Từ
-  05/12/2026 SAIF của FPGA chạy ảnh tải cố định `rtl/*_flash_power.init` (firmware `soc/power_fw`, chép từ firmware
+  spiflash` hoặc `sdcard`, ảnh ngoài chip (`rtl/*_flash.init`, `rtl/*_sdcard.init`) không tính vào phần cứng: firmware
+  mới không kéo theo `asic-r0`. Từ 05/12/2026 SAIF của FPGA chạy ảnh tải cố định `rtl/*_flash_power.init` (hoặc
+  `*_sdcard_power.init`; firmware `soc/power_fw`, chép từ firmware
   của project lúc baseline, agent không sửa), nên firmware mới cũng không kéo theo `fpga-r0`; baseline cũ chưa có ảnh
   này thì vẫn đo lại. Dòng `// Date :` LiteX ghi vào `.v` mỗi lần gen được bỏ khi băm.
 - Cấu hình `dut`, `clocks`, `soc`, `sim`, `fpga`, `asic` phải trùng baseline; khác thì chạy lại baseline.
@@ -193,11 +194,26 @@ soc:
   từ `boot_cfg.h` do `litex_gen.py` sinh): đọc ảnh ở offset 0 của flash (magic `CHIA`, số byte, `fw.bin`), chép vào
   đầu SRAM rồi nhảy tới; sai magic hoặc ảnh lớn hơn SRAM thì in `BOOT FAIL`. Firmware link vào SRAM
   (`soc/fw/linker_sram.ld`), ảnh ghi ra `rtl/<dut>_flash.init` (mỗi dòng một byte hex). Testbench do flow sinh có model
-  SPI flash (chế độ 0, `0x03`/`0x0B`, đọc liên tục, phần chưa ghi đọc ra `0xff`, lệnh khác là FAIL; `+flash=<file>`
-  chọn ảnh khác); Sim, GLS FPGA và GLS ASIC chép `rtl/*.init` vào thư mục chạy. Gate gen thêm: có ảnh flash. Cần
+  SPI flash (chế độ 0, `0x03`/`0x0B`, đọc liên tục, phần chưa ghi đọc ra `0xff`, lệnh khác là FAIL; `+bootimg=<file>`
+  chọn ảnh khác, trước 09/12/2026 tên là `+flash=`); Sim, GLS FPGA và GLS ASIC chép `rtl/*.init` vào thư mục chạy. Gate gen thêm: có ảnh flash. Cần
   `soc.firmware`. Có `soc/power_fw/` thì gen build thêm ảnh tải công suất `rtl/<dut>_flash_power.init`;
   `power_saif.tcl` (OOC) khi thấy ảnh này chạy xsim 2 lần: GLS với firmware test (`xsim_pw/xsim.log`) và SAIF với
-  `-testplusarg flash=<ảnh tải>` (`xsim_pw/xsim_power.log`, cũng phải PASS).
+  `-testplusarg bootimg=<ảnh tải>` (`xsim_pw/xsim_power.log`, cũng phải PASS).
+- **Boot từ thẻ SD** (`soc.boot: sdcard`, 09/12/2026, thử trong sandbox, chưa chạy trên cluster/board): như `spiflash`
+  nhưng SoC không có LiteSPI; `litex_gen.py` gọi `add_spi_sdcard` của LiteX (SPIMaster 8 bit, cổng
+  `spisdcard_clk/cs_n/mosi/miso`). Boot ROM `flow/kit/soc/boot/boot_sd.S` (836 byte, vừa ROM 1 KiB): SCK 400 kHz, 80
+  xung với CS cao, CMD0, CMD8 (kiểm `0x1AA`), CMD55 + ACMD41 (HCS) tới khi thẻ sẵn sàng, CMD58 (CCS: SDHC đánh địa chỉ
+  theo block, SDSC theo byte), CMD16 512, rồi chuyển SCK lên `soc.sdcard_mhz` (mặc định 12,5) và đọc từng sector bằng
+  CMD17 từ `soc.sd_sector` (mặc định 64, vùng trống trước phân vùng đầu của thẻ đã định dạng). Ảnh cùng định dạng ảnh
+  flash (magic `CHIA`, số byte, `fw.bin`), ghi ra `rtl/<dut>_sdcard.init`. Lỗi in `BOOT FAIL <bước>` theo trình tự ở đầu
+  `boot_sd.S`: `2` không có thẻ / thẻ không trả lời CMD0, `3` CMD8 (thẻ v1 cũ), `4` ACMD41 hết lượt chờ, `5` CMD58, `6`
+  CMD16, `7` CMD17 / chờ token, `9` sai magic, `A` ảnh lớn hơn SRAM. Testbench có model thẻ theo chuẩn SD chế độ SPI: bỏ qua
+  CMD0 nếu chưa có >= 74 xung CS cao hoặc CRC sai, CMD8 cần CRC `0x87`, ACMD41 bận 2 lần đầu, CMD17 trả `FF FF FE` +
+  512 byte + CRC giả; SCK nhanh hơn 400 kHz trước khi ACMD41 xong hoặc nhanh hơn 25 MHz sau đó là `RESULT: FAIL`.
+  Plusarg: `+bootimg=<file>`, `+sd_sdsc` (thẻ SDSC), `+sd_nocard`. Thử trong sandbox 09/12/2026 (litex-soc-mini, firmware
+  kit 1488 byte): SDHC và SDSC PASS ở 1 368 294 chu kỳ (SPI flash: 365 830; phần lớn chênh lệch do khởi động thẻ ở 400
+  kHz, 2 lần boot vì reset giữa chừng); không thẻ, sai magic, ảnh quá lớn ra `BOOT FAIL 2/9/A`; boot ROM sửa cho
+  khởi động ở 12,5 MHz thì model báo FAIL; `tb_board.v` + vỏ SD trên RTL (Verilator) PASS.
 - **Testbench SoC (từ 05/12/2026)**: thấy `RX?` trên `serial_tx` thì gửi `CHIA` vào `serial_rx` (8N1, cùng baud);
   firmware kit có `uart_rx_test` đọc lại qua FIFO RX. Sau ký tự UART thứ 8, testbench giữ `rst` 16 chu kỳ rồi nhả
   (in `TB: mid-run reset done`), SoC phải boot lại từ đầu; `+no_midrst` bỏ. SDC ASIC của SoC LiteX thêm
@@ -252,6 +268,16 @@ soc:
     sandbox với `STARTUPE2` giả nuốt 3 cạnh: có lần đọc bỏ thì PASS; bỏ nó thì lần boot đầu in `BOOT FAIL`, lần reset giữa
     chừng của testbench cứu lại nên vẫn ra `RESULT: PASS`; `fail_patterns` phải có `"BOOT FA"` (reset cắt dòng sau ký tự
     thứ 8) mới chặn được. Model unisim của Vivado không mô phỏng chuyện này.
+  - `soc.boot: sdcard` (09/12/2026, chưa chạy trên cluster/board): vỏ `fpga_top_sdcard.v` + `board_sdcard.xdc` (`board.py`
+    chép thành `fpga_top.v`, `board.xdc`). Thẻ microSD qua module Pmod MicroSD của Digilent ở cổng JD, chân theo
+    litex-boards (`sdcard_pmod_io("pmodd")`): JD1 D4 CS#, JD2 D3 MOSI, JD3 F4 MISO, JD4 F3 SCK, kéo lên CS#/MOSI/MISO;
+    SCK ra chân thường nên không cần `STARTUPE2` và không có chuyện 3 cạnh đầu bị nuốt. Ràng buộc: flop → pad 8 ns,
+    pad MISO → flop 6 ns; cửa sổ 40 ns ở 12,5 MHz chứa 8 + dây ~2 + tODLY của thẻ 14 + 6 = 30 ns. `.mcs` chỉ có
+    bitstream (flash của board chỉ để FPGA tự cấu hình lúc bật nguồn); firmware ra `board/sdcard.bin`, ghi lên thẻ bằng
+    `scripts/sdcard_write.sh <sdcard.bin> /dev/sdX [<sector>]`: từ chối thiết bị không phải ổ rời (removable/USB/MMC),
+    thẻ có phân vùng đang mount, ảnh chồng lên phân vùng đầu (đọc thẳng bảng MBR/GPT), sector < 34 trên thẻ GPT; hỏi
+    `YES`, `dd seek=<sector> conv=fsync`, đọc lại so khớp (thử trên loop device trong sandbox, bỏ phép kiểm ổ rời). Đổi
+    firmware chỉ cần ghi lại thẻ và bấm RESET, không build lại bitstream.
   - Trên máy cắm board: `scripts/board_uart.py <project>` nghe UART (pyserial, baud của project), trả lời `RX?` bằng
     `CHIA`, chấm theo `pass_patterns` (bỏ mẫu `TB:`/`RESULT:` chỉ testbench in) và `fail_patterns`.
 
@@ -322,7 +348,7 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 | `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project; quét ASIC: một biến ORFS trên bản baseline (02/12/2026, thử trong sandbox với `run_asic` giả, chưa chạy trên cluster): mỗi điểm chép baseline, chỉ đổi dòng `export <VAR>` của `asic/config.mk`, chạy đủ ASIC và gate, các điểm chạy lần lượt để thời gian route so được; bảng có dòng baseline, số vi phạm DRT mỗi vòng |
 | `run.py`, `clean_runs.py` | submit + mở trang; dọn `WORK_DIR` |
 | `macro.py` | macro SRAM ở nhánh ASIC: tách SRAM LiteX, chép file macro, wrapper/tapcell/PDN/CDL hộp đen, lọc DRC trong macro, deck LVS hộp đen |
-| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py` (ảnh `layout.png` toàn chip, với sky130 chỉ vẽ kim loại + via), `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC), `soc/fw/` (`soc.firmware: fw`), `soc/boot/` (`soc.boot: spiflash`), `soc/board/<board>/` (vỏ board của lệnh `board`) |
+| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py` (ảnh `layout.png` toàn chip, với sky130 chỉ vẽ kim loại + via), `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC), `soc/fw/` (`soc.firmware: fw`), `soc/boot/` (`soc.boot: spiflash`: `boot.S`; `sdcard`: `boot_sd.S`), `soc/board/<board>/` (vỏ board của lệnh `board`) |
 
 ## Đồ thị task
 
@@ -396,7 +422,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `asic.num_cores` | `NUM_CORES` truyền cho mọi lệnh make ORFS (`openroad -threads`); trống (mặc định) = tự dò số CPU container thấy và dùng 1/5 (20 → 4, tối thiểu 1); đặt số để ghi đè (không vượt số CPU). Phải đặt rõ: Ray đặt `OMP_NUM_THREADS=1` cho task, `nproc` tôn trọng biến này nên ORFS tự dò ra 1 luồng (mọi lần chạy ASIC trước 04/12/2026 đều 1 luồng) |
 | `agent.description`, `agent.variant`, `agent.sim_hints`, `agent.fpga_wrapper` | đoạn mô tả đưa vào prompt (`fpga_wrapper` dùng được `{en_thr}`… của info) |
 | `agent.fw_keep` | (SoC) tên hàm C trong firmware agent phải giữ nguyên, kèm lời gọi `report` của chúng |
-| `agent.soc_knobs` | (SoC) khoá `soc` agent được đổi qua `soc/knobs.json` và danh sách giá trị cho phép (phải chứa giá trị hiện tại; không gồm `framework`, `firmware`, `done`, `max_cycles`, `uart_baud`, `boot`, `spiflash_mhz`) |
+| `agent.soc_knobs` | (SoC) khoá `soc` agent được đổi qua `soc/knobs.json` và danh sách giá trị cho phép (phải chứa giá trị hiện tại; không gồm `framework`, `firmware`, `done`, `max_cycles`, `uart_baud`, `boot`, `spiflash_mhz`, `flash_offset`, `sdcard_mhz`, `sd_sector`) |
 
 ## Quy ước nguồn khi project tự viết file (chế độ board, như demo ALU)
 

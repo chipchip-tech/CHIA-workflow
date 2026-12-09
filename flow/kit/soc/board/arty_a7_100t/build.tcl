@@ -2,7 +2,7 @@
 #   vivado -mode batch -nojournal -log out/vivado.log -source build.tcl -tclargs <flash_offset> [<firmware.bin>]
 # Dùng chung cho SoC LiteX (vỏ của kit) và project RTL (vỏ của project, fpga.board_dir). Ra: out/fpga_top.bit,
 # out/post_route.dcp, out/funcsim.v (GLS), reports/*.rpt, out/fpga_top.mcs để nạp SPI flash: bitstream ở 0x0, thêm ảnh
-# firmware ở flash_offset nếu có firmware.bin (SoC). synth_opts.tcl (nếu có, project RTL) đặt synth_args.
+# firmware ở flash_offset nếu có firmware.bin (SoC boot spiflash; boot sdcard: chỉ bitstream, firmware nằm trên thẻ). synth_opts.tcl (nếu có, project RTL) đặt synth_args.
 set part  xc7a100tcsg324-1
 set top   fpga_top
 set flash_off [lindex $argv 0]
@@ -29,6 +29,9 @@ report_timing_summary    -max_paths 10 -file reports/timing.rpt
 if {[llength [get_ports -quiet qspi_cs]]} {
     report_timing -from [all_registers] -to [get_ports {qspi_cs qspi_dq0}] -max_paths 4 -file reports/spi_out.rpt
     report_timing -from [get_ports qspi_dq1] -max_paths 4 -file reports/spi_in.rpt
+} elseif {[llength [get_ports -quiet sd_cs_n]]} {
+    report_timing -from [all_registers] -to [get_ports {sd_cs_n sd_mosi sd_sck}] -max_paths 4 -file reports/spi_out.rpt
+    report_timing -from [get_ports sd_miso] -max_paths 4 -file reports/spi_in.rpt
 }
 report_io                -file reports/io.rpt
 report_clock_utilization -file reports/clock_util.rpt

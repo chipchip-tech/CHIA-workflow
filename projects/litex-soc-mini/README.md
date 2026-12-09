@@ -1,4 +1,4 @@
-# litex-soc-mini: SoC LiteX nhỏ, boot từ SPI flash, đủ 4 bước
+# litex-soc-mini: SoC LiteX nhỏ, boot từ thẻ SD, đủ 4 bước
 
 Bản thu nhỏ của `projects/litex-soc/` để chạy được đủ gen → Sim → FPGA → ASIC (GLS và ORFS trong thời gian hợp lý), và
 làm nền cho agent SoC (agent sửa firmware ở bước Sim, cấu hình SoC ở FPGA/ASIC; xem mục Agent).
@@ -8,12 +8,19 @@ làm nền cho agent SoC (agent sửa firmware ở bước Sim, cấu hình SoC 
 | Thành phần | Giá trị |
 |---|---|
 | CPU | VexRiscv `minimal` (RV32I, không cache, không MUL/DIV) |
-| ROM | 1 KiB ở `0x0`, chỉ chứa boot ROM (`flow/kit/soc/boot/boot.S`, 140 byte) |
-| SPI flash | ngoài chip, LiteSPI 1x memory-mapped ở `0x01000000` (16 MiB, model W25Q128JV, FAST READ `0x0B`, SCK 25 MHz); chứa ảnh firmware |
+| ROM | 1 KiB ở `0x0`, chỉ chứa boot ROM (`flow/kit/soc/boot/boot_sd.S`, 836 byte) |
+| Thẻ microSD | ngoài chip, chế độ SPI qua SPIMaster của LiteX (`add_spi_sdcard`, CSR); SCK 400 kHz lúc khởi động thẻ, 12,5 MHz lúc đọc; ảnh firmware dạng thô từ sector 64 |
 | SRAM | 4 KiB ở `0x10000000`: firmware (code + dữ liệu), `.bss`, stack |
 | Bus | Wishbone 32 bit (mặc định LiteX), CSR ở `0xf0000000` |
-| Ngoại vi | ctrl, UART 1 Mbaud, timer0, SPI flash; không identifier, không DRAM |
-| Cổng | `clk`, `rst`, `serial_tx`, `serial_rx`, `spiflash_cs_n`, `spiflash_clk`, `spiflash_mosi`, `spiflash_miso`; clock 10 ns cho cả Sim, FPGA, ASIC |
+| Ngoại vi | ctrl, UART 1 Mbaud, timer0, SPI thẻ SD; không identifier, không DRAM |
+| Cổng | `clk`, `rst`, `serial_tx`, `serial_rx`, `spisdcard_cs_n`, `spisdcard_clk`, `spisdcard_mosi`, `spisdcard_miso`; clock 10 ns cho cả Sim, FPGA, ASIC |
+
+Boot (`soc.boot: sdcard`, từ 09/12/2026, người dùng chốt bỏ SPI flash khỏi SoC): boot ROM khởi động thẻ theo chuẩn SD
+chế độ SPI (CMD0, CMD8, ACMD41, CMD58, CMD16), đọc ảnh bằng CMD17 từ sector 64 (cùng định dạng ảnh flash dưới đây) vào
+SRAM rồi nhảy tới; lỗi in `BOOT FAIL <bước>` (mã ở `flow/README.md`). Lý do đổi: đổi firmware trên board chỉ cần ghi
+lại thẻ (`scripts/sdcard_write.sh`) và bấm RESET, không build lại bitstream hay `.mcs`. Flash của board chỉ còn giữ
+bitstream. Testbench có model thẻ SD (`rtl/litex_soc_sdcard.init`). Đoạn dưới là cách boot cũ từ SPI flash (04/12 đến
+09/12/2026, REPORT.md mục 1–13 đo với cách này).
 
 Boot (`soc.boot: spiflash`, từ 04/12/2026): boot ROM đọc ảnh ở offset 0 của flash (word 0 magic `CHIA`, word 1 số
 byte, rồi `fw.bin`), chép vào đầu SRAM rồi nhảy tới đó; sai magic hoặc ảnh lớn hơn SRAM thì in `BOOT FAIL` và đứng.
@@ -83,7 +90,8 @@ python flow/run.py projects/litex-soc-mini baseline
 python flow/run.py projects/litex-soc-mini agent --rounds 1
 ```
 
-Đưa lên board Arty A7-100T (bitstream + `.mcs`; nạp và nghe UART trên máy cắm board):
+Đưa lên board Arty A7-100T (bitstream + `.mcs` chỉ có bitstream, `sdcard.bin` cho thẻ; nạp, ghi thẻ và nghe UART
+trên máy cắm board). Module Pmod MicroSD cắm cổng JD (hàng trên, JD1–JD6):
 
 ```bash
 python flow/run.py projects/litex-soc-mini board
@@ -91,6 +99,10 @@ python flow/run.py projects/litex-soc-mini board
 
 ```bash
 vivado -mode batch -nojournal -source program_flash.tcl -tclargs out/fpga_top.mcs
+```
+
+```bash
+scripts/sdcard_write.sh <run_dir>/board/sdcard.bin /dev/sdX 64
 ```
 
 ```bash
@@ -105,7 +117,7 @@ Khai báo trong `project.yaml` (`agent`):
   `report(...)` của chúng phải chạy trước `CHIA FW DONE`. Judge: line/branch coverage toàn SoC.
 - `soc_knobs: {cpu_variant: [minimal, lite, standard]}`: FPGA/ASIC được đổi biến thể VexRiscv qua `soc/knobs.json`,
   ngoài `build.tcl`/`config.mk`. Đổi knob thì gen lại và qua gate Sim trước khi đo.
-- Firmware nằm trong SPI flash (ngoài chip): Sim nhận firmware mới không làm ASIC phải đo lại. Từ 05/12/2026 SAIF của
+- Firmware nằm trên thẻ SD (trước 09/12/2026: SPI flash), ngoài chip: Sim nhận firmware mới không làm ASIC phải đo lại. Từ 05/12/2026 SAIF của
   FPGA chạy tải cố định `soc/power_fw` (bản chép firmware lúc baseline) nên FPGA cũng không đo lại; baseline trước ngày
   này không có tải đó thì FPGA mở bằng `fpga-r0` (75 s). Giới hạn của agent Sim: firmware + `.bss` + stack vừa SRAM 4 KiB.
 
@@ -116,12 +128,23 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Việc tiếp theo
 
+- **Chạy lại với boot thẻ SD** (09/12/2026): baseline, agent `--rounds 2`, board, ghi thẻ, `board_uart.py`. Cần module
+  Pmod MicroSD (hoặc module microSD SPI 3,3 V nối đúng JD1 CS#, JD2 MOSI, JD3 MISO, JD4 SCK, JD5 GND, JD6 VCC) và
+  thẻ microSD đã định dạng (FAT/exFAT, phân vùng đầu từ sector 2048 trở lên).
+
 - **Board Arty A7-100T: xong, chạy thật trên board 09/12/2026** (xem Trạng thái). Board: Arty A7 `PB200-319` Rev E,
   Artix-7 100T CSG324, flash IC3 `S25FL128SAG` (JEDEC ID 01 20 18; part mặc định của `program_flash.tcl` đúng), jumper
   MODE (JP1) cắm. Máy cắm board cần: udev rule của Vivado (`install_drivers`), nhóm `dialout`, `pyserial` trong
   `chia_env`, Vivado chạy trên host (`docs/head-bazzite.md`).
 
 ## Trạng thái
+
+- 09/12/2026, **boot từ thẻ SD** (thử trong sandbox, chưa chạy trên cluster, chưa lên board): gen OK (boot ROM 836 byte,
+  firmware kit 1 488 byte, ảnh 1 496 byte = 3 sector), Sim PASS 1 368 294 chu kỳ với thẻ SDHC và SDSC (SPI flash:
+  365 830; chênh lệch chủ yếu do khởi động thẻ ở 400 kHz, 2 lần boot). Không thẻ, sai magic, ảnh quá lớn ra `BOOT
+  FAIL 2/9/A`; khởi động ở 12,5 MHz bị model thẻ báo FAIL; `tb_board.v` + vỏ SD trên RTL (Verilator) PASS;
+  `scripts/sdcard_write.sh` thử trên loop device. `max_cycles` 2 → 4 triệu. Phải chạy lại baseline, agent, board; số
+  của REPORT.md mục 1–13 là của cách boot SPI flash.
 
 - 09/12/2026 19:19, agent `--rounds 2` trên baseline 08/12 (`agent-20261209-191904`): **`KẾT QUẢ: OK`**, 106,9 phút,
   36 task, **không có vòng r0** (bản sửa `hw_sha` chạy đúng). sim-r1 loại (treo 2 triệu chu kỳ ở phép kiểm ngắt MSIP,

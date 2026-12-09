@@ -1,11 +1,13 @@
 # project.yaml - SoC LiteX nhỏ (không BIOS), đủ 4 bước gen → Sim → FPGA → ASIC.
-# Từ 04/12/2026: boot từ SPI flash. ROM 1 KiB chỉ chứa boot ROM (flow/kit/soc/boot), firmware nằm trong SPI flash ngoài
-# (LiteSPI 1x), boot ROM chép vào SRAM 4 KiB rồi chạy ở đó. Trước đó firmware nằm trong ROM 8 KiB, tổng hợp thành logic:
-# to, route chậm, là đường critical, và mỗi lần đổi firmware phải chạy lại ASIC.
+# Từ 09/12/2026: boot từ thẻ microSD (chế độ SPI, SPIMaster của LiteX), bỏ SPI flash khỏi SoC (người dùng chốt: đổi
+# firmware chỉ cần ghi lại thẻ, không build lại bitstream/.mcs). ROM 1 KiB chỉ chứa boot ROM (flow/kit/soc/boot/boot_sd.S:
+# khởi động thẻ, đọc ảnh bằng CMD17 vào SRAM 4 KiB rồi chạy ở đó). 04/12–09/12/2026: boot từ SPI flash (LiteSPI 1x,
+# REPORT.md mục 1–13). Trước 04/12/2026 firmware nằm trong ROM 8 KiB, tổng hợp thành logic: to, route chậm, là đường
+# critical, và mỗi lần đổi firmware phải chạy lại ASIC.
 # Firmware: soc/fw/ của kit (flow/kit/soc/fw: phép kiểm cpu, sram, timer, uart_rx rồi in "CHIA FW DONE"); project tự viết
-# soc/fw/ thì dùng bản đó. Bus Wishbone 32 bit (mặc định LiteX), ngoại vi: ctrl, UART, timer0, SPI flash; không
+# soc/fw/ thì dùng bản đó. Bus Wishbone 32 bit (mặc định LiteX), ngoại vi: ctrl, UART, timer0, SPI thẻ SD; không
 # identifier, không DRAM.
-title: LiteX SoC mini (VexRiscv minimal, boot from SPI flash, 4 KiB SRAM)
+title: LiteX SoC mini (VexRiscv minimal, boot from SD card, 4 KiB SRAM)
 steps: [gen, sim, fpga, asic]
 clocks: [{port: clk, period_ns: 10}]
 soc:
@@ -14,19 +16,20 @@ soc:
   cpu_variant: minimal
   rom_kib: 1
   sram_kib: 4
-  boot: spiflash
-  # Ảnh firmware ở 4 MiB trong flash (06/12/2026, chuẩn bị board Arty A7-100T: bitstream 100T khoảng 3,8 MB chiếm đầu
-  # flash). Sim, FPGA, ASIC dùng cùng giá trị: boot ROM đọc ở đây, model flash của testbench đặt ảnh ở đây.
-  flash_offset: 4194304
-  # SCK 12,5 MHz (06/12/2026, trước là 25 MHz mặc định): trên board, MISO phải về trong nửa chu kỳ SCK (25 MHz: 20 ns;
-  # cộng trễ worst-case datasheet STARTUPE2 7,5 + flash tV 8 + bo mạch + FPGA ra khoảng 20-22 ns, không còn biên).
-  # 12,5 MHz cho 40 ns. Chép ảnh chậm hơn nên max_cycles 1 → 2 triệu.
-  spiflash_mhz: 12.5
+  boot: sdcard
+  # Ảnh thô (cùng định dạng ảnh flash cũ: magic "CHIA", kích thước, firmware) từ sector 64, trong vùng trống trước phân
+  # vùng đầu của thẻ đã định dạng (FAT/exFAT vẫn dùng được). Sim, FPGA, ASIC, board dùng cùng giá trị.
+  sd_sector: 64
+  # Khởi động thẻ ở 400 kHz (chuẩn SD), đọc ở 12,5 MHz: nửa chu kỳ SCK 40 ns, đủ cho trễ ra chân + Pmod + tODLY 14 ns của
+  # thẻ (board_sdcard.xdc của kit). Giữ cùng tốc độ với SPI flash trước đó.
+  sdcard_mhz: 12.5
   uart_baud: 1000000
   identifier: false
   firmware: fw
   done: "CHIA FW DONE"
-  max_cycles: 2000000
+  # 09/12/2026 (boot thẻ SD): 2 → 4 triệu. Mỗi lần boot khởi động thẻ ở 400 kHz khoảng 0,2 triệu chu kỳ, firmware boot 2
+  # lần (reset giữa chừng); firmware kit 1488 byte xong ở 1,37 triệu (sandbox), firmware agent 3 KiB đọc thêm 4 sector.
+  max_cycles: 4000000
 sim:
   # Các dòng kiểm bắt buộc của firmware (agent không được bỏ).
   # "TB: mid-run reset": testbench reset SoC sau ký tự thứ 8, các dòng kiểm phải in lại sau lần reset đó (05/12/2026).
@@ -63,7 +66,8 @@ asic:
 agent:
   description: >-
     a small LiteX SoC generated from this configuration: VexRiscv CPU (minimal variant), 1 KiB boot ROM that copies the
-    firmware image from an external SPI flash (LiteSPI 1x, memory-mapped) into the 4 KiB SRAM and jumps there (no BIOS),
+    firmware image from a microSD card in SPI mode (LiteX SPIMaster, raw sectors read with CMD17) into the 4 KiB SRAM and
+    jumps there (no BIOS),
     UART at 1 Mbaud, timer0 and the ctrl CSRs on a 32-bit Wishbone bus, clock 100 MHz.
   # Phép kiểm bắt buộc của firmware (kit flow/kit/soc/fw/main.c): agent Sim giữ nguyên, chỉ thêm phép kiểm mới.
   fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test]

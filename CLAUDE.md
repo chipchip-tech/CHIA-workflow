@@ -25,6 +25,7 @@ trên ổ USB, không dùng Chipyard với `CHIA_NO_CHIPYARD=1`, không `git pus
 | `flow/` + `projects/demo-alu` | Chạy thật baseline, agent, board (chi tiết `flow/CLAUDE.md`, `projects/demo-alu/CLAUDE.md`) |
 | Chế độ `--no-chipyard` (khối `sim` chạy `chia-litex`) + `~/tools` trên ổ USB | Chạy thật 08/12/2026: `blocks_smoke.py` OK, baseline `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS `KẾT QUẢ: OK`, số trùng bản Chipyard (`docs/head-bazzite.md`) |
 | `litex-soc-mini` trên board Arty A7-100T (Rev E) | Chạy thật 09/12/2026: lệnh `board`, nạp flash từ host, `board_uart.py` PASS (`projects/litex-soc-mini/README.md`, nhánh `demo`; máy cắm board: `docs/head-bazzite.md`) |
+| Boot từ thẻ SD (`soc.boot: sdcard`, Pmod MicroSD ở JD, `scripts/sdcard_write.sh`) | Thử trong sandbox 09/12/2026 (Sim, testbench board trên RTL, script ghi thẻ trên loop device); chưa chạy trên cluster, chưa lên board |
 | Flow `fpga/` của Chipyard (Arty, Rocket) | Chạy thật 14/11/2026 (`docs/cluster-blocks.md` mục 4); cần board file Digilent và `--net=host` |
 | `scripts/setup-sky130-corners.sh` | Chưa chạy (sandbox không tải được PDK); cú pháp ciel 3.3.0 đã đối chiếu |
 | Nhiều máy: `cluster-lan.yaml`, `prepare-remote-worker.sh`, `check-remote-worker.sh`, Tailscale | Chưa chạy |
@@ -82,7 +83,7 @@ mục "Khi bị chặn".
 - Session được giao nhánh `claude/*` thì vẫn push lên nhánh đó, nhưng checkout đúng nhánh gốc. Được người dùng cho
   phép thì push luôn lên nhánh đích.
 - Nhánh `demo` (mở 20/11/2026): `flow/` (lệnh `python flow/run.py projects/<tên> baseline|agent|sweep|board`) và các
-  project `demo-alu`, `ascon-core`, `litex-soc`, `litex-soc-mini` (SoC LiteX, boot SPI flash, macro SRAM, board Arty),
+  project `demo-alu`, `ascon-core`, `litex-soc`, `litex-soc-mini` (SoC LiteX, boot thẻ SD từ 09/12/2026, trước đó SPI flash, macro SRAM, board Arty),
   `report` (slide). **Đồng bộ sang `setup` (06/12/2026, người dùng chốt):** mọi thứ ngoài `projects/` cộng
   `projects/demo-alu/`, mỗi lần đưa lên `main`; các project khác chỉ ở `demo`. Lịch sử chạy, số liệu, bẫy và quyết định
   của người dùng nằm trong `CLAUDE.md` của từng thư mục (`flow/CLAUDE.md` có các luật chung đã chốt): đọc trước khi sửa.
