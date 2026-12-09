@@ -1,6 +1,6 @@
 # Báo cáo Demo 1: ALU 8 bit qua Sim → FPGA → ASIC với agent Claude trong CHIA
 
-Ngày chạy: 20–21/11/2026. Máy: một máy Bazzite (20 CPU, 23 GB RAM), cluster CHIA theo khối. Mọi số liệu dưới đây đo
+Ngày chạy: 20–21/11/2026 (củng cố 25–26/11, chạy lại sau khi bỏ Chipyard 08/12 và lên board 09/12: mục 11). Máy: một máy Bazzite (20 CPU, 23 GB RAM), cluster CHIA theo khối. Mọi số liệu dưới đây đo
 bằng công cụ thật trên máy này. Cách chạy lại có trong [`README.md`](README.md); nhật ký chi tiết, kể cả các lỗi đã
 gặp, ở [`NOTES.md`](NOTES.md).
 
@@ -211,7 +211,8 @@ Cả bốn vòng được nhận, và vẫn PASS trên Verilator thật.
 - **Clock > 100 MHz chưa chạy được trên board** vì chưa có MMCM; số ở 188,7 MHz là số của công cụ.
 - **Mỗi bước chỉ 2 vòng, mỗi cấu hình chạy một lần.** Công cụ tất định, nhưng agent thì không: chạy lại có thể ra đề
   xuất khác.
-- **Chưa nạp board.** Nhánh FPGA dừng ở bitstream vì chưa có board.
+- ~~**Chưa nạp board.**~~ Từ 09/12/2026 có board Arty A7-100T và vỏ board có tương tác (mục 11); bản FPGA đo ở
+  baseline/agent vẫn là vỏ tự kiểm cũ.
 - **GLS chưa có SDF.** Mô phỏng netlist (FPGA và ASIC) là zero-delay: kiểm chức năng của netlist, chưa kiểm timing.
 - **Một clock, chưa kiểm CDC/RDC.** FPGA out-of-context (ASCON) chưa đặt độ trễ I/O (Vivado báo TIMING-18, mức Warning).
 - **Kiểm chứng chức năng ASCON còn mỏng:** testbench có hướng, một bộ vector, chưa có mô hình tham chiếu (mục 10).
@@ -473,4 +474,38 @@ instance). Project tự thêm số liệu riêng qua `sim.metrics` (regex trên 
 - Chưa phải sign-off tape-out: STA một corner, GLS không SDF, chưa có LEC, công suất ASIC chưa theo hoạt động thật, một
   clock (mục 7).
 - Chưa làm: SoC Chipyard (`sim.kind = "chipyard"`), nhiều clock.
+
+## 11. Chạy lại sau khi bỏ Chipyard (08/12/2026) và lên board (09/12/2026)
+
+### Baseline với Verilator 5.020
+
+Máy head bỏ Chipyard: lint, build testbench và GLS ASIC chạy Verilator 5.020 của image `chia-litex` thay cho Verilator
+5.022 của Chipyard (`docs/head-bazzite.md`). Baseline chạy lại ở 5,3 ns (188,7 MHz), **`KẾT QUẢ: OK`** cả hai demo:
+
+| | NoCG (`baseline-20261208-203912`) | CG (`baseline-20261208-204445`) |
+|---|---|---|
+| Sim | PASS, lint sạch; 51/55 bin, line 15/16, toggle 62/62, branch 8/8 | PASS; 51/57 bin, line 14/15, toggle 68/69, branch 8/10 |
+| FPGA | LUT 141, FF 139, WNS 0,588 ns, GLS PASS | biến thể latch: LUT 142, WNS 0,0 ns, 2 critical TIMING-14 (như trước) |
+| ASIC | 3 077,95 µm², 356 cell, STA tt setup 6,815 ns, DRC 0, LVS khớp, GLS PASS | 2 975,35 µm², GLS PASS |
+
+Mọi số trùng bản Chipyard (Verilator 5.022), kể cả coverage. Binary build ở khối `sim` mới chạy được ở khối `verilator`.
+
+### Vỏ board có tương tác (Arty A7-100T)
+
+Chỉ để kiểm bằng tay trên board; bản FPGA của baseline/agent (`fpga/fpga_top.v`) không đổi. Vỏ
+`common/board/arty_a7_100t/fpga_top.v` dùng chung cho NoCG và CG:
+
+- SW3 = 0: tự kiểm như vỏ cũ (LFSR + MISR, khung 1 048 576 chu kỳ), UART in chữ ký mỗi 128 khung.
+- SW3 = 1: SW2..SW0 chọn phép; BTN0 a, b ngẫu nhiên, BTN1 a + 1, BTN2 b + 1, BTN3 lặp lại. Mỗi lần bấm, vỏ so kết quả ALU
+  với mô hình tham chiếu viết riêng (không dùng code DUT), in một dòng ra UART 1 Mbaud, ví dụ
+  `#0003 SUB a=71 b=DC -> y=95 z=0 c=1 | ref y=95 z=0 c=1 | PASS`; LED RGB xanh lá/đỏ báo đúng/sai, LED xanh lá hiện y[3:0].
+
+| Kiểm | Kết quả |
+|---|---|
+| Sandbox, RTL (iverilog), 3,57 triệu chu kỳ | NoCG và CG (latch, bufgce, ce): khung tự kiểm PASS, 4 phép bằng tay PASS |
+| Sandbox, cài lỗi SUB vào ALU | dòng tự kiểm `FAIL`, dòng SUB `FAIL`, testbench báo lỗi |
+| Lệnh `board` trên cluster, NoCG (`board-20261209-132940`) | **`KẾT QUẢ: OK`**, 72,5 s: LUT 621, FF 398, WNS 3,821 / WHS 0,145 ns ở 100 MHz, bitstream 565 983 byte, GLS trên netlist sau route `RESULT: PASS board lines=7 manual=4` |
+| Nạp board và bấm thử | chưa có log |
+
+Lệnh `board` của flow trước chỉ nhận SoC LiteX; nay nhận cả project RTL qua khoá `fpga.board_dir` (vỏ board của project).
 
