@@ -8,7 +8,7 @@ khác. Chi tiết từng lần chạy, kể cả lần hỏng, nằm trong `READ
 - Sau rà soát chuẩn thiết kế: baseline `baseline-20261205-221405`, agent `agent-20261205-225807` (mục 9)
 - Chuẩn bị board: baseline `baseline-20261206-113426` (mục 10)
 - Sau khi bỏ Chipyard (Verilator 5.020): baseline `baseline-20261208-204854` (mục 11)
-- Board Arty A7-100T thật: `board-20261209-131004` (mục 12)
+- Board Arty A7-100T thật: `board-20261209-131004`, chạy lại `board-20261209-135137` (mục 12)
 
 ## 1. Mục tiêu và phạm vi
 
@@ -333,6 +333,7 @@ Board: Arty A7 Rev E (`PB200-319`), XC7A100T CSG324, flash Spansion S25FL128S (`
 | Bước | Kết quả |
 |---|---|
 | `board` trên cluster (`board-20261209-131004`) | `KẾT QUẢ: OK`, khoảng 1,5 phút. LUT 1 626, FF 1 455, WNS 1,123 / WHS 0,024 ns ở 100 MHz, slack SPI ra 2,191 / vào 3,434 ns, bitstream nén 718 855 byte, `.mcs` có firmware 1 440 byte ở 0x400000, GLS vỏ board PASS. Trùng từng số lần 06/12 |
+| Chạy lại sau khi sửa `build.tcl` của kit (`board-20261209-135137`) | `KẾT QUẢ: OK`, 84 s, trùng từng số; nạp flash lại và UART PASS |
 | Nạp SPI flash từ máy cắm board (Vivado 2025.1, JTAG) | xoá + ghi + verify 20 s, FPGA tự cấu hình lại từ flash (DONE = 1) |
 | UART 1 Mbaud sau nút RESET (`scripts/board_uart.py`) | `CHIA firmware`, `cpu test: ok`, `sram test: ok`, `timer test: ok`, `RX?` (máy trả `CHIA`), `uart_rx test: ok`, `CHIA FW DONE` → **PASS** |
 

@@ -123,6 +123,8 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Trạng thái
 
+- 09/12/2026 13:51, chạy lại `board` sau khi `build.tcl` của kit được dùng chung cho project RTL (`board-20261209-135137`):
+  `KẾT QUẢ: OK`, 84 s, trùng từng số lần 13:10. Nạp flash lại (20 s) và `board_uart.py`: PASS, cùng các dòng UART như dưới.
 - 09/12/2026 13:10, **board thật chạy PASS**. `board` (`board-20261209-131004`): `KẾT QUẢ: OK`, số trùng lần 06/12 (LUT
   1 626, FF 1 455, WNS 1,123 / WHS 0,024 ns, SPI slack 2,191 / 3,434 ns, bitstream 718 855 byte, GLS vỏ board PASS 6/6).
   Nạp từ host bằng `program_flash.tcl` (Vivado 2025.1, cáp Digilent `210319B7C678A`): flash đọc ID Mfg 01, type 20,
