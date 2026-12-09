@@ -9,6 +9,7 @@ khác. Chi tiết từng lần chạy, kể cả lần hỏng, nằm trong `READ
 - Chuẩn bị board: baseline `baseline-20261206-113426` (mục 10)
 - Sau khi bỏ Chipyard (Verilator 5.020): baseline `baseline-20261208-204854` (mục 11)
 - Board Arty A7-100T thật: `board-20261209-131004`, chạy lại `board-20261209-135137` (mục 12)
+- Agent trên baseline 08/12: `agent-20261209-191904` (09/12/2026 19:19, `--rounds 2`, mục 13)
 
 ## 1. Mục tiêu và phạm vi
 
@@ -341,3 +342,60 @@ Board: Arty A7 Rev E (`PB200-319`), XC7A100T CSG324, flash Spansion S25FL128S (`
 SCK 12,5 MHz, firmware chạy trong SRAM, UART hai chiều 1 Mbaud, bộ đồng bộ reset 2 flop với nút RESET của board. Đây là
 bản FPGA (SRAM dạng LUTRAM/flop); bản ASIC với macro SRAM mới qua mô phỏng gate-level.
 
+## 13. Agent trên baseline 08/12 (09/12/2026)
+
+`agent-20261209-191904`, `--rounds 2`, baseline `baseline-20261208-204854` (mục 11). **`KẾT QUẢ: OK`**, 106,9 phút,
+36 task, tối đa 5 task cùng lúc. Model Claude: opus. STA chỉ tt và tt + OCV 10 %, như baseline.
+
+**Không có vòng r0.** Lần này sim-r2 đổi firmware nhưng FPGA và ASIC không đo lại phần cứng của baseline: bản sửa
+`hw_sha` (bỏ dòng ngày giờ LiteX, ASIC không tính ảnh flash) chạy đúng trên cluster. Lần 04/12 mất 164,6 phút vì asic-r0
+đo lại 53 phút.
+
+**Sim**
+
+| Vòng | Agent sửa | Line | Branch | Chu kỳ | Firmware | Kết quả |
+|---|---|---|---|---|---|---|
+| baseline | | 853 | 664 | 357 846 | 1 440 B | |
+| sim-r1 | thêm kiểm `csr`, `mem`, `reload`, `flash`, `exc`, `irq` (ngắt timer, UART TX, phần mềm MSIP) | 874 | 775 | 2 000 000 (hết giờ) | 3 256 B | loại |
+| sim-r2 | giữ 5 phép kiểm đã qua, `irq` bỏ MSIP | 874 | 775 | 684 383 | 3 168 B | nhận |
+
+Tổng: line 853 → 874 (+2,5 %), branch 664 → 775 (+16,7 %) trên 961 / 838. sim-r1 treo ở phép kiểm `irq`: chờ ngắt phần
+mềm MSIP nhưng RTL nối `softwareInterrupt` cứng 0. Vòng sau agent đọc log, tự tìm ra nguyên nhân và bỏ phần MSIP. Các
+phép kiểm bắt buộc (`cpu`, `sram`, `timer`, `uart_rx`) giữ nguyên từng byte.
+
+**FPGA** (cả hai vòng bị loại, giữ baseline)
+
+| Vòng | Agent sửa | LUT | FF | WNS / WHS (ns) | Fmax ước (MHz) | P động SAIF (mW) | Kết quả |
+|---|---|---|---|---|---|---|---|
+| baseline | | 1 638 | 1 428 | 0,874 / 0,083 | 109,6 | 16,486 | |
+| fpga-r1 | `power_opt_design` chỉ BRAM, directive `Explore` / `ExtraTimingOpt` / `AggressiveExplore` | 1 639 | 1 460 | 0,863 / 0,038 | 109,4 | 16,714 (+1,4 %) | loại |
+| fpga-r2 | bỏ power opt; `opt_design -directive ExploreWithRemap`, `Explore` cho place/route, thêm `phys_opt_design` | 1 633 | 1 428 | 1,277 / 0,083 | 114,6 | 16,671 (+1,1 %) | loại (đổi chác không đủ) |
+
+fpga-r2 tăng WNS 0,403 ns (4,0 % chu kỳ) nhưng P động tăng 1,1 %. Luật đổi chác cần lợi ≥ 5 lần hại, ở đây chỉ khoảng
+3,6 lần, nên loại. SAIF FPGA chạy tải cố định `soc/power_fw`, nên firmware mới của Sim không làm đổi công suất FPGA.
+
+**ASIC**
+
+| Vòng | Agent sửa | Cell (µm²) | Die (µm²) | Util | Buffer clock | Setup tt / OCV (ns) | Hold OCV (ns) | P (mW) | Kết quả |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline | | 738 586 | 1 756 130 | 42,3 % | 628 | 1,952 / 1,171 | 0,056 | 36,26 | |
+| asic-r1 | `CORE_UTILIZATION` 40 → 55 | 731 325 | 1 277 850 | 57,6 % | 633 | 1,741 / 1,203 | 0,175 | 36,37 | nhận |
+| asic-r2 | `CORE_UTILIZATION` 55 → 65 | 726 970 | 1 081 590 | 67,8 % | 639 | 1,461 / 0,905 | 0,173 | 36,92 | nhận (đổi chác) |
+
+So với baseline: die −38,4 % (1,76 → 1,08 mm²), cell −1,6 %, số cell −0,7 % (12 458 → 12 365), công suất +1,8 %. asic-r1
+tăng công suất 0,3 %, dưới ngưỡng 1 % nên tính là bằng. asic-r2 được nhận theo luật đổi chác: die −15,4 % so với công
+suất +1,5 %. Mọi vòng qua đủ gate: DRC router và DRC precheck KLayout 0, antenna 0, LVS khớp, STA tt và tt + OCV đạt cả
+setup lẫn hold, GLS ASIC PASS cả 6 kiểu giá trị đầu, chạy firmware mới của sim-r2.
+
+**Thời gian**
+
+| Việc | Thời gian |
+|---|---|
+| Claude, mỗi vòng | Sim 426 s và 71 s; FPGA 41 s và 56 s; ASIC 38 s và 27 s |
+| Đo một vòng Sim (gen + build + chạy) | 8–11 s |
+| Đo một vòng FPGA | 81–84 s |
+| Đo một vòng ASIC | 44 phút (r1) và 49 phút (r2); route 12 và 17 phút, LVS 26 phút, DRC 3 phút, GLS 1,4 phút |
+
+Ảnh cho slide: layout baseline ở `baseline-20261208-204854/asic/layout.png`, layout bản tốt nhất ở
+`agent-20261209-191904/asic-r2/asic/layout.png`, trang tổng hợp `agent-20261209-191904/status.html` (đều trên máy head,
+thư mục `~/chia_demo/litex-soc-mini/`).

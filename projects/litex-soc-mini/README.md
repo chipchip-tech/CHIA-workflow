@@ -123,6 +123,11 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Trạng thái
 
+- 09/12/2026 19:19, agent `--rounds 2` trên baseline 08/12 (`agent-20261209-191904`): **`KẾT QUẢ: OK`**, 106,9 phút,
+  36 task, **không có vòng r0** (bản sửa `hw_sha` chạy đúng). sim-r1 loại (treo 2 triệu chu kỳ ở phép kiểm ngắt MSIP,
+  RTL nối `softwareInterrupt` cứng 0), sim-r2 nhận (line 853 → 874, branch 664 → 775). fpga-r1 loại (P động +1,4 %),
+  fpga-r2 loại theo luật đổi chác (WNS 0,874 → 1,277 ns nhưng P động +1,1 %). asic-r1/r2 nhận (`CORE_UTILIZATION`
+  40 → 55 → 65: die −38,4 %, cell −1,6 %, công suất +1,8 %, STA tt + OCV setup 0,905 ns). Số liệu: `REPORT.md` mục 13.
 - 09/12/2026 13:51, chạy lại `board` sau khi `build.tcl` của kit được dùng chung cho project RTL (`board-20261209-135137`):
   `KẾT QUẢ: OK`, 84 s, trùng từng số lần 13:10. Nạp flash lại (20 s) và `board_uart.py`: PASS, cùng các dòng UART như dưới.
 - 09/12/2026 13:10, **board thật chạy PASS**. `board` (`board-20261209-131004`): `KẾT QUẢ: OK`, số trùng lần 06/12 (LUT
