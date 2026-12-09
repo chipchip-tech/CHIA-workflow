@@ -505,7 +505,19 @@ Chỉ để kiểm bằng tay trên board; bản FPGA của baseline/agent (`fpg
 | Sandbox, RTL (iverilog), 3,57 triệu chu kỳ | NoCG và CG (latch, bufgce, ce): khung tự kiểm PASS, 4 phép bằng tay PASS |
 | Sandbox, cài lỗi SUB vào ALU | dòng tự kiểm `FAIL`, dòng SUB `FAIL`, testbench báo lỗi |
 | Lệnh `board` trên cluster, NoCG (`board-20261209-132940`) | **`KẾT QUẢ: OK`**, 72,5 s: LUT 621, FF 398, WNS 3,821 / WHS 0,145 ns ở 100 MHz, bitstream 565 983 byte, GLS trên netlist sau route `RESULT: PASS board lines=7 manual=4` |
-| Nạp board và bấm thử | chưa có log |
+| Nạp board thật qua JTAG (09/12/2026 13:45, Rev E) | **PASS**: SW3 = 0 in 4 dòng tự kiểm (khung 1, 129, 257, 385) đều `sig=EACBE87B` khớp `exp`; SW3 = 1 bấm 24 lần (ADD và SUB, mỗi phép đủ BTN0 ngẫu nhiên, BTN1 a + 1, BTN2 b + 1, BTN3 lặp), cả 24 dòng ALU trùng mô hình tham chiếu |
+
+Trích log UART trên board:
+
+```text
+AUTO frames=0081 sig=EACBE87B exp=EACBE87B PASS
+#0002 ADD a=AF b=D8 -> y=87 z=0 c=1 | ref y=87 z=0 c=1 | PASS
+#0004 ADD a=12 b=8A -> y=9C z=0 c=0 | ref y=9C z=0 c=0 | PASS
+#0013 SUB a=8B b=34 -> y=57 z=0 c=0 | ref y=57 z=0 c=0 | PASS
+```
+
+Bấm thử mới chạm ADD và SUB; 6 phép còn lại đã kiểm trong GLS vỏ board và trong khung tự kiểm (chuỗi LFSR phủ cả 8 phép, chữ ký MISR
+trùng chữ ký lấy từ mô phỏng).
 
 Lệnh `board` của flow trước chỉ nhận SoC LiteX; nay nhận cả project RTL qua khoá `fpga.board_dir` (vỏ board của project).
 

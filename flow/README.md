@@ -255,7 +255,7 @@ soc:
   - Trên máy cắm board: `scripts/board_uart.py <project>` nghe UART (pyserial, baud của project), trả lời `RX?` bằng
     `CHIA`, chấm theo `pass_patterns` (bỏ mẫu `TB:`/`RESULT:` chỉ testbench in) và `fail_patterns`.
 
-- Board cho project RTL (09/12/2026, thử trong sandbox, **chưa chạy trên cluster**): project khai báo `fpga.board_dir`
+- Board cho project RTL (09/12/2026; chạy thật với demo-alu/NoCG: cluster `KẾT QUẢ: OK`, nạp JTAG lên Arty A7 Rev E, bấm nút PASS): project khai báo `fpga.board_dir`
   (thư mục vỏ board của riêng project, tính từ file YAML như `fpga.hook`) chứa `<board>/fpga_top.v` (`@DUT@` thay bằng
   `dut`), `board.xdc`, `tb_board.v`. `flow/board.py` chép chúng cùng `build.tcl`, `program_jtag.tcl`, `program_flash.tcl`
   của kit; `sources.f` lấy RTL theo biến thể FPGA (`--variant`, mặc định biến thể đầu; `replace` đổi thành

@@ -18,8 +18,8 @@ bằng `true` khi có yêu cầu (code ss chỉ báo cáo setup vẫn giữ).
 **Khối `sim` (08/12/2026):** resource `chipyard` của `sim_build`/`asic_gls` đổi tên thành `sim` (máy dùng Chipyard: khối
 `sim` giữ thêm resource `chipyard`; `--no-chipyard`: image `chia-litex`, chỉ `sim`). Chạy thật baseline `demo-alu/NoCG`
 ở chế độ `--no-chipyard`, số trùng bản Chipyard. Trang status hiện nhãn `chipyard` cho lần chạy cũ.
-**Lệnh `board` cho project RTL (09/12/2026, thử trong sandbox, chưa chạy trên cluster):** `fpga.board_dir` (vỏ board của
-project, chỉ để nạp thử, người dùng chốt: bản FPGA gốc của baseline/agent giữ nguyên; chạy thật trên cluster với demo-alu/NoCG 09/12/2026, OK); `build.tcl` của kit dùng chung SoC
+**Lệnh `board` cho project RTL (09/12/2026, chạy thật trên cluster và board với demo-alu/NoCG):** `fpga.board_dir` (vỏ board của
+project, chỉ để nạp thử, người dùng chốt: bản FPGA gốc của baseline/agent giữ nguyên; cluster `board-20261209-132940` OK, nạp JTAG lên Arty Rev E, bấm nút PASS); `build.tcl` của kit dùng chung SoC
 và RTL (báo cáo SPI chỉ khi có cổng `qspi_cs`, `.mcs` chỉ bitstream khi không có firmware, `synth_opts.tcl`), thêm
 `program_jtag.tcl`. Đường SoC chưa chạy lại sau khi sửa `build.tcl`.
 
