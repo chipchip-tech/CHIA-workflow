@@ -72,6 +72,20 @@ Lưu ý khi dùng:
   sudo umount /var/home/dingus/tools && sudo umount /var/mnt/portable
   ```
 
+## Board Arty A7-100T (từ 09/12/2026)
+
+Board Arty A7 Rev E (`PB200-319`, Artix-7 100T CSG324, flash `S25FL128SAG`) cắm qua micro-USB (J10): FTDI `0403:6010`,
+cáp Digilent serial `210319B7C678A`, `/dev/ttyUSB0` (JTAG) và `/dev/ttyUSB1` (UART). Đã làm một lần:
+
+- udev rule của Vivado: `sudo ./install_drivers` trong `~/tools/Xilinx/2025.1/data/xicom/cable_drivers/lin64/install_script/install_drivers`
+  (ghi `/etc/udev/rules.d/52-xilinx-{digilent-usb,ftdi-usb,pcusb}.rules`), `sudo udevadm control --reload-rules && sudo
+  udevadm trigger`, rút cắm lại cáp.
+- User đã ở nhóm `dialout`. `pip install pyserial` trong `chia_env` (cho `scripts/board_uart.py`).
+
+Vivado chạy thẳng trên Bazzite (không cần container) để nạp: `source ~/tools/Xilinx/2025.1/Vivado/settings64.sh`, rồi
+lệnh `nạp:` mà `flow/run.py <project> board` in ra. Build bitstream vẫn chạy trên cluster (`--fpga --litex`). Chạy thật
+09/12/2026 với `litex-soc-mini`: nạp flash 20 s, UART PASS.
+
 ## Kiểm chứng 08/12/2026 (chạy thật, sau khi chuyển ổ và bỏ Chipyard)
 
 - `chia-up-blocks.py --fpga --asic --litex`: 6 khối lên, khối `sim` chạy `chia-litex:latest`, header ghi

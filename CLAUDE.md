@@ -24,6 +24,7 @@ trên ổ USB, không dùng Chipyard với `CHIA_NO_CHIPYARD=1`, không `git pus
 | Cluster theo khối (6 khối) | Chạy thật: `blocks_smoke.py` và `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`; `chia-up-blocks.py --down` gỡ sạch (`docs/cluster-blocks.md`) |
 | `flow/` + `projects/demo-alu` | Chạy thật baseline, agent, board (chi tiết `flow/CLAUDE.md`, `projects/demo-alu/CLAUDE.md`) |
 | Chế độ `--no-chipyard` (khối `sim` chạy `chia-litex`) + `~/tools` trên ổ USB | Chạy thật 08/12/2026: `blocks_smoke.py` OK, baseline `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS `KẾT QUẢ: OK`, số trùng bản Chipyard (`docs/head-bazzite.md`) |
+| `litex-soc-mini` trên board Arty A7-100T (Rev E) | Chạy thật 09/12/2026: lệnh `board`, nạp flash từ host, `board_uart.py` PASS (`projects/litex-soc-mini/README.md`, nhánh `demo`; máy cắm board: `docs/head-bazzite.md`) |
 | Flow `fpga/` của Chipyard (Arty, Rocket) | Chạy thật 14/11/2026 (`docs/cluster-blocks.md` mục 4); cần board file Digilent và `--net=host` |
 | `scripts/setup-sky130-corners.sh` | Chưa chạy (sandbox không tải được PDK); cú pháp ciel 3.3.0 đã đối chiếu |
 | Nhiều máy: `cluster-lan.yaml`, `prepare-remote-worker.sh`, `check-remote-worker.sh`, Tailscale | Chưa chạy |
@@ -96,8 +97,7 @@ mục "Khi bị chặn".
 
 ## Việc tiếp theo (gợi ý)
 
-1. `litex-soc-mini` lên board Arty A7-100T: nạp + `board_uart.py` khi có board (cần đời board, udev, `dialout`).
-2. Mở project mới theo **Quy ước nhánh**, dùng `flow/` (khung `flow/new.py`, ví dụ `projects/demo-alu/`).
-3. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại (máy head đã bỏ Chipyard 08/12/2026: phải dựng lại
+1. Mở project mới theo **Quy ước nhánh**, dùng `flow/` (khung `flow/new.py`, ví dụ `projects/demo-alu/`).
+2. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại (máy head đã bỏ Chipyard 08/12/2026: phải dựng lại
    theo `docs/install.md` bước 6 và bỏ `CHIA_NO_CHIPYARD`).
-4. Khi có máy thứ hai: làm theo `docs/multi-machine.md`, kiểm chứng `cluster-lan.yaml`.
+3. Khi có máy thứ hai: làm theo `docs/multi-machine.md`, kiểm chứng `cluster-lan.yaml`.
