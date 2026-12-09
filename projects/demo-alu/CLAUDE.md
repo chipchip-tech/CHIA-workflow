@@ -32,4 +32,5 @@ chỉ nhận `.odb`. **Agent `--rounds 2` với đủ gate chạy thật 26/11/2
 `common/board/arty_a7_100t/` (`fpga_top.v` với `@DUT@`, `board.xdc`, `tb_board.v`), khai báo `fpga.board_dir: board` trong
 `common/alu.yaml`. SW3 chọn tự kiểm/bằng tay, SW2..0 chọn phép, BTN0..3 ngẫu nhiên/a+1/b+1/lặp, mô hình tham chiếu
 `ref_alu` riêng trong vỏ, UART 1 Mbaud. Sandbox: iverilog NoCG + CG 3 biến thể PASS (3,57 triệu chu kỳ, 17 s), cố ý sai SUB
-thì FAIL; Yosys khoảng 770 LUT. Cluster 09/12/2026 NoCG `board-20261209-132940`: OK (Vivado LUT 621, WNS 3,821 ns, GLS PASS). Chưa nạp board.
+thì FAIL; Yosys khoảng 770 LUT. Cluster 09/12/2026 NoCG `board-20261209-132940`: OK (Vivado LUT 621, WNS 3,821 ns, GLS PASS). **Board thật PASS 09/12/2026** (nạp JTAG `program_jtag.tcl`, miniterm
+`/dev/ttyUSB1` 1 Mbaud): tự kiểm 4 khung đúng chữ ký, bấm 24 lần ADD/SUB đều PASS (`REPORT.md` mục 11).
