@@ -995,14 +995,20 @@ async function asicDeck() {
 }
 
 // ====================================================================================
-// 4. SoC LiteX (litex-soc-mini): báo cáo kết quả, không khung Step. Số liệu chỉ lấy từ projects/litex-soc-mini/REPORT.md.
+// 4. SoC LiteX (litex-soc-mini, boot thẻ microSD): báo cáo kết quả, không khung Step.
+// Số liệu chỉ lấy từ projects/litex-soc-mini/REPORT.md (bản 10/12/2026). Giữ các chỉnh tay của người dùng 09/12 ("->", bỏ địa chỉ trong khối).
 // ====================================================================================
 async function socDeck() {
   const H = deck("Part 4 · SoC", "Part 4: A LiteX SoC Through CHIA");
   const pres = H.pres;
-  H.cover("Part 4 · SoC", "A LiteX SoC Through CHIA:", "Gen, Sim, FPGA, ASIC, Agent",
-    "litex-soc-mini: VexRiscv, boot from SPI flash, 4 KiB SRAM; results of 04/12/2026", "0 Setup, 1 Sim, 2 FPGA, 3 ASIC, 4 SoC");
+  H.cover("Part 4 · SoC", "A LiteX SoC Through CHIA:", "Gen, Sim, FPGA, ASIC, Board, Agent",
+    "litex-soc-mini: VexRiscv, boot from a microSD card, 4 KiB SRAM", "0 Setup, 1 Sim, 2 FPGA, 3 ASIC, 4 SoC");
   const txt = (s, t, o) => s.addText(t, Object.assign({ fontFace: F, color: K.ink, margin: 0, isTextBox: true }, o));
+  // khung chờ ảnh
+  const pending = (s, x, y, w, h, t) => {
+    s.addText(t || "screenshot pending", { shape: pres.shapes.RECTANGLE, x, y, w, h, fontFace: M, fontSize: 12, color: K.cap, align: "center", valign: "middle",
+      fill: { color: K.soft }, line: { color: K.edge, width: 0.75, dashType: "dash" } });
+  };
 
   // 2. Kiến trúc
   {
@@ -1010,10 +1016,10 @@ async function socDeck() {
     H.frame(s, 0.85, 1.4, 7.35, 3.25);
     H.head(s, "On chip", 1.05, 1.5, 3);
     H.box(s, "VexRiscv minimal", "RV32I, no cache, no MUL/DIV", 2.9, 1.55, 3.3, 0.75, true);
-    s.addText("Wishbone bus, 32 bit  ·  CSRs at 0xf000_0000", { shape: pres.shapes.RECTANGLE, x: 1.05, y: 2.6, w: 6.95, h: 0.34, fontFace: F, fontSize: 13,
+    s.addText("Wishbone bus, 32 bit", { shape: pres.shapes.RECTANGLE, x: 1.05, y: 2.6, w: 6.95, h: 0.34, fontFace: F, fontSize: 13,
       bold: true, align: "center", valign: "middle", color: K.ink, fill: { color: K.line }, line: { color: K.line } });
     H.arrow(s, 4.55, 2.3, 4.55, 2.6);
-    const per = [["Boot ROM", "1 KiB · 0x0"], ["SRAM", "4 KiB · 0x1000_0000"], ["SPI flash ctrl", "LiteSPI · 0x0100_0000"], ["UART", "1 Mbaud"], ["Timer0", "+ ctrl"]];
+    const per = [["Boot ROM", "1 KiB"], ["SRAM", "4 KiB"], ["SPI master", "SD card, 8 bit"], ["UART", "1 Mbaud"], ["Timer0", null]];
     const pw = (6.95 - 4 * 0.12) / 5;
     per.forEach(([a, b], i) => {
       const x = 1.05 + i * (pw + 0.12);
@@ -1022,186 +1028,202 @@ async function socDeck() {
     });
     const fx = 1.05 + 2 * (pw + 0.12);
     H.arrow(s, fx + pw / 2, 4.4, fx + pw / 2, 4.95);
-    H.box(s, "SPI flash (off chip)", "firmware image", fx - 0.6, 4.95, pw + 1.2, 0.7);
-    H.caption(s, "Clock 100 MHz (10 ns) for Sim, FPGA and ASIC.", 0.85, 5.75, 7.35);
-    H.head(s, "Boot", 8.55, 1.4, 4);
-    H.table(s, [["1", "Boot ROM reads the flash image: word 0 = magic CHIA, word 1 = byte count"],
-      ["2", "Copies the firmware into SRAM and jumps to it"], ["3", "Firmware prints cpu / sram / timer test: ok, then CHIA FW DONE over UART"]],
-      { x: 8.55, y: 1.75, w: 3.95, colW: [0.35, 3.6], noHeader: true, boldFirstCol: true, fs: 13 });
-    H.caption(s, "Wrong magic or image larger than SRAM: BOOT FAIL.", 8.55, 3.75, 3.95);
-    H.head(s, "SRAM per step", 8.55, 4.2, 4);
-    H.table(s, [["Sim, FPGA", "behavioural SRAM"], ["ASIC", "2 efabless macros sky130_sram_2kbyte_1rw1r_32x512_8, 683.1 × 416.5 µm each"]],
-      { x: 8.55, y: 4.55, w: 3.95, colW: [1.1, 2.85], noHeader: true, boldFirstCol: true, fs: 12 });
-    H.msg(s, "The firmware lives off chip, so changing it does not change the ASIC hardware.");
+    H.box(s, "microSD card (off chip)", "firmware from sector 64", fx - 0.6, 4.95, pw + 1.2, 0.7);
+    H.caption(s, "Clock 100 MHz (10 ns) for Sim, FPGA and ASIC; reset through a 2-flop synchronizer.", 0.85, 5.75, 7.35);
+    H.head(s, "Boot (SD spec, SPI mode)", 8.55, 1.4, 4);
+    H.table(s, [["1", "CPU runs the boot ROM (848 B, assembly, no stack)"],
+      ["2", "Card init at 400 kHz: CMD0, CMD8, CMD55 + ACMD41, CMD58, CMD16"],
+      ["3", "SCK up to 12.5 MHz; CMD17 reads sectors from 64"],
+      ["4", "Header: magic CHIA, size ≤ SRAM; copy into SRAM"],
+      ["5", "Jump to SRAM; firmware runs 4 checks, then CHIA FW DONE"]],
+      { x: 8.55, y: 1.75, w: 3.95, colW: [0.35, 3.6], noHeader: true, boldFirstCol: true, fs: 12 });
+    H.caption(s, "Any error: BOOT FAIL <code> and stop (2 no card ... 9 wrong magic, A image too big).", 8.55, 4.15, 3.95, 0.5);
+    H.head(s, "SRAM per step", 8.55, 4.75, 4);
+    H.table(s, [["Sim, FPGA", "behavioural SRAM"], ["ASIC", "2 efabless macros, 683.1 × 416.5 µm each"]],
+      { x: 8.55, y: 5.07, w: 3.95, colW: [1.1, 2.85], noHeader: true, boldFirstCol: true, fs: 12 });
+    H.msg(s, "The firmware lives on the card: change it without touching the hardware.");
   }
 
   // 3. Flow
   {
     const s = H.slide("Flow on CHIA");
-    H.hflow(s, [["gen", "block: litex"], ["Sim", "blocks: chipyard, verilator"], ["FPGA", "block: vivado"], ["ASIC", "blocks: asic, chipyard (GLS)"]], 1.4, 0.8, { dark: [0] });
+    H.hflow(s, [["gen", "block: litex"], ["Sim", "blocks: sim, verilator"], ["FPGA", "block: vivado"], ["ASIC", "blocks: asic, sim (GLS)"], ["board", "block: vivado"]], 1.4, 0.8, { dark: [0, 4], g: 0.25 });
     H.table(s, [["Step", "Tool", "Gate"],
       ["gen", "LiteX 2026.08, GCC RISC-V 10.2", "SoC, firmware and boot ROM build; firmware fits SRAM"],
-      ["Sim", "Verilator 5.022", "lint no errors; UART testbench + SPI flash model: 3 test lines, CHIA FW DONE, no FAIL, < 500 000 cycles"],
-      ["FPGA", "Vivado 2025.1, xc7a100t, out-of-context", "WNS, WHS ≥ 0; no critical methodology; SAIF power from the Sim testbench; GLS on routed netlist"],
-      ["ASIC", "ORFS sky130hd, KLayout", "router DRC 0, antenna 0, efabless precheck DRC clean, LVS match, STA tt and tt + OCV ±10 % ≥ 0, GLS on 6_final.v"]],
-      { x: 0.85, y: 2.45, w: 11.65, colW: [0.9, 3.2, 7.55], boldFirstCol: true, fs: 12 });
-    H.head(s, "Run", 0.85, 4.75, 2);
-    H.cmd(s, ["python flow/run.py projects/litex-soc-mini baseline", "python flow/run.py projects/litex-soc-mini agent --rounds 2"], 1.85, 4.7, 7.2, 13);
-    H.caption(s, "New vs the ALU: the gen step. After finish, DRC ‖ LVS ‖ STA ‖ GLS run in parallel.", 0.85, 5.6, 11.65);
-    H.msg(s, "Same flow library as the ALU and ASCON, plus one step that generates the SoC.");
+      ["Sim", "Verilator 5.020", "lint no errors; UART testbench + SD card model: 4 test lines, CHIA FW DONE, no FAIL / BOOT FAIL, < 4 million cycles"],
+      ["FPGA", "Vivado 2025.1, xc7a100t, out-of-context", "WNS, WHS ≥ 0; no critical methodology; SAIF power; GLS on the routed netlist"],
+      ["ASIC", "ORFS sky130hd, KLayout", "router DRC 0, antenna 0, efabless precheck DRC (incl. metal density) clean, LVS match, STA tt and tt + OCV ±10 % ≥ 0, GLS with 5 initial-value modes"],
+      ["board", "Vivado 2025.1, Arty A7-100T", "board-wrapper timing (incl. SD pins), bitstream, board-wrapper GLS with the SD card model"]],
+      { x: 0.85, y: 2.45, w: 11.65, colW: [0.9, 3.0, 7.75], boldFirstCol: true, fs: 12 });
+    H.head(s, "Run", 0.85, 5.05, 2);
+    H.cmd(s, ["python flow/run.py projects/litex-soc-mini baseline", "python flow/run.py projects/litex-soc-mini agent --rounds 2"], 1.85, 5.0, 7.2, 13);
+    H.para(s, "The SD card model follows the spec: CMD0 needs 74 clocks and a valid CRC, ACMD41 busy twice, SCK above 400 kHz before ready is a FAIL. The testbench resets the SoC once mid-run, so it boots twice.",
+      { x: 9.3, y: 4.95, w: 3.2, h: 1.25, fs: 12, color: K.mute });
   }
 
   // 4. Baseline Sim + FPGA
   {
     const s = H.slide("Baseline: Sim and FPGA");
-    const iw = 6.4, ih = iw * 1440 / 2560;
-    s.addImage({ path: IMG + "status_soc_baseline.png", x: 0.85, y: 1.4, w: iw, h: ih });
-    H.caption(s, "status.html, baseline-20261204-201152: OK, 51.5 min, 15 tasks.", 0.85, 1.45 + ih, iw);
-    H.evidence(s, "sim log", ["RESULT: PASS chars=69 cycles=168365"], 0.85, 5.5, iw);
-    const X = 7.65, W = 4.85, cw = [2.45, 2.4];
-    H.head(s, "Sim", X, 1.4, 3);
-    H.table(s, [["Result", "PASS, 168 365 cycles"], ["Firmware / flash / ROM", "1 256 / 1 264 / 140 B"], ["Line coverage", "663/962"],
-      ["Branch coverage", "593/836"], ["Lint", "0 errors, 389 warnings"]], { x: X, y: 1.72, w: W, colW: cw, noHeader: true, boldFirstCol: true, fs: 12 });
-    H.head(s, "FPGA · 100 MHz, out-of-context", X, 3.45, 4.85);
-    H.table(s, [["LUT / FF / BUFG", "1 638 / 1 427 / 0"], ["WNS / WHS", "1.075 / 0.038 ns (≈ 112 MHz)"], ["Methodology critical", "0"],
-      ["Dyn. / total power, SAIF", "18.75 / 102.79 mW"], ["Dyn. power, vector-less", "25 mW"], ["GLS", "PASS"]],
-      { x: X, y: 3.77, w: W, colW: cw, noHeader: true, boldFirstCol: true, fs: 12 });
-    H.caption(s, "389 warnings mostly in generated Verilog. SAIF: 20 000 cycles, 69 % of nets matched.", X, 5.65, W, 0.5);
+    const cw = [2.9, 2.75];
+    H.head(s, "Sim", 0.85, 1.4, 3);
+    H.table(s, [["Result", "PASS, 1 366 582 cycles (2 boots)"], ["Firmware / card image / boot ROM", "1 432 / 1 440 (3 sectors) / 848 B"],
+      ["Line coverage", "801/906"], ["Branch coverage", "657/804"]], { x: 0.85, y: 1.72, w: 5.65, colW: cw, noHeader: true, boldFirstCol: true, fs: 13 });
+    H.caption(s, "Most of the cycles are the card init at 400 kHz.", 0.85, 3.15, 5.65);
+    H.head(s, "FPGA · 100 MHz, out-of-context", 6.85, 1.4, 5.65);
+    H.table(s, [["LUT / FF / BUFG", "1 527 / 1 377 / 0"], ["WNS / WHS", "0.652 / 0.094 ns (≈ 107 MHz)"], ["Methodology critical", "0"],
+      ["Dyn. / total power, SAIF", "21.222 / 105.267 mW"], ["Dyn. power, vector-less", "19 mW"], ["GLS", "PASS"]],
+      { x: 6.85, y: 1.72, w: 5.65, colW: cw, noHeader: true, boldFirstCol: true, fs: 13 });
+    H.head(s, "Firmware output, checked by the testbench", 0.85, 3.75, 5.65);
+    H.table(s, [["cpu test: ok"], ["sram test: ok"], ["timer test: ok"], ["uart_rx test: ok  (firmware sends RX?, testbench answers CHIA)"], ["CHIA FW DONE"]],
+      { x: 0.85, y: 4.07, w: 5.65, colW: [5.65], noHeader: true, monoCols: [0], fs: 12 });
+    H.caption(s, "SAIF runs a fixed copy of the baseline firmware, so FPGA power between rounds moves only with the hardware.", 6.85, 4.0, 5.65, 0.7);
+    H.msg(s, "Baseline: OK in 55.3 min.");
   }
 
   // 5. Baseline ASIC
   {
     const s = H.slide("Baseline: ASIC");
     const S = 4.1;
-    s.addImage({ path: IMG + "soc_baseline_layout.png", x: 0.85, y: 1.4, w: S, h: S });
-    H.caption(s, "metal layers · die 1 776 280 µm² (≈ 1 333 µm per side)", 0.85, 1.45 + S, S, 0.5);
+    pending(s, 0.85, 1.4, S, S, "layout pending\nbaseline-20261210-094859/asic/layout.png");
+    H.caption(s, "metal layers · die 1 759 540 µm²", 0.85, 1.45 + S, S, 0.5);
     const X = 5.35, W = 7.15, cw = [2.7, 4.45];
-    H.table(s, [["Cell area", "746 466 µm²: 2 macros 569 077 µm², standard cells ≈ 177 400 µm²"], ["Die · utilization", "1 776 280 µm² · 42.27 %"],
-      ["Logic cells / flops / clock buffers", "13 411 / 2 837 / 592"], ["Setup / hold WS, tt", "1.858 / 0.339 ns"], ["tt + OCV ±10 %", "0.916 / 0.202 ns"],
-      ["Power", "38.0 mW (OpenROAD, vector-less)"], ["Router DRC / antenna", "0 / 0"], ["DRC, efabless precheck", "clean (0, 0 inside macros)"],
-      ["LVS", "match (macros as black boxes)"], ["GLS", "PASS, same 168 365 cycles"]],
+    H.table(s, [["Cell area", "738 971 µm², of which 2 macros 569 077 µm²"], ["Die · utilization", "1 759 540 µm² · 42.23 %"],
+      ["Logic cells / flops / clock buffers", "12 181 / 2 787 / 563"], ["Setup / hold WS, tt", "1.380 / 0.280 ns"], ["tt + OCV ±10 %", "0.806 / 0.101 ns"],
+      ["Power", "37.269 mW (OpenROAD, vector-less)"], ["Router DRC / antenna", "0 / 0"], ["DRC, efabless precheck", "clean"],
+      ["LVS", "match (macros as black boxes), 30.4 min, longest step"], ["GLS", "PASS, all 5 initial-value modes"]],
       { x: X, y: 1.4, w: W, colW: cw, noHeader: true, boldFirstCol: true, fs: 12 });
-    H.evidence(s, "LVS log", ["INFO : Congratulations! Netlists match."], X, 4.75, W);
-    H.msg(s, "569 077 of the 746 466 µm² cell area is the two SRAM macros, not logic.");
+    H.msg(s, "569 077 of the 738 971 µm² cell area is the two SRAM macros, not logic.");
   }
 
-  // 6. Getting there
+  // 6. Board
   {
-    const s = H.slide("Getting There: 271 → 51.5 Minutes");
-    H.bars(s, [{ name: "Whole flow (min)", labels: ["02/12", "03/12", "04/12"], values: [271, 136, 51.5] }],
-      { x: 0.85, y: 1.35, w: 4.4, h: 2.9, colors: [K.patina], title: "Whole baseline flow, minutes" });
-    H.table(s, [["Run", "Change", "Outcome"],
-      ["02/12", "firmware in 8 KiB ROM (logic), 1 KiB SRAM as flops, density 0.65", "route 4.05 h, 271 min; 29 580 cells, 99.6 mW"],
-      ["03/12", "same, PLACE_DENSITY 0.5", "route 1.79 h, 136 min; OCV setup 0.34 ns"],
-      ["03/12", "try an OpenRAM 64x256_8 macro", "263 230 DRC errors on the macro alone: dropped"],
-      ["04/12", "8 KiB ROM logic, 1 KiB SRAM = efabless macro", "setup WS −0.018 ns (dBus → ROM logic): stopped at gate"],
-      ["04/12", "boot from SPI flash, 1 KiB ROM, 4 KiB SRAM = 2 macros", "route 17.1 min, 51.5 min, all gates pass"]],
-      { x: 5.55, y: 1.35, w: 6.95, colW: [0.75, 3.2, 3.0], boldFirstCol: true, fs: 12 });
-    H.head(s, "Baseline 04/12, time per block", 0.85, 4.6, 6);
-    H.table(s, [["gen", "lint + build + run", "Vivado", "synth → CTS", "route", "finish", "DRC", "LVS", "STA", "GLS"],
-      ["1.7 s", "6.3 s", "75 s", "84 s", "17.1 min", "25 s", "260 s", "29.7 min", "3 s", "39 s"]],
-      { x: 0.85, y: 4.92, w: 11.65, colW: [0.9, 1.7, 0.95, 1.3, 1.15, 0.95, 0.95, 1.15, 0.8, 1.8], fs: 12 });
-    H.caption(s, "DRC, LVS, STA and GLS run in parallel after finish; LVS (KLayout, 1 thread) is longer than route.", 0.85, 5.62, 11.65);
-    H.msg(s, "Moving the firmware to SPI flash made ASIC time independent of the firmware.");
+    const s = H.slide("On a Real Board: Arty A7-100T");
+    H.table(s, [["Board", "Arty A7 Rev E, XC7A100T CSG324; Digilent Pmod MicroSD on JD (CS#, MOSI, MISO, SCK)"],
+      ["board step on CHIA", "OK, Vivado 83 s; LUT 1 507, FF 1 404; WNS 1.366 / WHS 0.024 ns at 100 MHz"],
+      ["SD pin slack", "out 2.103, in 3.159 ns; bitstream 606 147 B; board-wrapper GLS PASS"],
+      ["Write the card", "8 GB card, sector 64: 1 440 B written, read back equal"],
+      ["Load the bitstream", "over JTAG from the PC with the board, Vivado 2025.1"]],
+      { x: 0.85, y: 1.4, w: 6.6, colW: [1.9, 4.7], noHeader: true, boldFirstCol: true, fs: 12 });
+    H.evidence(s, "board UART, 1 Mbaud, after RESET", ["CHIA firmware", "cpu test: ok", "sram test: ok", "timer test: ok", "RX?", "uart_rx test: ok", "CHIA FW DONE"], 7.85, 1.4, 4.65);
+    H.bullets(s, ["Checked on hardware: card init per the SD spec, SPI read at 12.5 MHz, firmware in SRAM, two-way UART, reset synchronizer.",
+      "New firmware: rewrite the card and press RESET, no new bitstream."], { x: 0.85, y: 4.2, w: 6.6, h: 1.6, fs: 14 });
+    H.msg(s, "PASS on the FPGA board; the ASIC version with SRAM macros is checked only in gate-level sim.");
   }
 
-  // 7. Accept rule
+  // 7. Getting there
+  {
+    const s = H.slide("Getting There: 271 -> 55.3 Minutes");
+    H.bars(s, [{ name: "Whole flow (min)", labels: ["02/12", "03/12", "10/12"], values: [271, 136, 55.3] }],
+      { x: 0.85, y: 1.35, w: 4.4, h: 3.2, colors: [K.patina], title: "Whole baseline flow, minutes" });
+    H.table(s, [["Run", "Change", "Outcome"],
+      ["02/12", "firmware in 8 KiB ROM (logic), 1 KiB SRAM as flops, density 0.65", "route 4.05 h; 29 580 cells, 99.6 mW"],
+      ["03/12", "same, PLACE_DENSITY 0.5", "route 1.79 h; OCV setup 0.34 ns"],
+      ["03/12", "try an OpenRAM 64x256_8 macro", "263 230 DRC errors on the macro alone: dropped"],
+      ["04/12", "ROM logic, SRAM = efabless macro", "setup WS −0.018 ns (dBus -> ROM logic): stopped at gate"],
+      ["10/12", "firmware on the SD card, 1 KiB boot ROM, 4 KiB SRAM = 2 macros", "55.3 min, all gates pass"]],
+      { x: 5.55, y: 1.35, w: 6.95, colW: [0.75, 3.2, 3.0], boldFirstCol: true, fs: 12 });
+    H.caption(s, "The cost moved to simulation: card init and sector reads take 1.37 million cycles, so the agent's firmware has a cycle limit.", 0.85, 4.9, 11.65, 0.6);
+    H.msg(s, "Firmware off chip: the ASIC hardware no longer depends on the firmware; route 10-19 min.");
+  }
+
+  // 8. Accept rule
   {
     const s = H.slide("Accept Rule for FPGA and ASIC");
     H.table(s, [["1", "Pareto: some metric better, none worse"],
-      ["2", "Trade-off (from 04/12/2026): each loss ≤ 5 %, best gain ≥ 5 × total loss; WNS in % of the clock period"],
+      ["2", "Trade-off: each loss ≤ 5 %, best gain ≥ 5 × total loss; WNS in % of the clock period"],
       ["3", "FPGA: a round whose Vivado route checksum equals the best version is rejected"]],
-      { x: 0.85, y: 1.4, w: 6.3, colW: [0.35, 5.95], noHeader: true, boldFirstCol: true, fs: 13 });
-    H.table(s, [["Round", "Gain", "Loss", "Result"], ["fpga-r1", "dyn. power 4.7 %", "WNS 0.9 % of clock", "accepted"],
-      ["fpga-r2", "dyn. power 1.4 %", "WNS 2.5 % of clock", "rejected"], ["asic-r1", "die 20.0 %", "power 2.0 %", "accepted"]],
-      { x: 0.85, y: 3.15, w: 6.3, colW: [1.1, 1.9, 2.1, 1.2], boldFirstCol: true, fs: 13 });
-    H.evidence(s, "agent log, fpga-r1 verdict", ["trade-off accepted: dynamic power +4.7 % vs WNS -0.9 %;", "needs gain >= 5 x loss, each loss <= 5 %"], 0.85, 4.65, 6.3);
-    const iw = 5.0;
-    s.addImage({ path: IMG + "status_soc_agent.png", x: 7.5, y: 1.4, w: iw, h: iw * 890 / 2560 });
-    H.caption(s, "status.html, agent-20261204-225539: OK, 164.6 min, 48 tasks.", 7.5, 1.5 + iw * 890 / 2560, iw, 0.5);
-    H.para(s, "ALU and ASCON results in parts 1-3 were judged by the strict Pareto rule and stay as they are; the trade-off rule applies only to runs from 04/12/2026.",
-      { x: 7.5, y: 3.95, w: iw, h: 1.2, fs: 13, color: K.mute });
-    H.para(s, "ASIC: a loss under 1 % does not count.", { x: 7.5, y: 5.2, w: iw, h: 0.4, fs: 13, color: K.mute });
+      { x: 0.85, y: 1.4, w: 11.65, colW: [0.4, 11.25], noHeader: true, boldFirstCol: true, fs: 14 });
+    H.table(s, [["Round", "Gain", "Loss", "Result"],
+      ["fpga-r1", "WNS +0.7 % of clock, dyn. power 0.7 %", "LUT+FF 1.2 % (under the 3 % limit)", "accepted (Pareto)"],
+      ["fpga-r2", "LUT+FF 1.7 %, dyn. power 0.9 %", "WNS 0.8 % of clock", "rejected (1.7 < 5 × 0.8)"],
+      ["asic-r1", "die 27.2 %", "power 4.3 %", "accepted (27.2 ≥ 5 × 4.3)"]],
+      { x: 0.85, y: 3.0, w: 11.65, colW: [1.3, 3.9, 3.5, 2.95], boldFirstCol: true, fs: 14 });
+    H.caption(s, "ASIC: a loss under 1 % does not count. Sim: the firmware may run at most 1.5 × the baseline cycles.", 0.85, 4.7, 11.65);
+    H.para(s, "ALU and ASCON results in parts 1-3 were judged by the strict Pareto rule and stay as they are.",
+      { x: 0.85, y: 5.15, w: 11.65, h: 0.4, fs: 13, color: K.mute });
   }
 
-  // 8. Agent Sim
+  // 9. Agent Sim
   {
     const s = H.slide("Agent: Sim");
-    H.bars(s, [{ name: "Line (of 962)", labels: ["baseline", "sim-r1", "sim-r2"], values: [663, 685, 687] },
-      { name: "Branch (of 836)", labels: ["baseline", "sim-r1", "sim-r2"], values: [593, 710, 723] }],
-      { x: 0.85, y: 1.35, w: 5.9, h: 3.9, legend: true, min: 0, title: "Covered lines and branches, both rounds accepted" });
-    H.head(s, "What the agent added (soc/fw/main.c)", 7.2, 1.4, 5.3);
-    H.bullets(s, ["r1: checks csr, flash, alu, subword, trap: ECALL, misaligned access, timer and UART interrupts.",
-      "r2: read-only CSRs, software interrupt (MSIP), interrupt during a flash read, SPI clock divisors 1-3.",
-      "cpu_test, sram_test, timer_test kept unchanged."], { x: 7.2, y: 1.75, w: 5.3, h: 2.4, fs: 14 });
-    H.table(s, [["", "baseline", "r1", "r2"], ["Firmware (B)", "1 256", "3 472", "3 592"], ["Cycles", "168 365", "325 791", "330 361"]],
-      { x: 7.2, y: 4.2, w: 5.3, colW: [1.7, 1.2, 1.2, 1.2], boldFirstCol: true, fs: 13 });
-    H.caption(s, "Line +3.6 %, branch +21.9 %. The rest is mostly unreachable from firmware (debug decoders, tied signals, UART receive).", 0.85, 5.4, 11.65, 0.5);
-    H.msg(s, "Firmware grew to 3 592 B, close to the 4 KiB SRAM that also holds .bss and stack.");
+    H.bars(s, [{ name: "Line (of 906)", labels: ["baseline", "sim-r1 (rejected)", "sim-r2"], values: [801, 828, 828] },
+      { name: "Branch (of 804)", labels: ["baseline", "sim-r1 (rejected)", "sim-r2"], values: [657, 749, 746] }],
+      { x: 0.85, y: 1.35, w: 5.9, h: 3.6, legend: true, min: 0, title: "Covered lines and branches" });
+    H.head(s, "What happened", 7.2, 1.4, 5.3);
+    H.bullets(s, ["r1 added checks csr, exc, alu, periph, spi. Two failures: exc test: FAIL (MSIP is tied to 0 in the RTL) and over the 2 049 873-cycle limit.",
+      "r2 read the log, found both, dropped the software interrupt and cut the firmware to 5 sectors (≈ 113 000 cycles per sector)."],
+      { x: 7.2, y: 1.75, w: 5.3, h: 2.5, fs: 14 });
+    H.table(s, [["", "baseline", "r1", "r2"], ["Firmware (B)", "1 432", "2 672", "2 448"], ["Cycles", "1 366 582", "2 331 240", "1 853 944"]],
+      { x: 7.2, y: 4.3, w: 5.3, colW: [1.55, 1.25, 1.25, 1.25], boldFirstCol: true, fs: 13 });
+    H.caption(s, "Line 801 -> 828 (+3.4 %), branch 657 -> 746 (+13.5 %). The four required checks are unchanged.", 0.85, 5.3, 11.65);
   }
 
-  // 9. Agent FPGA
+  // 10. Agent FPGA
   {
     const s = H.slide("Agent: FPGA");
-    H.table(s, [["Round", "Agent changed (build.tcl)", "LUT", "FF", "WNS (ns)", "P dyn SAIF (mW)", "Result"],
-      ["fpga-r0", "nothing: re-measured with the new firmware", "1 638", "1 427", "1.075", "18.384", "reference"],
-      ["fpga-r1", "power_opt_design, phys_opt_design AggressiveExplore, route Explore", "1 669", "1 427", "0.983", "17.529", "accepted (trade-off)"],
-      ["fpga-r2", "+ opt ExploreWithRemap, place ExtraTimingOpt, phys_opt after route", "1 681", "1 427", "0.735", "17.279", "rejected"]],
-      { x: 0.85, y: 1.4, w: 11.65, colW: [0.95, 4.9, 0.75, 0.75, 1.0, 1.55, 1.75], boldFirstCol: true, fs: 12 });
-    H.bars(s, [{ name: "P dyn", labels: ["baseline", "fpga-r0", "fpga-r1", "fpga-r2 (rejected)"], values: [18.753, 18.384, 17.529, 17.279] }],
-      { x: 0.85, y: 3.2, w: 5.6, h: 2.85, colors: [K.bar], min: 16, title: "Dynamic power, SAIF (mW)" });
-    H.bullets(s, ["fpga-r0 has the same hardware as the baseline (LUT, FF, WNS identical). Only power moved, 18.753 → 18.384 mW, because SAIF follows the new firmware.",
-      "The agent's own gain: −4.7 % (18.384 → 17.529), WNS −0.092 ns.",
-      "The status page shows −6.5 % because it compares with the baseline, firmware effect included."], { x: 6.85, y: 3.3, w: 5.65, h: 2.8, fs: 14 });
+    H.table(s, [["Round", "Agent changed (build.tcl)", "LUT", "FF", "WNS / WHS (ns)", "P dyn SAIF (mW)", "Result"],
+      ["baseline", "", "1 527", "1 377", "0.652 / 0.094", "21.222", ""],
+      ["fpga-r1", "power_opt_design, Explore for opt/place/route, phys_opt AggressiveExplore", "1 562", "1 377", "0.725 / 0.038", "21.066", "accepted"],
+      ["fpga-r2", "+ synth PowerOptimized_high, opt ExploreWithRemap", "1 513", "1 377", "0.648 / 0.038", "20.874", "rejected"]],
+      { x: 0.85, y: 1.4, w: 11.65, colW: [1.05, 4.75, 0.75, 0.75, 1.45, 1.6, 1.3], boldFirstCol: true, fs: 12 });
+    H.bars(s, [{ name: "WNS", labels: ["baseline", "fpga-r1", "fpga-r2 (rejected)"], values: [0.652, 0.725, 0.648] }],
+      { x: 0.85, y: 3.2, w: 5.6, h: 2.85, colors: [K.bar], min: 0.5, fmt: "0.000", title: "WNS at 100 MHz (ns)" });
+    H.bullets(s, ["r1 is better in both WNS and power (−0.7 %); LUT +2.3 %, under the 3 % limit.",
+      "r2 saves LUT+FF 1.7 % and power 0.9 % but loses 0.8 % of the clock in WNS: the trade-off needs 5 × gain.",
+      "One FPGA round takes about 16 min: implementation 83-87 s, SAIF + GLS in xsim 867-884 s."], { x: 6.85, y: 3.3, w: 5.65, h: 2.8, fs: 14 });
   }
 
-  // 10. Agent ASIC
+  // 11. Agent ASIC
   {
     const s = H.slide("Agent: ASIC");
-    H.bars(s, [{ name: "Die", labels: ["asic-r0", "asic-r1", "asic-r2"], values: [1.78, 1.42, 1.15] }],
+    H.bars(s, [{ name: "Die", labels: ["baseline", "asic-r1", "asic-r2"], values: [1.76, 1.28, 1.08] }],
       { x: 0.85, y: 1.3, w: 4.4, h: 2.5, colors: [K.patina], min: 0, fmt: "0.00", title: "Die area (mm²)" });
-    H.table(s, [["", "r0", "r1", "r2"], ["Change", "re-measure", "util 40→50", "util 62, dens. 0.55"], ["Power (mW)", "38.04", "38.79", "39.03"],
-      ["Setup OCV (ns)", "0.916", "0.283", "0.884"], ["Hold OCV (ns)", "0.202", "0.139", "0.146"]],
-      { x: 0.85, y: 3.9, w: 4.4, colW: [1.25, 0.95, 1.0, 1.2], boldFirstCol: true, fs: 12 });
-    const S = 2.85, base = 1776280;
-    [["soc_baseline_layout", base, "Baseline", "1 776 280 µm²"], ["soc_agent_layout", 1146830, "asic-r2", "1 146 830 µm²"]].forEach(([f, a, t, n], i) => {
-      const x = 5.65 + i * 3.45, d = S * Math.sqrt(a / base), y = 1.35;
-      s.addImage({ path: IMG + f + ".png", x: x + (S - d) / 2, y: y + S - d, w: d, h: d });
-      txt(s, t, { x, y: y + S + 0.08, w: S, h: 0.3, fontSize: 14, bold: true, align: "center" });
-      txt(s, n, { x, y: y + S + 0.38, w: S, h: 0.3, fontSize: 13, align: "center" });
+    H.table(s, [["", "base", "r1", "r2"], ["Change", "", "util 40->55", "util 65, CTS clkbuf_4/8"], ["Power (mW)", "37.27", "38.88", "38.40"],
+      ["Setup OCV (ns)", "0.806", "1.216", "0.183"], ["Clock buffers", "563", "660", "953"]],
+      { x: 0.85, y: 3.9, w: 4.4, colW: [1.25, 0.75, 1.05, 1.35], boldFirstCol: true, fs: 12 });
+    const S = 2.85;
+    pending(s, 5.65, 1.35, S, S, "layout pending\nbaseline");
+    const d = S * Math.sqrt(1083690 / 1759540);
+    pending(s, 9.1 + (S - d) / 2, 1.35 + S - d, d, d, "layout pending\nasic-r2");
+    [["Baseline", "1 759 540 µm²", 5.65], ["asic-r2", "1 083 690 µm²", 9.1]].forEach(([t, n, x]) => {
+      txt(s, t, { x, y: 1.35 + S + 0.08, w: S, h: 0.3, fontSize: 14, bold: true, align: "center" });
+      txt(s, n, { x, y: 1.35 + S + 0.38, w: S, h: 0.3, fontSize: 13, align: "center" });
     });
     H.caption(s, "metal layers · side ∝ √(die area), same scale", 5.65, 4.95, 6.3);
-    H.bullets(s, ["Every round passes all gates: precheck DRC clean, LVS match, antenna 0, GLS PASS.",
-      "vs baseline: die −35.4 %, cell −1.5 %, power +2.6 %. asic-r0 re-measured: identical to the baseline (deterministic)."],
+    H.bullets(s, ["Every round passes all gates: DRC 0, antenna 0, LVS match, STA tt and OCV, GLS PASS in 5 modes.",
+      "vs baseline: die −38.4 %, cell −1.5 %, power +3.0 %. Setup slack at tt + OCV drops to 0.183 ns."],
       { x: 5.65, y: 5.3, w: 6.85, h: 0.9, fs: 13 });
-    H.msg(s, "Tuning only config.mk, the agent cut the die by a third; timing still closes.");
+    H.msg(s, "Tuning only config.mk, the agent cut the die by 38 %; the timing margin got thin.");
   }
 
-  // 11. Limits
+  // 12. Limits
   {
     const s = H.slide("Limits");
-    H.table(s, [["DRC and LVS skip inside the SRAM macros", "on purpose: DRC drops errors inside macro frames, LVS treats macros as black boxes; the efabless macros passed precheck"],
+    H.table(s, [["Only tt and tt + OCV ±10 %", "ss / ff libs exist but are off: ss_100C_1v60 missed setup by ≈ 4 ns at 100 MHz on an earlier version"],
+      ["DRC and LVS skip inside the SRAM macros", "DRC drops errors inside macro frames, LVS treats macros as black boxes; macros have only a TT lib"],
       ["ASIC power is vector-less", "OpenROAD estimate, no real activity like SAIF on FPGA"],
-      ["Only the tt library", "second corner is tt + OCV ±10 %, not real ss / ff"],
-      ["FPGA out-of-context", "no I/O pins, no board bitstream, not run on a board"],
-      ["Flops not fully matched", "FPGA 1 427 FF vs ASIC 2 837 flops: register file is LUTRAM on FPGA (≈ 1 000 flops on ASIC); ≈ 400 not checked cell by cell"],
-      ["One run per configuration", "except baseline hardware, re-measured in the agent job with identical numbers"]],
-      { x: 0.85, y: 1.4, w: 11.65, colW: [4.0, 7.65], boldFirstCol: true, noHeader: true, fs: 14 });
+      ["GLS without SDF", "zero-delay Verilator; no LEC between RTL and netlist"],
+      ["No checksum on the card image", "only magic and size are checked; SD v1 cards (< 2 GB) give BOOT FAIL 3"],
+      ["Firmware cycle limit", "the agent cannot write long checks (e.g. a 1-million-cycle bus timeout)"],
+      ["FPGA out-of-context for the agent", "the board version is not tuned by the agent"],
+      ["One run per configuration; not a chip yet", "no pad ring, no PLL, no watchdog, no IR drop, no DFT"]],
+      { x: 0.85, y: 1.4, w: 11.65, colW: [4.0, 7.65], boldFirstCol: true, noHeader: true, fs: 13 });
   }
 
-  // 12. Takeaways + Next
+  // 13. Takeaways + Next
   {
     const s = H.slide("Takeaways and Next");
     H.head(s, "Takeaways", 0.85, 1.4, 5.6);
-    H.bullets(s, ["A generated SoC with 2 SRAM macros runs gen → Sim → FPGA → ASIC on CHIA with the same sign-off gates as the ALU.",
-      "Firmware in SPI flash cut the baseline from 271 to 51.5 min.",
-      "Agent: branch coverage +21.9 %, FPGA dyn. power −4.7 %, die −35.4 %; every accepted round re-measured on the real tools."],
-      { x: 0.85, y: 1.75, w: 5.6, h: 4.2, fs: 15 });
+    H.bullets(s, ["A generated SoC with 2 SRAM macros runs gen -> Sim -> FPGA -> ASIC on CHIA with the same sign-off gates as the ALU.",
+      "It boots from a real microSD card on an Arty A7-100T: UART PASS.",
+      "Firmware on the card cut the baseline from 271 to 55.3 min.",
+      "Agent: branch coverage +13.5 %, FPGA WNS 0.652 -> 0.725 ns, die −38.4 %; every accepted round re-measured on the real tools."],
+      { x: 0.85, y: 1.75, w: 5.6, h: 4.3, fs: 15 });
     H.head(s, "Next", 6.85, 1.4, 3);
     H.tag(s, "PLAN · NOT TESTED", 9.9, 1.32);
-    H.bullets(s, ["Run on an Arty A7-100T: fpga_top with clock, reset, UART, SPI flash via STARTUPE2.",
-      "Firmware offset in flash (bitstream at the start), bitstream + firmware merged into one .mcs, program, read UART.",
-      "Rerun the agent after the hardware-hash fix for clean timing."], { x: 6.85, y: 1.85, w: 5.65, h: 4.1, fs: 15 });
+    H.bullets(s, ["Optimize the RTL within limits: CPU variant and pipeline options, LiteX peripheral parameters, remove unused parts.",
+      "Keep ports, memory map, SD boot sequence, the 4 checks and every gate; compare with this baseline.",
+      "Later: image CRC, ASIC power from GLS activity, GLS with SDF, LEC, pad ring, DFT."], { x: 6.85, y: 1.85, w: 5.65, h: 4.2, fs: 15 });
   }
   await H.save("4_SoC.pptx");
 }

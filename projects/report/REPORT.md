@@ -62,7 +62,7 @@ do session làm việc cập nhật.
 | `1_Sim.pptx` (14, khung Step từ 28/11; ảnh `img/status_nocg_baseline.png` render từ status.html người dùng gửi) | Cover · Where Sim Fits · Running the Baseline Sim on CHIA · Agent: Improve the Testbench · NoCG vs CG: Same Test, Different Clocking · What the Agent Added · Takeaways and Limits |
 | `2_FPGA.pptx` (9) | Cover · Where FPGA Fits · Running the FPGA Build on CHIA · Agent: Tune the FPGA Build · Baseline: Clock Gating Hurts on FPGA (3 biểu đồ) · Three Ways to Gate a Clock on FPGA · Agent Rounds: CG r1 Accepted · Second Design: ASCON, Out-of-Context · Takeaways and Limits |
 | `3_ASIC.pptx` (9; slide ASCON đặt cuối, chừa chỗ ảnh layout) | Cover · Where ASIC Fits · Running the ASIC Flow on CHIA · Agent: Tune config.mk · Baseline: Clock Gating Pays Off on ASIC · What the Agent Changed (biểu đồ %) · Layouts, Same Scale · Takeaways and Limits |
-| `4_SoC.pptx` (12, báo cáo kết quả, không khung Step; build `ONLY=soc`) | Cover · Third Design: a LiteX SoC · Flow on CHIA · Baseline: Sim and FPGA · Baseline: ASIC · Getting There: 271 → 51.5 Minutes · Accept Rule for FPGA and ASIC · Agent: Sim · Agent: FPGA · Agent: ASIC · Limits · Takeaways and Next |
+| `4_SoC.pptx` (13, báo cáo kết quả, không khung Step; build `ONLY=soc`) | Cover · Third Design: a LiteX SoC · Flow on CHIA · Baseline: Sim and FPGA · Baseline: ASIC · On a Real Board · Getting There: 271 -> 55.3 Minutes · Accept Rule for FPGA and ASIC · Agent: Sim · Agent: FPGA · Agent: ASIC · Limits · Takeaways and Next |
 
 Ảnh layout: `img/{NoCG,CG}_{baseline,agent}_layout.png`. `NoCG_agent` là của lần 21/11 (die 4 642 µm²), không khớp số chốt 26/11 (5 460 µm²) nên đã bỏ khỏi slide; `CG_agent` khớp (5 505 µm²). Cần xin người dùng ảnh NoCG agent 26/11 và layout ASCON.
 
@@ -151,18 +151,19 @@ sign-off tape-out: STA một corner (tt + OCV thay ss/ff), GLS không SDF, chưa
 thật, một clock (chưa CDC/RDC). ALU nhỏ (~300 cell). Chưa nạp board; > 100 MHz chưa có MMCM. ASCON: tb có hướng, chưa có
 mô hình tham chiếu; FPGA OOC chưa đặt I/O delay (TIMING-18). Setup chạy thật 14/11; remote/cloud chưa thử.
 
-**SoC LiteX (`4_SoC.pptx`).** Đồng bộ tới: commit `da6db85`. Nguồn duy nhất: `../litex-soc-mini/REPORT.md` (baseline
-`baseline-20261204-201152`, agent `agent-20261204-225539`). Ảnh: `img/soc_{baseline,agent}_layout.png` (người dùng gửi,
-chỉ kim loại + via), `img/status_soc_{baseline,agent}.png` (render từ status.html người dùng gửi). Luật đổi chác chỉ áp cho
-lần chạy từ 04/12/2026; số và luật ALU/ASCON ở trên giữ nguyên, không chấm lại.
+**SoC LiteX (`4_SoC.pptx`, 13 slide, boot thẻ microSD).** Đồng bộ tới: commit `9e41bc9` (REPORT.md viết lại 10/12/2026).
+Nguồn duy nhất: `../litex-soc-mini/REPORT.md` (baseline `baseline-20261210-094859`, board `board-20261210-135727`, agent
+`agent-20261210-170434`). Bản SPI flash (05–09/12) đã bỏ khỏi deck, kể cả ảnh status/layout cũ. Ảnh layout mới chưa có:
+slide Baseline ASIC và Agent ASIC để khung "layout pending". Luật đổi chác chỉ áp cho SoC; ALU/ASCON giữ luật cũ.
 
 | Mục | Số trên slide |
 |---|---|
-| Baseline Sim | PASS 168 365 chu kỳ, firmware/flash/ROM 1 256/1 264/140 B, line 663/962, branch 593/836 |
-| Baseline FPGA | LUT/FF 1 638/1 427, WNS/WHS 1,075/0,038, P động SAIF 18,75 mW |
-| Baseline ASIC | cell 746 466 (macro 569 077), die 1 776 280 µm², OCV setup 0,916, 38,0 mW, DRC/LVS sạch |
-| Thời gian | 271 → 136 → 51,5 phút; route 17,1, LVS 29,7 phút |
-| Agent | Sim line 687, branch 723; FPGA r1 nhận (P −4,7 % do agent, −6,5 % so baseline), r2 loại; ASIC die 1,78 → 1,42 → 1,15 mm², P +2,6 % |
+| Baseline Sim | PASS 1 366 582 chu kỳ (2 lần boot), firmware/ảnh/boot ROM 1 432/1 440/848 B, line 801/906, branch 657/804 |
+| Baseline FPGA | LUT/FF 1 527/1 377, WNS/WHS 0,652/0,094, P động SAIF 21,222 mW |
+| Baseline ASIC | cell 738 971 (macro 569 077), die 1 759 540 µm², OCV setup 0,806, 37,269 mW, LVS 30,4 phút |
+| Board | Arty A7 Rev E + Pmod MicroSD, WNS 1,366 ns, UART PASS |
+| Thời gian | 271 → 136 → 55,3 phút |
+| Agent | Sim line 828, branch 746 (r1 loại, r2 nhận); FPGA r1 nhận WNS 0,725, r2 loại; ASIC die 1,76 → 1,28 → 1,08 mm², P +3,0 %, OCV setup 0,183 |
 
 ## 5. Build
 
