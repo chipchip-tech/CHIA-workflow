@@ -16,8 +16,10 @@ name=$(basename "$dev")
 rm=$(cat "/sys/block/$name/removable")
 tran=$(lsblk -dno TRAN "$dev" 2>/dev/null || true)
 case "$name" in mmcblk*) tran=mmc ;; esac
-if [ "$rm" != 1 ] && [ "$tran" != usb ] && [ "$tran" != mmc ]; then
-    echo "LỖI: $dev không phải ổ rời (removable=$rm, transport=${tran:-?}): từ chối ghi để tránh ghi nhầm ổ hệ thống"; exit 1
+# Chỉ nhận thiết bị báo removable (đầu đọc thẻ USB) hoặc khe MMC; ổ USB cố định (SSD/HDD gắn ngoài, removable=0) bị
+# từ chối (10/12/2026: máy head có ổ SSD USB chứa ~/tools với TRAN=usb, RM=0).
+if [ "$rm" != 1 ] && [ "$tran" != mmc ]; then
+    echo "LỖI: $dev không phải thẻ nhớ / ổ rời (removable=$rm, transport=${tran:-?}): từ chối ghi để tránh ghi nhầm ổ"; exit 1
 fi
 if lsblk -no MOUNTPOINTS "$dev" 2>/dev/null | grep -q .; then
     echo "LỖI: $dev có phân vùng đang mount; umount trước:"; lsblk -o NAME,SIZE,MOUNTPOINTS "$dev"; exit 1
