@@ -128,9 +128,13 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Việc tiếp theo
 
-- **Chạy lại với boot thẻ SD** (09/12/2026): baseline, agent `--rounds 2`, board, ghi thẻ, `board_uart.py`. Cần module
-  Pmod MicroSD (hoặc module microSD SPI 3,3 V nối đúng JD1 CS#, JD2 MOSI, JD3 MISO, JD4 SCK, JD5 GND, JD6 VCC) và
-  thẻ microSD đã định dạng (FAT/exFAT, phân vùng đầu từ sector 2048 trở lên).
+- **Chạy lại agent `--rounds 2` với boot thẻ SD**: lần `agent-20261210-114412` loại cả 2 vòng FPGA vì GLS dừng ở 600 s
+  (`fpga/sim_cfg.tcl` giữ giá trị lúc baseline, đã sửa ở `flow/tasks_fpga.py` 10/12/2026, chưa chạy lại). Baseline,
+  board, ghi thẻ và board thật đã xong (Trạng thái).
+- Thẻ microSD dùng cho board: định dạng thường (FAT/exFAT, phân vùng đầu từ sector 2048). Thẻ từng ghi ảnh boot thô cho
+  board nhúng có thể có phân vùng đầu bắt đầu ở sector 34: `sdcard_write.sh` từ chối vì chồng lên sector 64..66. Sửa
+  (xoá sạch thẻ): `sudo wipefs -a /dev/sdX`, `echo 'start=2048, type=c' | sudo sfdisk /dev/sdX`,
+  `sudo mkfs.vfat -F 32 /dev/sdX1`, rồi ghi lại.
 
 - **Board Arty A7-100T: xong, chạy thật trên board 09/12/2026** (xem Trạng thái). Board: Arty A7 `PB200-319` Rev E,
   Artix-7 100T CSG324, flash IC3 `S25FL128SAG` (JEDEC ID 01 20 18; part mặc định của `program_flash.tcl` đúng), jumper
@@ -145,7 +149,12 @@ Báo cáo số liệu cho slide: `REPORT.md`.
   µm², die 1 759 540 µm², util 42,23 %, setup tt 1,38 / tt + OCV 0,806 ns, P 37,269 mW, DRC/LVS/GLS đạt; LVS 30,4 phút.
 - 10/12/2026 13:57, **`board` với boot thẻ SD chạy thật** (`board-20261210-135727`, `KẾT QUẢ: OK`, Vivado 83 s): LUT
   1 507, FF 1 404, WNS 1,366 / WHS 0,024 ns, slack SPI thẻ SD ra 2,103 / vào 3,159 ns, bitstream 606 147 byte, `.mcs`
-  chỉ bitstream, `board/sdcard.bin` 1 440 byte, GLS vỏ board (model thẻ SD) PASS 6/6. Chưa nạp board, chưa ghi thẻ.
+  chỉ bitstream, `board/sdcard.bin` 1 440 byte, GLS vỏ board (model thẻ SD) PASS 6/6.
+- 10/12/2026, **board thật boot từ thẻ SD PASS** (`board-20261210-135727`): nạp `.mcs` (chỉ bitstream) vào flash từ host
+  (ID 01 20 18, DONE HIGH), ghi `sdcard.bin` lên thẻ microSD 8 GB ở sector 64 (`sdcard_write.sh`, đọc lại khớp 1 440
+  byte), Pmod MicroSD ở JD, bấm RESET: `board_uart.py` ra `cpu test: ok`, `sram test: ok`, `timer test: ok`,
+  `uart_rx test: ok`, `CHIA FW DONE`, `[uart] PASS`. Thẻ ban đầu có phân vùng đầu ở sector 34, phải phân vùng lại
+  (Việc tiếp theo).
 - 10/12/2026 11:44, agent `agent-20261210-114412` (`KẾT QUẢ: OK`, 129,7 phút): sim-r1, sim-r2 nhận (line 801 → 828,
   branch 657 → 757; firmware thêm alu/subword/csr/trap/periph/spi/irq/buserr, `buserr` chờ bus timeout 1 triệu chu kỳ);
   fpga-r1, fpga-r2 loại vì GLS FPGA lại dừng ở 600 s dù `project.yaml` đã 1800: `fpga/sim_cfg.tcl` do flow sinh lúc

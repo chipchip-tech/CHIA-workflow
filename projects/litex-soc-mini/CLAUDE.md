@@ -33,9 +33,10 @@ thêm `BOOT FA`, reset giữa chừng của testbench che lỗi). Baseline chạ
 **`KẾT QUẢ: OK`**, 44,8 phút, chỉ STA tt + tt OCV; Sim 357 846 chu kỳ; `REPORT.md` mục 10). Lệnh `board` chạy thật 06/12/2026 (`board-20261206-122745`, **`KẾT QUẢ: OK`**: WNS 1,123 / WHS 0,024 ns, slack SPI ra 2,191 /
 vào 3,434 ns, bitstream nén 718 855 byte, `.mcs` có `fw.bin` ở 0x400000, GLS vỏ board PASS; `check_timing` báo
 `partial_input_delay` ở `qspi_dq1`, giải thích trong README project). **Board thật PASS 09/12/2026** (`board-20261209-131004`, Rev E, flash `S25FL128SAG`): nạp flash từ host, `board_uart.py` ra đủ 4 phép kiểm `ok` + `CHIA FW DONE` (README mục Trạng thái). Agent `--rounds 2` trên baseline 08/12 chạy thật 09/12/2026 (`agent-20261209-191904`, **`KẾT QUẢ: OK`**, 106,9 phút): không có vòng r0 (sửa `hw_sha` đã kiểm chứng), nhận sim-r2 (branch 664 → 775), loại cả 2 vòng FPGA, nhận asic-r1/r2 (die −38,4 %, công suất +1,8 %); `REPORT.md` mục 13.
-**Boot từ thẻ SD (09/12/2026, người dùng chốt "chỉ SD, bỏ SPI flash", thử trong sandbox, chưa chạy trên cluster/board):**
+**Boot từ thẻ SD (09/12/2026, người dùng chốt "chỉ SD, bỏ SPI flash"; chạy thật 10/12/2026: baseline OK, board OK,
+board thật PASS; agent cần chạy lại vì vòng FPGA bị GLS timeout, xem README Trạng thái):**
 `soc.boot: sdcard`, `sd_sector: 64`, `sdcard_mhz: 12.5`, `max_cycles` 4 triệu. Boot ROM `flow/kit/soc/boot/boot_sd.S`
 (836 byte), SPIMaster của LiteX, model thẻ SD trong testbench (CRC CMD0/CMD8, >= 74 xung, SCK <= 400 kHz trước ACMD41).
 Vỏ board `fpga_top_sdcard.v`/`board_sdcard.xdc` (Pmod MicroSD ở JD), `.mcs` chỉ bitstream, ảnh `board/sdcard.bin` ghi
 bằng `scripts/sdcard_write.sh`. Sandbox: Sim PASS 1 368 294 chu kỳ (SDHC, SDSC), ca lỗi ra `BOOT FAIL`. Số của REPORT.md
-mục 1–13 là của boot SPI flash; báo cáo mới cần baseline + agent + board chạy lại.
+mục 1–13 là của boot SPI flash; báo cáo SD cần thêm số agent chạy lại.
