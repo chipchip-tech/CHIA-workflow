@@ -143,6 +143,9 @@ Báo cáo số liệu cho slide: `REPORT.md`.
   1 432 byte, ảnh 1 440 byte, boot ROM 848 byte; Sim PASS 1 366 582 chu kỳ (line 801/906, branch 657/804); FPGA LUT
   1 527, FF 1 377, WNS 0,652 / WHS 0,094 ns, P động SAIF 21,222 mW, GLS PASS (cả bước FPGA 84,6 s); ASIC cell 738 971
   µm², die 1 759 540 µm², util 42,23 %, setup tt 1,38 / tt + OCV 0,806 ns, P 37,269 mW, DRC/LVS/GLS đạt; LVS 30,4 phút.
+- 10/12/2026 13:57, **`board` với boot thẻ SD chạy thật** (`board-20261210-135727`, `KẾT QUẢ: OK`, Vivado 83 s): LUT
+  1 507, FF 1 404, WNS 1,366 / WHS 0,024 ns, slack SPI thẻ SD ra 2,103 / vào 3,159 ns, bitstream 606 147 byte, `.mcs`
+  chỉ bitstream, `board/sdcard.bin` 1 440 byte, GLS vỏ board (model thẻ SD) PASS 6/6. Chưa nạp board, chưa ghi thẻ.
 - 10/12/2026 11:44, agent `agent-20261210-114412` (`KẾT QUẢ: OK`, 129,7 phút): sim-r1, sim-r2 nhận (line 801 → 828,
   branch 657 → 757; firmware thêm alu/subword/csr/trap/periph/spi/irq/buserr, `buserr` chờ bus timeout 1 triệu chu kỳ);
   fpga-r1, fpga-r2 loại vì GLS FPGA lại dừng ở 600 s dù `project.yaml` đã 1800: `fpga/sim_cfg.tcl` do flow sinh lúc
