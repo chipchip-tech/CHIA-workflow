@@ -139,10 +139,14 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Trạng thái
 
-- 10/12/2026, chạy thật với boot thẻ SD: baseline OK; agent: cả 2 vòng FPGA hỏng vì GLS FPGA (xsim trên netlist) hết
-  `sim.gls_timeout_s` 600 s. Firmware chạy đúng (log đã in `alu/mem16/trap/irq test: ok` của lần boot thứ hai, reset
-  giữa chừng ở chu kỳ 1 070 466), chỉ chậm. Nâng lên 1800 s; agent không so khoá `*timeout_s` với baseline nên không
-  phải chạy lại baseline. Chưa chạy lại agent.
+- 10/12/2026 09:48, **baseline boot thẻ SD chạy thật** (`baseline-20261210-094859`, `KẾT QUẢ: OK`, 55,3 phút): firmware
+  1 432 byte, ảnh 1 440 byte, boot ROM 848 byte; Sim PASS 1 366 582 chu kỳ (line 801/906, branch 657/804); FPGA LUT
+  1 527, FF 1 377, WNS 0,652 / WHS 0,094 ns, P động SAIF 21,222 mW, GLS PASS (cả bước FPGA 84,6 s); ASIC cell 738 971
+  µm², die 1 759 540 µm², util 42,23 %, setup tt 1,38 / tt + OCV 0,806 ns, P 37,269 mW, DRC/LVS/GLS đạt; LVS 30,4 phút.
+- 10/12/2026 10:46, agent `agent-20261210-104641`: cả 2 vòng FPGA hỏng, GLS FPGA (xsim trên netlist) hết 600 s sau dòng
+  `irq test: ok` của lần boot thứ hai mà testbench không in `RESULT: FAIL timeout` (max_cycles 4 triệu). Baseline chạy
+  1,37 triệu chu kỳ xsim trong vài chục giây, nên đây là treo (nghi vòng lặp zero-delay), không phải chậm. Đang tìm
+  nguyên nhân. Agent không còn so khoá `*timeout_s` với baseline.
 
 - 09/12/2026, **boot từ thẻ SD** (thử trong sandbox, chưa chạy trên cluster, chưa lên board): gen OK (boot ROM 836 byte,
   firmware kit 1 488 byte, ảnh 1 496 byte = 3 sector), Sim PASS 1 368 294 chu kỳ với thẻ SDHC và SDSC (SPI flash:
