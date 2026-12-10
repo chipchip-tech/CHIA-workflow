@@ -199,7 +199,7 @@ soc:
   `soc.firmware`. Có `soc/power_fw/` thì gen build thêm ảnh tải công suất `rtl/<dut>_flash_power.init`;
   `power_saif.tcl` (OOC) khi thấy ảnh này chạy xsim 2 lần: GLS với firmware test (`xsim_pw/xsim.log`) và SAIF với
   `-testplusarg bootimg=<ảnh tải>` (`xsim_pw/xsim_power.log`, cũng phải PASS).
-- **Boot từ thẻ SD** (`soc.boot: sdcard`, 09/12/2026, thử trong sandbox, chưa chạy trên cluster/board): như `spiflash`
+- **Boot từ thẻ SD** (`soc.boot: sdcard`, 09/12/2026; chạy thật 10/12/2026 với litex-soc-mini: baseline, board, board thật PASS): như `spiflash`
   nhưng SoC không có LiteSPI; `litex_gen.py` gọi `add_spi_sdcard` của LiteX (SPIMaster 8 bit, cổng
   `spisdcard_clk/cs_n/mosi/miso`). Boot ROM `flow/kit/soc/boot/boot_sd.S` (836 byte, vừa ROM 1 KiB): SCK 400 kHz, 80
   xung với CS cao, CMD0, CMD8 (kiểm `0x1AA`), CMD55 + ACMD41 (HCS) tới khi thẻ sẵn sàng, CMD58 (CCS: SDHC đánh địa chỉ
@@ -268,7 +268,7 @@ soc:
     sandbox với `STARTUPE2` giả nuốt 3 cạnh: có lần đọc bỏ thì PASS; bỏ nó thì lần boot đầu in `BOOT FAIL`, lần reset giữa
     chừng của testbench cứu lại nên vẫn ra `RESULT: PASS`; `fail_patterns` phải có `"BOOT FA"` (reset cắt dòng sau ký tự
     thứ 8) mới chặn được. Model unisim của Vivado không mô phỏng chuyện này.
-  - `soc.boot: sdcard` (09/12/2026, chưa chạy trên cluster/board): vỏ `fpga_top_sdcard.v` + `board_sdcard.xdc` (`board.py`
+  - `soc.boot: sdcard` (09/12/2026; board thật Arty A7 Rev E + Pmod MicroSD PASS 10/12/2026): vỏ `fpga_top_sdcard.v` + `board_sdcard.xdc` (`board.py`
     chép thành `fpga_top.v`, `board.xdc`). Thẻ microSD qua module Pmod MicroSD của Digilent ở cổng JD, chân theo
     litex-boards (`sdcard_pmod_io("pmodd")`): JD1 D4 CS#, JD2 D3 MOSI, JD3 F4 MISO, JD4 F3 SCK, kéo lên CS#/MOSI/MISO;
     SCK ra chân thường nên không cần `STARTUPE2` và không có chuyện 3 cạnh đầu bị nuốt. Ràng buộc: flop → pad 8 ns,
@@ -277,7 +277,9 @@ soc:
     `scripts/sdcard_write.sh <sdcard.bin> /dev/sdX [<sector>]`: từ chối thiết bị không phải ổ rời (removable hoặc MMC; ổ USB cố định bị từ chối),
     thẻ có phân vùng đang mount, ảnh chồng lên phân vùng đầu (đọc thẳng bảng MBR/GPT), sector < 34 trên thẻ GPT; hỏi
     `YES`, `dd seek=<sector> conv=fsync`, đọc lại so khớp (thử trên loop device trong sandbox, bỏ phép kiểm ổ rời). Đổi
-    firmware chỉ cần ghi lại thẻ và bấm RESET, không build lại bitstream.
+    firmware chỉ cần ghi lại thẻ và bấm RESET, không build lại bitstream. Thẻ có phân vùng đầu trước sector 67 (gặp thật:
+    thẻ từng ghi ảnh boot thô, phân vùng đầu ở sector 34) bị từ chối; phân vùng lại cả thẻ: `wipefs -a`, `sfdisk` với
+    `start=2048, type=c`, `mkfs.vfat -F 32` (lệnh đủ ở README của litex-soc-mini).
   - Trên máy cắm board: `scripts/board_uart.py <project>` nghe UART (pyserial, baud của project), trả lời `RX?` bằng
     `CHIA`, chấm theo `pass_patterns` (bỏ mẫu `TB:`/`RESULT:` chỉ testbench in) và `fail_patterns`.
 
