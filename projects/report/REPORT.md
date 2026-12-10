@@ -153,8 +153,8 @@ mô hình tham chiếu; FPGA OOC chưa đặt I/O delay (TIMING-18). Setup chạ
 
 **SoC LiteX (`4_SoC.pptx`, 13 slide, boot thẻ microSD).** Đồng bộ tới: commit `9e41bc9` (REPORT.md viết lại 10/12/2026).
 Nguồn duy nhất: `../litex-soc-mini/REPORT.md` (baseline `baseline-20261210-094859`, board `board-20261210-135727`, agent
-`agent-20261210-170434`). Bản SPI flash (05–09/12) đã bỏ khỏi deck, kể cả ảnh status/layout cũ. Ảnh layout mới chưa có:
-slide Baseline ASIC và Agent ASIC để khung "layout pending". Luật đổi chác chỉ áp cho SoC; ALU/ASCON giữ luật cũ.
+`agent-20261210-170434`). Bản SPI flash (05–09/12) đã bỏ khỏi deck, kể cả ảnh status/layout cũ. Ảnh layout: `img/soc_{baseline,agent}_layout.png`
+(baseline-20261210-094859, agent-20261210-170434/asic-r2). Luật đổi chác chỉ áp cho SoC; ALU/ASCON giữ luật cũ.
 
 | Mục | Số trên slide |
 |---|---|

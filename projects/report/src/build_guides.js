@@ -1084,7 +1084,7 @@ async function socDeck() {
   {
     const s = H.slide("Baseline: ASIC");
     const S = 4.1;
-    pending(s, 0.85, 1.4, S, S, "layout pending\nbaseline-20261210-094859/asic/layout.png");
+    s.addImage({ path: IMG + "soc_baseline_layout.png", x: 0.85, y: 1.4, w: S, h: S });
     H.caption(s, "metal layers · die 1 759 540 µm²", 0.85, 1.45 + S, S, 0.5);
     const X = 5.35, W = 7.15, cw = [2.7, 4.45];
     H.table(s, [["Cell area", "738 971 µm², of which 2 macros 569 077 µm²"], ["Die · utilization", "1 759 540 µm² · 42.23 %"],
@@ -1182,9 +1182,9 @@ async function socDeck() {
       ["Setup OCV (ns)", "0.806", "1.216", "0.183"], ["Clock buffers", "563", "660", "953"]],
       { x: 0.85, y: 3.9, w: 4.4, colW: [1.25, 0.75, 1.05, 1.35], boldFirstCol: true, fs: 12 });
     const S = 2.85;
-    pending(s, 5.65, 1.35, S, S, "layout pending\nbaseline");
+    s.addImage({ path: IMG + "soc_baseline_layout.png", x: 5.65, y: 1.35, w: S, h: S });
     const d = S * Math.sqrt(1083690 / 1759540);
-    pending(s, 9.1 + (S - d) / 2, 1.35 + S - d, d, d, "layout pending\nasic-r2");
+    s.addImage({ path: IMG + "soc_agent_layout.png", x: 9.1 + (S - d) / 2, y: 1.35 + S - d, w: d, h: d });
     [["Baseline", "1 759 540 µm²", 5.65], ["asic-r2", "1 083 690 µm²", 9.1]].forEach(([t, n, x]) => {
       txt(s, t, { x, y: 1.35 + S + 0.08, w: S, h: 0.3, fontSize: 14, bold: true, align: "center" });
       txt(s, n, { x, y: 1.35 + S + 0.38, w: S, h: 0.3, fontSize: 13, align: "center" });
