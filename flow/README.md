@@ -274,7 +274,7 @@ soc:
     SCK ra chân thường nên không cần `STARTUPE2` và không có chuyện 3 cạnh đầu bị nuốt. Ràng buộc: flop → pad 8 ns,
     pad MISO → flop 6 ns; cửa sổ 40 ns ở 12,5 MHz chứa 8 + dây ~2 + tODLY của thẻ 14 + 6 = 30 ns. `.mcs` chỉ có
     bitstream (flash của board chỉ để FPGA tự cấu hình lúc bật nguồn); firmware ra `board/sdcard.bin`, ghi lên thẻ bằng
-    `scripts/sdcard_write.sh <sdcard.bin> /dev/sdX [<sector>]`: từ chối thiết bị không phải ổ rời (removable/USB/MMC),
+    `scripts/sdcard_write.sh <sdcard.bin> /dev/sdX [<sector>]`: từ chối thiết bị không phải ổ rời (removable hoặc MMC; ổ USB cố định bị từ chối),
     thẻ có phân vùng đang mount, ảnh chồng lên phân vùng đầu (đọc thẳng bảng MBR/GPT), sector < 34 trên thẻ GPT; hỏi
     `YES`, `dd seek=<sector> conv=fsync`, đọc lại so khớp (thử trên loop device trong sandbox, bỏ phép kiểm ổ rời). Đổi
     firmware chỉ cần ghi lại thẻ và bấm RESET, không build lại bitstream.
