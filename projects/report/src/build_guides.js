@@ -223,17 +223,17 @@ async function setupDeck() {
   const H = deck("Part 0 · Setup", "Part 0: Setting Up CHIA, Step by Step");
   H.cover("Part 0 · Setup", "Setting Up CHIA,", "Step by Step",
     "From a fresh Linux machine to a working cluster of tool containers; tested on Bazzite-DX");
-  const TOTAL = 10;
+  const TOTAL = 11;
 
   // Cách CHIA chạy
   {
     const s = H.slide("How CHIA Runs Work");
     H.box(s, "Head (your PC)", "Ray head · driver script", 3.9, 1.4, 5.5, 0.85, true);
-    [["chipyard", "Chisel, Verilator build"], ["verilator", "run simulations"], ["vivado", "FPGA build"], ["asic", "Yosys + OpenROAD"], ["claude", "LLM agent"]]
+    [["sim", "lint, Verilator build, ASIC GLS"], ["verilator", "run simulations"], ["vivado", "FPGA build"], ["asic", "Yosys + OpenROAD"], ["litex", "SoC builder"], ["claude", "LLM agent"]]
       .forEach(([a, b], i) => {
-        const x = 0.85 + i * 2.37;
-        H.box(s, a + " worker", b, x, 2.8, 2.15, 0.95);
-        H.arrow(s, 6.65, 2.25, x + 1.075, 2.8);
+        const x = 0.85 + i * 1.97;
+        H.box(s, a + " worker", b, x, 2.8, 1.8, 0.95, false, 13);
+        H.arrow(s, 6.65, 2.25, x + 0.9, 2.8);
       });
     H.caption(s, "Each worker is one Docker container with one set of tools; here all of them run on the head machine.", 0.85, 3.9, 11.65);
     H.table(s, [["Term", "Meaning"],
@@ -269,35 +269,36 @@ async function setupDeck() {
   {
     const s = H.slide("Before You Start: Prerequisites");
     H.head(s, "Machine", 0.85, 1.45, 5.6);
-    H.table(s, [["CPU", "x86_64; tested with 20 cores"], ["RAM", "32 GB recommended; 23 GB worked"], ["Disk", "≥ 150 GB free (Chipyard image and build)"],
-      ["OS", "Linux with systemd; tested on Bazzite-DX (Fedora Atomic)"], ["Network", "access to GitHub, conda-forge, ghcr.io"]],
+    H.table(s, [["CPU", "x86_64; tested with 20 cores"], ["RAM", "32 GB recommended; 23 GB worked"], ["Disk", "≥ 150 GB free for images and tools"],
+      ["OS", "Linux with systemd; tested on Bazzite-DX (Fedora Atomic)"], ["Network", "access to GitHub, conda-forge, ghcr.io"], ["~/tools", "may sit on an external drive, mounted at ~/tools"]],
       { x: 0.85, y: 1.8, w: 5.6, colW: [1.2, 4.4], noHeader: true, boldFirstCol: true });
-    H.head(s, "Installed by you, outside these steps", 6.9, 1.45, 5.6);
-    H.table(s, [["Vivado 2025.1", "at ~/tools/Xilinx/2025.1 (AMD installer; free edition covers Artix-7 100T); only for FPGA"],
-      ["Claude Code", "logged in once on the host (~/.claude); only for the agent"], ["git, curl, unzip", "from the distro"]],
+    H.head(s, "Installed by hand", 6.9, 1.45, 5.6);
+    H.table(s, [["Vivado 2025.1", "AMD installer, AMD account; step 9; only for FPGA"],
+      ["Claude Code", "logged in once on the host; step 10; only for the agent"], ["git, rsync, curl", "from the distro"]],
       { x: 6.9, y: 1.8, w: 5.6, colW: [1.6, 4.0], noHeader: true, boldFirstCol: true });
     H.head(s, "Versions that must match", 0.85, 4.35, 11.65);
-    H.table(s, [["Python 3.10.19", "Ray 2.54.0", "chialoops 2.0.1", "Chipyard 1.15.0", "Verilator 5.022", "Yosys 0.68 + ORFS"]],
+    H.table(s, [["Python 3.10.19", "Ray 2.54.0", "chialoops 2.0.1", "LiteX 2026.08", "Verilator 5.020", "Yosys 0.68 + ORFS"]],
       { x: 0.85, y: 4.7, w: 11.65, colW: [1.95, 1.75, 1.95, 2.0, 1.9, 2.1], noHeader: true, monoCols: [0, 1, 2, 3, 4, 5], fs: 13 });
     H.msg(s, "Ray checks Python down to the patch level: the head must run 3.10.19, the same as every worker image.");
   }
 
   // Lộ trình
   {
-    const s = H.slide("The Ten Steps");
+    const s = H.slide("The Eleven Steps");
     H.table(s, [["Step", "What", "Time", "Done when"],
       ["1", "Docker without sudo", "10 min", "docker run hello-world works"],
       ["2", "SSH to itself, linger", "5 min", "passwordless ssh to own IP"],
       ["3", "conda env + CHIA", "10 min", "Python 3.10.19, ray 2.54.0"],
-      ["4", "Unpack project, check host", "2 min", "All required checks passed."],
-      ["5", "Build Chipyard 1.15.0", "several hours", "VERIFY_OK"],
-      ["6", "SoC config (base for projects)", "5 min", "MIXIN_OK"],
+      ["4", "Clone repo, check host", "2 min", "check-bazzite-env.sh passes"],
+      ["5", "CHIA Hello World (optional)", "-", "Hello World (#4) ... again"],
+      ["6", "Chipyard 1.15.0 (optional)", "3-6 h", "VERIFY_OK"],
       ["7", "ORFS image (ASIC tools)", "20 min", "VERIFY_OK"],
-      ["8", "Bring up the block cluster", "5 min", "five worker containers running"],
-      ["9", "Smoke test through CHIA", "15-30 min", "KẾT QUẢ: OK"],
-      ["10", "Shut down", "1 min", "no container left"]],
-      { x: 0.85, y: 1.4, w: 11.65, colW: [0.8, 4.2, 1.8, 4.85], boldFirstCol: true, monoCols: [3], fs: 13 });
-    H.caption(s, "Steps 1-4 prepare the host and differ by distro; steps 5-10 run the same scripts on any Linux.", 0.85, 5.75, 11.65);
+      ["8", "LiteX image + LiteX", "15-25 min", "VERIFY_OK"],
+      ["9", "Vivado 2025.1", "AMD installer", "vivado v2025.1"],
+      ["10", "Claude Code login", "-", "~/.claude/.claude.json exists"],
+      ["11", "Bring up, smoke test, shut down", "-", "KẾT QUẢ: OK"]],
+      { x: 0.85, y: 1.4, w: 11.65, colW: [0.8, 4.2, 1.8, 4.85], boldFirstCol: true, monoCols: [3], fs: 12 });
+    H.caption(s, "Without Chipyard (step 6 skipped) the cluster runs with --no-chipyard: the sim block uses Verilator 5.020 from the LiteX image.", 0.85, 5.95, 11.65);
   }
 
   H.step({ n: 1, total: TOTAL, title: "Step 1 · Docker Without sudo",
@@ -327,32 +328,33 @@ async function setupDeck() {
     done: { say: "The last command prints:", log: ["Python 3.10.19", "ray, version 2.54.0"] },
     fails: [["conda: command not found", "open a new terminal after conda init"]] });
 
-  H.step({ n: 4, total: TOTAL, title: "Step 4 · Unpack and Check the Host",
-    where: "host terminal; CHIA-workflow.zip is the archive you were given",
-    cmds: ["unzip ~/Downloads/CHIA-workflow.zip -d ~          # must give ~/CHIA-workflow/scripts/...",
-      "cd ~/CHIA-workflow && chmod +x scripts/*.sh", "scripts/check-bazzite-env.sh"],
-    does: ["Puts the scripts, configs and demo projects at ~/CHIA-workflow; later steps assume this path.",
-      "The check covers docker, sshd, passwordless SSH, linger, chia_env, disk and RAM; on another distro the OS line is only a WARN."],
-    done: { say: "The script ends with:", log: ["All required checks passed."] },
-    fails: [["unzip made ~/CHIA-workflow-<something>", "mv ~/CHIA-workflow-* ~/CHIA-workflow"],
-      ["Permission denied on a script", "the archive lost the run bit: chmod +x scripts/*.sh"],
-      ["[FAIL] linger off / sshd not active", "go back to step 2"], ["[FAIL] Python must be 3.10.x", "go back to step 3"]] });
+  H.step({ n: 4, total: TOTAL, title: "Step 4 · Clone the Repo and Check the Host",
+    where: "host terminal",
+    cmds: ["git clone https://github.com/chipchip-tech/CHIA-workflow.git ~/CHIA-workflow", "cd ~/CHIA-workflow && scripts/check-bazzite-env.sh"],
+    does: ["Puts the scripts, configs and projects at ~/CHIA-workflow; later steps assume this path.",
+      "Read-only check: docker, linger, sshd, passwordless SSH, conda, chia_env, Python/Ray versions, rsync, disk."],
+    done: { say: "All checks pass; a WARN about RAM is normal.", log: [] },
+    fails: [["[FAIL] linger off / sshd not active", "go back to step 2"], ["[FAIL] Python must be 3.10.x", "go back to step 3"]] });
 
-  H.step({ n: 5, total: TOTAL, title: "Step 5 · Build Chipyard 1.15.0",
-    where: "host terminal; runs in a temporary container; keep the machine awake",
+  H.step({ n: 5, total: TOTAL, title: "Step 5 · CHIA Hello World (Optional)",
+    where: "host terminal, inside chia_env; only checks that CHIA runs, can be skipped",
+    cmds: ["git clone --depth 1 https://github.com/ucb-bar/chia.git /tmp/chia-src && cp -r /tmp/chia-src/examples/hello-world ~/chia-hello-world",
+      "cd ~/chia-hello-world && export THIS_MACHINE=$(hostname -I | awk '{print $1}')",
+      "chia up ~/CHIA-workflow/configs/cluster-local.yaml -y && ray status", "chia job submit --working-dir . -- python hello-world-s1.py    # then s2, s3, s4",
+      "chia down ~/CHIA-workflow/configs/cluster-local.yaml -y"], cmdFs: 12,
+    does: ["Uses CHIA's own images and the free OpenCode agent; no API key.", "s2 builds RocketConfig, s4 lets the LLM edit RTL."],
+    done: { say: "ray status shows 4 nodes; step 4 prints:", log: ["Hello World (#4) from instruction 1000! again"] },
+    fails: [["Timeout on attempt 1/3 at step 4", "expected by the tutorial prompt; it continues"]] });
+
+  H.step({ n: 6, total: TOTAL, title: "Step 6 · Chipyard 1.15.0 (Optional)",
+    where: "host terminal; runs in a temporary container; keep the machine awake; skip it to use --no-chipyard",
     cmds: ["cd ~/CHIA-workflow && scripts/setup-chipyard.sh --verify"],
-    does: ["Clones Chipyard to ~/tools/chipyard, pins tag 1.15.0, runs its 11 setup steps.", "Log: ~/tools/chipyard/setup.log. Run only one build at a time."],
+    does: ["Clones Chipyard to ~/tools/chipyard, pins tag 1.15.0, runs its 11 setup steps.", "Gives the sim block Verilator 5.022. Skipping it saves 3-6 h and tens of GB."],
     done: { say: "After several hours the script prints:", log: ["VERIFY_OK", "== Xong"] },
     out: ["~/tools/chipyard/", "  .conda-env/riscv-tools/", "  setup.log"],
     fails: [["stops at step 8-9 (FireMarshal, mount -o loop)", "skip 8-9, then rerun them with --privileged (command printed by the script)"],
       ["CondaHTTPError at step 1", "network; run the two commands the script prints"],
       ["any other step", "the script prints the command to resume from that step"]] });
-
-  H.step({ n: 6, total: TOTAL, title: "Step 6 · Install the Base SoC Config",
-    where: "host terminal",
-    cmds: ["cd ~/CHIA-workflow && scripts/install-chipyard-config.sh"],
-    does: ["Adds MinimalSoCConfig (1 Rocket core + 128 KiB L2) to Chipyard.", "Base config for SoC projects; the ALU demo does not need it."],
-    done: { say: "The script prints:", log: ["MIXIN_OK"] } });
 
   H.step({ n: 7, total: TOTAL, title: "Step 7 · ASIC Tools (ORFS Image)",
     where: "host terminal",
@@ -361,39 +363,60 @@ async function setupDeck() {
     done: { say: "The second command prints:", log: ["VERIFY_OK"] },
     out: ["~/tools/OpenROAD-flow-scripts/  (≈ 1.4 GB)"] });
 
+  H.step({ n: 8, total: TOTAL, title: "Step 8 · LiteX",
+    where: "host terminal; needs github.com and git.m-labs.hk",
+    cmds: ["cd ~/CHIA-workflow && docker build -t chia-litex:latest -f docker/litex-ray.Dockerfile docker", "scripts/setup-litex.sh --verify"],
+    does: ["Image chia-litex: tools only, with Verilator 5.020 and RISC-V GCC (10-20 min).", "LiteX tag 2026.08 into ~/tools/litex with its own venv (3-5 min, 1 GB)."],
+    done: { say: "litex_sim reaches the BIOS prompt litex>, then:", log: ["VERIFY_OK"] },
+    out: ["~/tools/litex/  (.venv, litex_frozen.py)"] });
+
+  H.step({ n: 9, total: TOTAL, title: "Step 9 · Vivado 2025.1",
+    where: "AMD installer (AMD account), Artix-7 devices, into ~/tools/Xilinx",
+    cmds: ["source ~/tools/Xilinx/2025.1/Vivado/settings64.sh && vivado -version | head -1"],
+    does: ["The vivado block mounts Xilinx at its real path; chia-up-blocks.py handles it.", "Installed elsewhere: set XILINX_DIR; another version: VIVADO_VERSION."],
+    done: { say: "The command prints:", log: ["vivado v2025.1"] } });
+
+  H.step({ n: 10, total: TOTAL, title: "Step 10 · Claude Code",
+    where: "host terminal; only for the agent",
+    cmds: ["curl -fsSL https://claude.ai/install.sh | bash", "claude                        # log in once, then exit", "cp ~/.claude.json ~/.claude/.claude.json"],
+    does: ["The claude block runs Claude Code in a container with the host login mounted.", "No agent: bring the cluster up with --no-claude."],
+    done: { say: "~/.claude/.claude.json exists (chia-up-blocks.py checks it).", log: [] } });
+
   // Công cụ trên host, mount vào worker
   {
     const s = H.slide("How the Tools Reach the Workers");
-    H.frame(s, 0.85, 1.4, 4.6, 4.15);
-    H.head(s, "Host  ~/tools/", 1.05, 1.55, 4.2);
-    [["chipyard/", "Chipyard 1.15.0"], ["Xilinx/2025.1/", "Vivado, read-only"], ["OpenROAD-flow-scripts/", "ORFS"]]
-      .forEach(([a, b], i) => H.box(s, a, b, 1.05, 1.95 + i * 0.85, 4.2, 0.72));
-    H.box(s, "Shared run folder", "~/chia_demo, read-write", 1.05, 4.65, 4.2, 0.72, true);
+    H.frame(s, 0.85, 1.4, 4.6, 4.4);
+    H.head(s, "Host  ~/tools/", 1.05, 1.5, 4.2);
+    [["chipyard/", "Chipyard 1.15.0 (optional)"], ["litex/", "LiteX 2026.08"], ["Xilinx/2025.1/", "Vivado"], ["OpenROAD-flow-scripts/", "ORFS"]]
+      .forEach(([a, b], i) => H.box(s, a, b, 1.05, 1.85 + i * 0.73, 4.2, 0.62));
+    H.box(s, "Shared run folder", "~/chia_demo, read-write", 1.05, 4.85, 4.2, 0.62, true);
     H.arrow(s, 5.45, 3.45, 6.75, 3.45);
     H.para(s, "mounted at the same path", { x: 5.4, y: 2.65, w: 1.45, h: 0.75, fs: 13, align: "center", color: K.mute });
-    [["chipyard worker", "mounts chipyard/"], ["verilator worker", "own image only"], ["vivado worker", "mounts chipyard/, Xilinx/"],
-     ["asic worker", "mounts ORFS"], ["claude worker", "chipyard/ read-only"]]
-      .forEach(([a, b], i) => H.box(s, a, b, 6.75, 1.4 + i * 0.84, 5.75, 0.72));
-    H.caption(s, "Every worker also mounts the shared run folder. Paths are the real ones (on Bazzite /var/home/...).", 0.85, 5.75, 11.65);
+    [["sim worker", "mounts chipyard/; --no-chipyard: chia-litex image"], ["verilator worker", "own image only"], ["vivado worker", "mounts Xilinx/"],
+     ["asic worker", "mounts ORFS"], ["litex worker", "mounts litex/"], ["claude worker", "mounts the Claude login"]]
+      .forEach(([a, b], i) => H.box(s, a, b, 6.75, 1.4 + i * 0.73, 5.75, 0.62, false, 13));
+    H.caption(s, "Every worker also mounts the shared run folder. ~/tools may live on an external drive mounted at ~/tools.", 0.85, 5.95, 11.65);
   }
 
-  H.step({ n: 8, total: TOTAL, title: "Step 8 · Bring Up the Block Cluster",
+  H.step({ n: 11, total: TOTAL, title: "Step 11 · Bring Up the Block Cluster",
     where: "host terminal, inside chia_env",
-    cmds: ["conda activate chia_env && cd ~/CHIA-workflow", "python scripts/chia-up-blocks.py --fpga --asic", "docker ps --format '{{.Names}}'"],
+    cmds: ["conda activate chia_env && cd ~/CHIA-workflow", "python scripts/chia-up-blocks.py --fpga --asic --litex    # add --no-chipyard without step 6", "docker ps --format '{{.Names}}'"],
     does: ["Checks the tools, writes cluster.gen.yaml with only the chosen blocks, runs chia up.",
-      "Options: --fpga, --asic, --no-claude; WORK_DIR=... moves the run folder; ASIC_MEM=20g."],
-    done: { say: "docker ps lists one container per block:", log: ["chia-chipyard-<user>-0", "chia-verilator-<user>-0", "... vivado, asic, claude"] },
-    fails: [["script stops before chia up", "it names the missing tool: Chipyard env.sh, Vivado settings64.sh, chia-orfs image, Claude login"],
+      "--no-chipyard is set for you by export CHIA_NO_CHIPYARD=1 in ~/.bashrc."],
+    done: { say: "docker ps lists one container per block:", log: ["chia-sim-<user>-0", "chia-verilator-<user>-0", "... vivado, asic, litex, claude"] },
+    fails: [["script stops before chia up", "it names the missing tool; no Chipyard: add --no-chipyard"],
       ["chia: command not found", "conda activate chia_env (the base env has no chia)"]] });
 
-  H.step({ n: 9, total: TOTAL, title: "Step 9 · Smoke Test Through CHIA",
+  H.step({ n: 11, total: TOTAL, title: "Step 11 · Smoke Test Through CHIA",
     where: "host terminal, inside chia_env, cluster up",
-    cmds: ["cd ~/CHIA-workflow/examples && chia job submit --working-dir . -- python blocks_smoke.py --clean"],
-    does: ["One job touches every block: builds RocketConfig on chipyard, finds Vivado, runs Yosys.", "The first build downloads the JVM cache, so it is slow."],
-    done: { say: "The job log shows:", log: ["SUCCESS=True", "vivado v2025.1", "KẾT QUẢ: OK"] },
-    fails: [["Ctrl+C does not stop the job", "chia job stop <id>"], ["build hangs, java at 0 % CPU", "dead connection to Maven; the JVM cache mount and timeouts fix it, rerun"]] });
+    cmds: ["cd ~/CHIA-workflow/examples && chia job submit --working-dir . -- python blocks_smoke.py --clean",
+      "chia job submit --working-dir . -- python litex_smoke.py --fpga"],
+    does: ["blocks_smoke: every block; with Chipyard it builds RocketConfig, with --no-chipyard it only checks Verilator 5.020.",
+      "litex_smoke: LiteX sim to litex>, then an Arty bitstream."],
+    done: { say: "Both job logs end with KẾT QUẢ: OK; blocks_smoke also shows:", log: ["vivado v2025.1", "KẾT QUẢ: OK"] },
+    fails: [["Ctrl+C does not stop the job", "chia job stop <id>"], ["build hangs, java at 0 % CPU (Chipyard only)", "dead connection to Maven; the JVM cache mount and timeouts fix it, rerun"]] });
 
-  H.step({ n: 10, total: TOTAL, title: "Step 10 · Shut Down",
+  H.step({ n: 11, total: TOTAL, title: "Step 11 · Shut Down",
     where: "host terminal, in ~/CHIA-workflow",
     cmds: ["python scripts/chia-up-blocks.py --down", "docker ps"],
     does: ["Stops the Ray head and removes every worker container.", "Tools and the run folder stay on the host."],
@@ -445,7 +468,7 @@ async function setupDeck() {
     H.box(s, "flow/ generates", "sim script, config.mk, SDC, Vivado build.tcl, SAIF and GLS scripts", 7.55, 1.45, 4.95, 0.9);
     H.head(s, "5 testbench rules", 0.85, 2.75, 6.2);
     H.bullets(s, ["Prints its own PASS / FAIL (RESULT: line or a regex).", "Reads only DUT ports, so it also runs on netlists (GLS).",
-      "Types and constants in a separate .svh file.", "Reset ≥ 100 ns (Xilinx global reset).", "One clock; SV that Verilator 5.022 and Yosys 0.68 read."],
+      "Types and constants in a separate .svh file.", "Reset ≥ 100 ns (Xilinx global reset).", "One clock; SV that Verilator 5.020 and Yosys 0.68 read."],
       { x: 0.85, y: 3.1, w: 6.2, h: 2.6, fs: 14 });
     H.head(s, "4 commands", 7.3, 2.75, 5.2);
     H.cmd(s, ["python flow/new.py projects/<p> --top <mod> ...", "python flow/run.py projects/<p> baseline",
@@ -472,7 +495,8 @@ async function setupDeck() {
   {
     const s = H.slide("Setup Status");
     H.table(s, [["Item", "Status"],
-      ["Steps 1-10 on Bazzite-DX, reinstalled from scratch", "verified 14/11/2026"],
+      ["Steps 1-11 on Bazzite-DX, reinstalled from scratch", "verified 14/11/2026; LiteX 01/12/2026"],
+      ["--no-chipyard, ~/tools on a USB drive", "verified 08/12/2026"],
       ["Clean shutdown with --down", "verified 15/11/2026"],
       ["Shared run folder between blocks", "verified 20/11/2026"],
       ["ALU demo: Sim, FPGA, ASIC, baseline and agent", "verified 20-26/11/2026"],
