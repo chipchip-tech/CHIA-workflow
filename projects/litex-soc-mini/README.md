@@ -139,6 +139,11 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Trạng thái
 
+- 10/12/2026, chạy thật với boot thẻ SD: baseline OK; agent: cả 2 vòng FPGA hỏng vì GLS FPGA (xsim trên netlist) hết
+  `sim.gls_timeout_s` 600 s. Firmware chạy đúng (log đã in `alu/mem16/trap/irq test: ok` của lần boot thứ hai, reset
+  giữa chừng ở chu kỳ 1 070 466), chỉ chậm. Nâng lên 1800 s; agent không so khoá `*timeout_s` với baseline nên không
+  phải chạy lại baseline. Chưa chạy lại agent.
+
 - 09/12/2026, **boot từ thẻ SD** (thử trong sandbox, chưa chạy trên cluster, chưa lên board): gen OK (boot ROM 836 byte,
   firmware kit 1 488 byte, ảnh 1 496 byte = 3 sector), Sim PASS 1 368 294 chu kỳ với thẻ SDHC và SDSC (SPI flash:
   365 830; chênh lệch chủ yếu do khởi động thẻ ở 400 kHz, 2 lần boot). Không thẻ, sai magic, ảnh quá lớn ra `BOOT

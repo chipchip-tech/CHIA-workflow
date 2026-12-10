@@ -991,6 +991,13 @@ def main() -> None:
             if isinstance(cur[k], dict) and isinstance(old[k], dict):
                 cur[k] = {kk: v for kk, v in cur[k].items()
                           if kk in old[k] or v != (defaults.get(k) or {}).get(kk, object())}
+        # Khoá giới hạn thời gian (*timeout_s) không đổi kết quả của lần đã xong, chỉ đổi lúc dừng: không bắt chạy lại
+        # baseline (10/12/2026: litex-soc-mini nâng sim.gls_timeout_s vì GLS FPGA của firmware agent quá 600 s).
+        for k in cur:
+            for d in (cur[k], old[k]):
+                if isinstance(d, dict):
+                    for kk in [kk for kk in d if kk.endswith("timeout_s")]:
+                        del d[kk]
         diff_keys = [k for k in cur if cur[k] != old[k]]
         if diff_keys:
             raise SystemExit(f"LỖI: project.yaml khác lúc chạy baseline {base_dir} ở mục {diff_keys}: chạy lại baseline")
