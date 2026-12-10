@@ -110,7 +110,7 @@ def prepare_rtl(prj: Project, run_dir: Path, board: str, variant: str) -> Path:
     bd = run_dir / "board"
     bd.mkdir()
     kit = KIT / "soc" / "board" / board
-    for name in ("build.tcl", "program_jtag.tcl", "program_flash.tcl", "erase_flash.tcl"):
+    for name in ("build.tcl", "program_jtag.tcl", "program_flash.tcl"):
         (bd / name).write_text((kit / name).read_text())
     src = prj.dir / str(cfg["fpga"]["board_dir"]) / board
     for f in src.iterdir():
@@ -193,8 +193,8 @@ def main() -> None:
             if not is_soc or cfg["soc"]["boot"] != "spiflash":
                 print(f"{tag} nạp (JTAG, mất khi tắt nguồn): {cd} program_jtag.tcl -tclargs out/fpga_top.bit",
                       flush=True)
-                print(f"{tag} tuỳ chọn, nạp lâu dài vào SPI flash: {cd} program_flash.tcl -tclargs out/fpga_top.mcs; "
-                      f"xoá flash: {cd} erase_flash.tcl", flush=True)
+                print(f"{tag} tuỳ chọn, nạp lâu dài vào SPI flash: {cd} program_flash.tcl -tclargs out/fpga_top.mcs",
+                      flush=True)
             else:
                 print(f"{tag} nạp (SPI flash, có firmware): {cd} program_flash.tcl -tclargs out/fpga_top.mcs",
                       flush=True)

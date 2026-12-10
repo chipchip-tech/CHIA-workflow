@@ -293,8 +293,8 @@ soc:
   `../fpga/<file>`, `synth` ghi vào `synth_opts.tcl`). Không có bước gen; `.mcs` chỉ chứa bitstream. Gate như SoC: `.bit`
   + `.mcs`, WNS/WHS >= 0, GLS `tb_board.v` trên netlist sau route PASS. Vỏ này chỉ để nạp board thử; bước FPGA của
   baseline/agent vẫn đo `fpga/fpga_top.v` của project. Ví dụ: `projects/demo-alu/common/board/` (switch, nút, LED, UART).
-  Nạp nhanh qua JTAG (mất khi tắt nguồn): `program_jtag.tcl out/fpga_top.bit`; nạp lâu dài: `program_flash.tcl out/fpga_top.mcs`;
-  xoá flash: `erase_flash.tcl` (10/12/2026, chưa chạy trên board). Từ 10/12/2026 lệnh `board` in JTAG làm cách nạp mặc định
+  Nạp nhanh qua JTAG (mất khi tắt nguồn): `program_jtag.tcl out/fpga_top.bit`; nạp lâu dài: `program_flash.tcl out/fpga_top.mcs`.
+  Tắt nguồn thì FPGA nạp lại thứ đang có trong flash, không cần xoá flash. Từ 10/12/2026 lệnh `board` in JTAG làm cách nạp mặc định
   cho project RTL và SoC boot thẻ SD; SoC boot `spiflash` vẫn phải nạp flash vì firmware nằm trong đó.
 
 ### Khi bị chặn

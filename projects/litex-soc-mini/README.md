@@ -92,9 +92,9 @@ python flow/run.py projects/litex-soc-mini agent --rounds 1
 
 Đưa lên board Arty A7-100T (bitstream + `.mcs` chỉ có bitstream, `sdcard.bin` cho thẻ; nạp, ghi thẻ và nghe UART
 trên máy cắm board). Module Pmod MicroSD cắm cổng JD (hàng trên, JD1–JD6). Từ 10/12/2026 (người dùng chốt) nạp qua JTAG,
-mất khi tắt nguồn; mỗi lần bật board thì nạp lại. Muốn board tự chạy khi bật nguồn thì thay bằng `program_flash.tcl
--tclargs out/fpga_top.mcs`; xoá bản trong flash bằng `erase_flash.tcl`. Hai cách chạy cùng một bitstream nên kết quả
-như nhau.
+mất khi tắt nguồn: bật lại thì FPGA nạp thứ đang có trong flash (không xoá flash). Muốn board tự chạy bản này khi bật
+nguồn thì thay bằng `program_flash.tcl -tclargs out/fpga_top.mcs`. Hai cách chạy cùng một bitstream nên kết quả như
+nhau.
 
 ```bash
 python flow/run.py projects/litex-soc-mini board
