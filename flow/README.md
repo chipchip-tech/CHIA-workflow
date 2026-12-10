@@ -130,7 +130,10 @@ Project SoC (bước gen) dùng cùng lệnh, phạm vi sửa khác:
 - **Sim**: Claude sửa firmware `soc/fw/*.c|h`. Các hàm trong `agent.fw_keep` phải giữ nguyên thân, lời gọi
   `report(...)` của chúng phải còn trong `main()` và chạy trước dòng `soc.done`; được thêm phép kiểm mới. Mỗi vòng chạy
   lại gen (biên dịch firmware, nạp ROM) rồi Sim. Luật nhận: line/branch coverage của toàn SoC tăng. Context có
-  `generated/csr.h|soc.h|mem.h` và `uncovered.txt` (điểm line/branch chưa phủ theo file).
+  `generated/csr.h|soc.h|mem.h` và `uncovered.txt` (điểm line/branch chưa phủ theo file). Gate thêm (10/12/2026, chưa
+  chạy trên cluster): firmware phải in `soc.done` trong `agent.fw_cycles_ratio` (mặc định 1,5) × số chu kỳ của baseline,
+  không quá `soc.max_cycles`; quá thì vòng hỏng gate ở `sim_run`. Lý do: GLS netlist FPGA/ASIC chạy chính firmware này
+  (xsim khoảng 3 500 chu kỳ/s); prompt cũng cấm phép kiểm chờ bus timeout (1 triệu chu kỳ) và vòng lặp chờ dài.
 - **FPGA / ASIC**: `build.tcl` / `config.mk` như khối RTL, cộng thêm `soc/knobs.json` nếu project khai báo
   `agent.soc_knobs` (ví dụ `cpu_variant: [minimal, lite, standard]`). Đổi knob thì vòng đó chạy gen, cập nhật danh sách
   RTL (`run_sim.sh`, `sources.f`, `VERILOG_FILES`), qua gate Sim rồi mới đo bước đó.
@@ -424,6 +427,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `asic.num_cores` | `NUM_CORES` truyền cho mọi lệnh make ORFS (`openroad -threads`); trống (mặc định) = tự dò số CPU container thấy và dùng 1/5 (20 → 4, tối thiểu 1); đặt số để ghi đè (không vượt số CPU). Phải đặt rõ: Ray đặt `OMP_NUM_THREADS=1` cho task, `nproc` tôn trọng biến này nên ORFS tự dò ra 1 luồng (mọi lần chạy ASIC trước 04/12/2026 đều 1 luồng) |
 | `agent.description`, `agent.variant`, `agent.sim_hints`, `agent.fpga_wrapper` | đoạn mô tả đưa vào prompt (`fpga_wrapper` dùng được `{en_thr}`… của info) |
 | `agent.fw_keep` | (SoC) tên hàm C trong firmware agent phải giữ nguyên, kèm lời gọi `report` của chúng |
+| `agent.fw_cycles_ratio` | (SoC) số chu kỳ tối đa firmware vòng Sim, tính theo bội số chu kỳ baseline (mặc định 1,5; 0 tắt) |
 | `agent.soc_knobs` | (SoC) khoá `soc` agent được đổi qua `soc/knobs.json` và danh sách giá trị cho phép (phải chứa giá trị hiện tại; không gồm `framework`, `firmware`, `done`, `max_cycles`, `uart_baud`, `boot`, `spiflash_mhz`, `flash_offset`, `sdcard_mhz`, `sd_sector`) |
 
 ## Quy ước nguồn khi project tự viết file (chế độ board, như demo ALU)

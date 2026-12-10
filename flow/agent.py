@@ -504,6 +504,15 @@ def metrics_of(step: str, r: dict) -> dict:
     return {k: r.get(k) for k in (FPGA_KEYS if step == "fpga" else ASIC_KEYS)}
 
 
+def fw_cycle_limit(c: dict, params: dict) -> int | None:
+    """Project SoC: số chu kỳ tối đa firmware của vòng Sim được dùng (agent.fw_cycles_ratio x baseline, không quá
+    soc.max_cycles). None khi tắt hoặc baseline không có số chu kỳ."""
+    r, base = c["agent"].get("fw_cycles_ratio") or 0, _int(params.get("cycles"))
+    if not c["soc"].get("framework") or not r or not base:
+        return None
+    return min(int(r * base), int(c["soc"]["max_cycles"]))
+
+
 def judge_sim(best: dict, new: dict) -> tuple[bool, str]:
     """Luật Sim: không loại coverage nào của DUT được giảm; nhận khi số bin functional tăng, hoặc (đã đủ mọi bin) khi
     line/toggle/branch tăng. checked chỉ để báo cáo."""
@@ -677,7 +686,9 @@ main() must stay and run before the line that prints "{done}". Do not print thei
 line must still appear: {result_rule}. Add new checks with the same report(name, ok, info) helper and NEW names; a new
 check that prints FAIL fails the round, so compute every expected value exactly (by hand or from the C semantics).
 Limits: the firmware ({fw_bytes} bytes now) must fit in the {rom_kib} KiB ROM, use the {sram_kib} KiB SRAM (stack
-included), and print "{done}" within {max_cycles} cycles (now {cycles}). The CPU is {cpu} ({cpu_variant}); the compiler
+included), and print "{done}" within {cycle_limit} cycles (now {cycles}). The gate-level simulations of the FPGA and
+ASIC netlists run this firmware at only a few thousand cycles per second, so keep it short: do not add checks that wait
+for the bus timeout (an access to an unmapped address stalls the CPU for about 1 million cycles) or long delay loops. The CPU is {cpu} ({cpu_variant}); the compiler
 flags already match it: do not use inline assembly for instructions this CPU does not implement.
 Gate: the SoC is regenerated with your firmware (LiteX + GCC), then Verilator lint + build, and the UART testbench must
 print every required line and RESULT: PASS.
@@ -765,6 +776,7 @@ def build_prompt(step: str, prj: Project, params: dict) -> str:
                     "cpu_variant": soc.get("cpu_variant") or "default variant", "fw": f"soc/{soc['firmware']}",
                     "fw_keep": ", ".join(f"{n}()" for n in c["agent"]["fw_keep"]) or "(none declared)",
                     "fw_bytes": gen.get("fw_bytes", "?"), "cycles": params.get("cycles", "?"),
+                    "cycle_limit": fw_cycle_limit(c, params) or soc["max_cycles"],
                     "knob_text": kt, "knob_gate": kg})
         if step == "asic":
             text = text.replace("Allowed file: asic/config.mk", "Allowed files: asic/config.mk") \
@@ -1113,6 +1125,14 @@ def main() -> None:
             regen = soc and (step == "sim" or KNOBS in kept)
             m = measure(R, step, cand, step_cfg, prj, params, name, regen)
             rnd["measure"] = m
+            lim = fw_cycle_limit(prj.cfg, params) if step == "sim" else None
+            cyc = _int(m["sub"].get("sim_run", {}).get("cycles"))
+            if m["ok"] and lim and cyc and cyc > lim:      # firmware dài: GLS FPGA/ASIC chậm theo
+                m["ok"], m["failed_at"] = False, "sim_run"
+                m["sub"]["sim_run"]["log_tail"] = (
+                    f"firmware too long: {cyc} cycles > limit {lim} (agent.fw_cycles_ratio x baseline "
+                    f"{params.get('cycles')}); remove bus-timeout waits and long loops\n"
+                    + m["sub"]["sim_run"].get("log_tail", ""))
             if not m["ok"]:
                 rnd["verdict"] = f"gate failed at {m['failed_at']}"
                 tail = m["sub"].get(m["failed_at"], {}).get("log_tail", "")
