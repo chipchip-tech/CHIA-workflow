@@ -20,7 +20,7 @@ chế độ SPI (CMD0, CMD8, ACMD41, CMD58, CMD16), đọc ảnh bằng CMD17 t�
 SRAM rồi nhảy tới; lỗi in `BOOT FAIL <bước>` (mã ở `flow/README.md`). Lý do đổi: đổi firmware trên board chỉ cần ghi
 lại thẻ (`scripts/sdcard_write.sh`) và bấm RESET, không build lại bitstream hay `.mcs`. Flash của board chỉ còn giữ
 bitstream. Testbench có model thẻ SD (`rtl/litex_soc_sdcard.init`). Đoạn dưới là cách boot cũ từ SPI flash (04/12 đến
-09/12/2026, REPORT.md mục 1–13 đo với cách này).
+09/12/2026; số đo của cách này còn trong lịch sử git của REPORT.md).
 
 Boot (`soc.boot: spiflash`, từ 04/12/2026): boot ROM đọc ảnh ở offset 0 của flash (word 0 magic `CHIA`, word 1 số
 byte, rồi `fw.bin`), chép vào đầu SRAM rồi nhảy tới đó; sai magic hoặc ảnh lớn hơn SRAM thì in `BOOT FAIL` và đứng.
@@ -148,7 +148,7 @@ Báo cáo số liệu cho slide: `REPORT.md`.
   cứng 0, và 2 331 240 chu kỳ vượt giới hạn), sim-r2 nhận (line 801 → 828, branch 657 → 746, 1 853 944 chu kỳ, firmware
   2 448 byte). fpga-r1 nhận (WNS 0,652 → 0,725 ns, P động SAIF −0,7 %, LUT +2,3 %), fpga-r2 loại theo luật đổi chác (WNS
   −0,8 % chu kỳ); mỗi vòng FPGA khoảng 16 phút, GLS PASS. asic-r1/r2 nhận (`CORE_UTILIZATION` 40 → 55 → 65,
-  `CTS_BUF_LIST` buffer nhỏ): die −38,4 %, cell −1,5 %, công suất +3,0 %, STA tt + OCV setup 0,183 ns. `REPORT.md` mục 14.
+  `CTS_BUF_LIST` buffer nhỏ): die −38,4 %, cell −1,5 %, công suất +3,0 %, STA tt + OCV setup 0,183 ns. `REPORT.md` mục 4–6.
 - 10/12/2026 09:48, **baseline boot thẻ SD chạy thật** (`baseline-20261210-094859`, `KẾT QUẢ: OK`, 55,3 phút): firmware
   1 432 byte, ảnh 1 440 byte, boot ROM 848 byte; Sim PASS 1 366 582 chu kỳ (line 801/906, branch 657/804); FPGA LUT
   1 527, FF 1 377, WNS 0,652 / WHS 0,094 ns, P động SAIF 21,222 mW, GLS PASS (cả bước FPGA 84,6 s); ASIC cell 738 971
@@ -180,13 +180,13 @@ Báo cáo số liệu cho slide: `REPORT.md`.
   365 830; chênh lệch chủ yếu do khởi động thẻ ở 400 kHz, 2 lần boot). Không thẻ, sai magic, ảnh quá lớn ra `BOOT
   FAIL 2/9/A`; khởi động ở 12,5 MHz bị model thẻ báo FAIL; `tb_board.v` + vỏ SD trên RTL (Verilator) PASS;
   `scripts/sdcard_write.sh` thử trên loop device. `max_cycles` 2 → 4 triệu. Phải chạy lại baseline, agent, board; số
-  của REPORT.md mục 1–13 là của cách boot SPI flash.
+  của REPORT.md trước 10/12/2026 là của cách boot SPI flash (REPORT.md giờ chỉ còn bản boot thẻ SD).
 
 - 09/12/2026 19:19, agent `--rounds 2` trên baseline 08/12 (`agent-20261209-191904`): **`KẾT QUẢ: OK`**, 106,9 phút,
   36 task, **không có vòng r0** (bản sửa `hw_sha` chạy đúng). sim-r1 loại (treo 2 triệu chu kỳ ở phép kiểm ngắt MSIP,
   RTL nối `softwareInterrupt` cứng 0), sim-r2 nhận (line 853 → 874, branch 664 → 775). fpga-r1 loại (P động +1,4 %),
   fpga-r2 loại theo luật đổi chác (WNS 0,874 → 1,277 ns nhưng P động +1,1 %). asic-r1/r2 nhận (`CORE_UTILIZATION`
-  40 → 55 → 65: die −38,4 %, cell −1,6 %, công suất +1,8 %, STA tt + OCV setup 0,905 ns). Số liệu: `REPORT.md` mục 13.
+  40 → 55 → 65: die −38,4 %, cell −1,6 %, công suất +1,8 %, STA tt + OCV setup 0,905 ns). Số liệu: `REPORT.md` bản trước 10/12 (lịch sử git) mục 13.
 - 09/12/2026 13:51, chạy lại `board` sau khi `build.tcl` của kit được dùng chung cho project RTL (`board-20261209-135137`):
   `KẾT QUẢ: OK`, 84 s, trùng từng số lần 13:10. Nạp flash lại (20 s) và `board_uart.py`: PASS, cùng các dòng UART như dưới.
 - 09/12/2026 13:10, **board thật chạy PASS**. `board` (`board-20261209-131004`): `KẾT QUẢ: OK`, số trùng lần 06/12 (LUT
@@ -206,7 +206,7 @@ Báo cáo số liệu cho slide: `REPORT.md`.
   trễ cây clock đích, dễ ra vi phạm hold giả. Chưa nạp board.
 - 06/12/2026 11:34, baseline sau phần A của board (`baseline-20261206-113426`): **`KẾT QUẢ: OK`**, 44,8 phút. Sim PASS
   357 846 chu kỳ, FPGA WNS 0,874 ns, P động SAIF 16,486 mW, ASIC STA tt 1,952 / tt + OCV 1,171 ns, DRC/LVS sạch, GLS
-  PASS. Bảng so với 05/12: `REPORT.md` mục 10.
+  PASS. Bảng so với 05/12: `REPORT.md` bản trước 10/12 (lịch sử git) mục 10.
 - 06/12/2026, chuẩn bị board (thử trong sandbox, **chưa chạy trên cluster**; ROM và bộ chia SCK đổi nên phải chạy lại
   baseline, số cũ không so trực tiếp): boot ROM đọc bỏ một word, ảnh firmware ở 4 MiB (`flash_offset`), SCK 25 → 12,5 MHz,
   `max_cycles` 1 → 2 triệu, `fail_patterns` thêm `BOOT FA`, chờ UART RX tối đa 4 triệu vòng (trước 5 000). Sim PASS 365 830

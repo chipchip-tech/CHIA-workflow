@@ -25,7 +25,7 @@ trên ổ USB, không dùng Chipyard với `CHIA_NO_CHIPYARD=1`, không `git pus
 | `flow/` + `projects/demo-alu` | Chạy thật baseline, agent, board (chi tiết `flow/CLAUDE.md`, `projects/demo-alu/CLAUDE.md`) |
 | Chế độ `--no-chipyard` (khối `sim` chạy `chia-litex`) + `~/tools` trên ổ USB | Chạy thật 08/12/2026: `blocks_smoke.py` OK, baseline `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS `KẾT QUẢ: OK`, số trùng bản Chipyard (`docs/head-bazzite.md`) |
 | `litex-soc-mini` trên board Arty A7-100T (Rev E) | Chạy thật 09/12/2026: lệnh `board`, nạp flash từ host, `board_uart.py` PASS (`projects/litex-soc-mini/README.md`, nhánh `demo`; máy cắm board: `docs/head-bazzite.md`) |
-| Boot từ thẻ SD (`soc.boot: sdcard`, Pmod MicroSD ở JD, `scripts/sdcard_write.sh`) | Chạy thật 10/12/2026: baseline, `board` `KẾT QUẢ: OK`, board thật boot từ thẻ PASS, agent `--rounds 2` OK (`projects/litex-soc-mini/README.md`, `REPORT.md` mục 14) |
+| Boot từ thẻ SD (`soc.boot: sdcard`, Pmod MicroSD ở JD, `scripts/sdcard_write.sh`) | Chạy thật 10/12/2026: baseline, `board` `KẾT QUẢ: OK`, board thật boot từ thẻ PASS, agent `--rounds 2` OK (`projects/litex-soc-mini/README.md`, `REPORT.md` mục 4–6) |
 | Flow `fpga/` của Chipyard (Arty, Rocket) | Chạy thật 14/11/2026 (`docs/cluster-blocks.md` mục 4); cần board file Digilent và `--net=host` |
 | `scripts/setup-sky130-corners.sh` | Chưa chạy (sandbox không tải được PDK); cú pháp ciel 3.3.0 đã đối chiếu |
 | Nhiều máy: `cluster-lan.yaml`, `prepare-remote-worker.sh`, `check-remote-worker.sh`, Tailscale | Chưa chạy |
