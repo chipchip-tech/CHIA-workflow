@@ -123,7 +123,18 @@ def fpga_build(run_dir: str, cfg: dict, timeout_s: int = 3600, power_cycles: int
         # Mô phỏng netlist trong power_saif.tcl tự dừng sau sim.gls_timeout_s; chừa thêm 15 phút cho mở checkpoint,
         # biên dịch xsim và report_power.
         # Có ảnh tải công suất (SoC LiteX) thì xsim chạy 2 lần (GLS + SAIF), mỗi lần tối đa gls_timeout_s.
-        ptime = max(timeout_s, 2 * int(cfg["sim"].get("gls_timeout_s", 600)) + 900)
+        gto = int(cfg["sim"].get("gls_timeout_s", 600))
+        ptime = max(timeout_s, 2 * gto + 900)
+        # sim_cfg.tcl do flow sinh lúc chép nguồn; agent dùng lại cây baseline nên giá trị có thể cũ (10/12/2026:
+        # litex-soc-mini nâng gls_timeout_s lên 1800 sau baseline, xsim vẫn dừng ở 600 s). Ghi lại theo cfg hiện hành.
+        scfg = os.path.join(fpga, "sim_cfg.tcl")
+        if os.path.isfile(scfg):
+            txt = open(scfg).read()
+            new = re.sub(r"^set sim_timeout .*$", f"set sim_timeout {gto}", txt, flags=re.M)
+            if new == txt and "sim_timeout" not in txt:
+                new = txt.rstrip("\n") + f"\nset sim_timeout {gto}\n"
+            if new != txt:
+                open(scfg, "w").write(new)
         prc, pout, psec = sh(f"vivado -mode batch -nojournal -log out/power.log -source power_saif.tcl "
                              f"-tclargs {period} {power_cycles}", fpga, timeout=ptime)
         p = power(rep("power_saif.rpt"), f.get("power_instance"))
