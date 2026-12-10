@@ -130,8 +130,8 @@ Project SoC (bước gen) dùng cùng lệnh, phạm vi sửa khác:
 - **Sim**: Claude sửa firmware `soc/fw/*.c|h`. Các hàm trong `agent.fw_keep` phải giữ nguyên thân, lời gọi
   `report(...)` của chúng phải còn trong `main()` và chạy trước dòng `soc.done`; được thêm phép kiểm mới. Mỗi vòng chạy
   lại gen (biên dịch firmware, nạp ROM) rồi Sim. Luật nhận: line/branch coverage của toàn SoC tăng. Context có
-  `generated/csr.h|soc.h|mem.h` và `uncovered.txt` (điểm line/branch chưa phủ theo file). Gate thêm (10/12/2026, chưa
-  chạy trên cluster): firmware phải in `soc.done` trong `agent.fw_cycles_ratio` (mặc định 1,5) × số chu kỳ của baseline,
+  `generated/csr.h|soc.h|mem.h` và `uncovered.txt` (điểm line/branch chưa phủ theo file). Gate thêm (10/12/2026, chạy
+  thật với litex-soc-mini): firmware phải in `soc.done` trong `agent.fw_cycles_ratio` (mặc định 1,5) × số chu kỳ của baseline,
   không quá `soc.max_cycles`; quá thì vòng hỏng gate ở `sim_run`. Lý do: GLS netlist FPGA/ASIC chạy chính firmware này
   (xsim khoảng 3 500 chu kỳ/s); prompt cũng cấm phép kiểm chờ bus timeout (1 triệu chu kỳ) và vòng lặp chờ dài.
 - **FPGA / ASIC**: `build.tcl` / `config.mk` như khối RTL, cộng thêm `soc/knobs.json` nếu project khai báo
