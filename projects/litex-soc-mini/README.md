@@ -143,6 +143,12 @@ Báo cáo số liệu cho slide: `REPORT.md`.
   1 432 byte, ảnh 1 440 byte, boot ROM 848 byte; Sim PASS 1 366 582 chu kỳ (line 801/906, branch 657/804); FPGA LUT
   1 527, FF 1 377, WNS 0,652 / WHS 0,094 ns, P động SAIF 21,222 mW, GLS PASS (cả bước FPGA 84,6 s); ASIC cell 738 971
   µm², die 1 759 540 µm², util 42,23 %, setup tt 1,38 / tt + OCV 0,806 ns, P 37,269 mW, DRC/LVS/GLS đạt; LVS 30,4 phút.
+- 10/12/2026 11:44, agent `agent-20261210-114412` (`KẾT QUẢ: OK`, 129,7 phút): sim-r1, sim-r2 nhận (line 801 → 828,
+  branch 657 → 757; firmware thêm alu/subword/csr/trap/periph/spi/irq/buserr, `buserr` chờ bus timeout 1 triệu chu kỳ);
+  fpga-r1, fpga-r2 loại vì GLS FPGA lại dừng ở 600 s dù `project.yaml` đã 1800: `fpga/sim_cfg.tcl` do flow sinh lúc
+  baseline (600) và agent dùng lại cây baseline. Đã sửa: task FPGA ghi lại `sim_timeout` theo cfg hiện hành trước khi
+  chạy xsim. asic-r1/r2 nhận (`CORE_UTILIZATION` 40 → 55 → 65: die −38,4 %, cell −1,5 %, công suất +5,0 % so với
+  baseline, STA tt + OCV setup 0,487 ns). FPGA chưa có số agent; phải chạy lại agent.
 - 10/12/2026 10:46, agent `agent-20261210-104641`: cả 2 vòng FPGA hỏng, GLS FPGA (xsim trên netlist) hết 600 s sau dòng
   `irq test: ok` của lần boot thứ hai mà testbench không in `RESULT: FAIL timeout` (max_cycles 4 triệu). Xem file của lần
   chạy: không treo, chỉ chậm. Firmware agent (sim-r2, thêm csr/spi/mcsr/swirq test) cần 3 370 483 chu kỳ (Sim RTL PASS),
