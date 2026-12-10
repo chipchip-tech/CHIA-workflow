@@ -38,6 +38,10 @@ sim:
   # "BOOT FA" (06/12/2026): boot ROM hỏng ở lần boot đầu mà lần reset giữa chừng cứu lại thì vẫn phải FAIL. Testbench
   # reset SoC ngay sau ký tự thứ 8 nên log chỉ còn "\nBOOT FA" (thử trong sandbox: vỏ board bỏ lần đọc bỏ của boot ROM).
   fail_patterns: ["test: FAIL", "BOOT FA"]
+  # 10/12/2026 (boot thẻ SD): 600 → 1800 s. xsim trên netlist FPGA chạy khoảng 3 500 chu kỳ/s (agent-20261210-104641:
+  # SAIF 1 366 584 chu kỳ hết 391 s); firmware agent cần 3 370 483 chu kỳ (Sim RTL PASS) nên GLS hết 600 s ở giữa, sau
+  # `irq test: ok`. max_cycles 4 triệu cần khoảng 1 150 s. Agent không so khoá *timeout_s với baseline.
+  gls_timeout_s: 1800
 fpga:
   part: xc7a100tcsg324-1
   board: Arty A7-100T (out-of-context)
