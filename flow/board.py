@@ -110,7 +110,7 @@ def prepare_rtl(prj: Project, run_dir: Path, board: str, variant: str) -> Path:
     bd = run_dir / "board"
     bd.mkdir()
     kit = KIT / "soc" / "board" / board
-    for name in ("build.tcl", "program_jtag.tcl", "program_flash.tcl"):
+    for name in ("build.tcl", "program_jtag.tcl", "program_flash.tcl", "erase_flash.tcl"):
         (bd / name).write_text((kit / name).read_text())
     src = prj.dir / str(cfg["fpga"]["board_dir"]) / board
     for f in src.iterdir():
@@ -188,11 +188,16 @@ def main() -> None:
             report["stopped_at"] = "board"
         else:
             cd = f"cd {run_dir / 'board'} && vivado -mode batch -nojournal -source"
-            if not is_soc:
-                print(f"{tag} nạp nhanh (JTAG, mất khi tắt nguồn): {cd} program_jtag.tcl -tclargs out/fpga_top.bit",
+            # Boot spiflash: firmware nằm trong flash nên phải nạp flash. Còn lại (RTL, boot thẻ SD): mặc định JTAG, mất
+            # khi tắt nguồn (10/12/2026, người dùng chốt); flash chỉ khi muốn board tự chạy lúc bật nguồn.
+            if not is_soc or cfg["soc"]["boot"] != "spiflash":
+                print(f"{tag} nạp (JTAG, mất khi tắt nguồn): {cd} program_jtag.tcl -tclargs out/fpga_top.bit",
                       flush=True)
-            print(f"{tag} nạp{' lâu dài (SPI flash)' if not is_soc else ''}: {cd} program_flash.tcl "
-                  "-tclargs out/fpga_top.mcs", flush=True)
+                print(f"{tag} tuỳ chọn, nạp lâu dài vào SPI flash: {cd} program_flash.tcl -tclargs out/fpga_top.mcs; "
+                      f"xoá flash: {cd} erase_flash.tcl", flush=True)
+            else:
+                print(f"{tag} nạp (SPI flash, có firmware): {cd} program_flash.tcl -tclargs out/fpga_top.mcs",
+                      flush=True)
             if is_soc and cfg["soc"]["boot"] == "sdcard":
                 print(f"{tag} ghi firmware lên thẻ SD (máy có đầu đọc thẻ): scripts/sdcard_write.sh "
                       f"{run_dir / 'board' / 'sdcard.bin'} /dev/sdX {int(cfg['soc']['sd_sector'])}", flush=True)
