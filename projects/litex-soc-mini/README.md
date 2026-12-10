@@ -129,7 +129,9 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 ## Việc tiếp theo
 
 - **Chạy lại agent `--rounds 2` với boot thẻ SD**: lần `agent-20261210-114412` loại cả 2 vòng FPGA vì GLS dừng ở 600 s
-  (`fpga/sim_cfg.tcl` giữ giá trị lúc baseline, đã sửa ở `flow/tasks_fpga.py` 10/12/2026, chưa chạy lại). Baseline,
+  (`fpga/sim_cfg.tcl` giữ giá trị lúc baseline, đã sửa ở `flow/tasks_fpga.py` 10/12/2026). Lần chạy lại sau đó người
+  dùng dừng giữa chừng vì vòng FPGA quá lâu (firmware agent 3,37 triệu chu kỳ, GLS xsim khoảng 16 phút mỗi lần); thêm
+  gate `agent.fw_cycles_ratio` 1,5 (giới hạn 2 049 873 chu kỳ) và cấm chờ bus timeout, chưa chạy lại. Baseline,
   board, ghi thẻ và board thật đã xong (Trạng thái).
 - Thẻ microSD dùng cho board: định dạng thường (FAT/exFAT, phân vùng đầu từ sector 2048). Thẻ từng ghi ảnh boot thô cho
   board nhúng có thể có phân vùng đầu bắt đầu ở sector 34: `sdcard_write.sh` từ chối vì chồng lên sector 64..66. Sửa

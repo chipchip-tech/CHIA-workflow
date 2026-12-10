@@ -147,6 +147,10 @@ DEFAULTS = {
         # Project SoC (soc.framework): agent Sim sửa firmware soc/<firmware>/*.c|h; các hàm dưới đây trong main.c phải
         # giữ nguyên (phép kiểm bắt buộc), cùng lời gọi report(...) của chúng trong main() trước dòng soc.done.
         "fw_keep": [],
+        # Project SoC: vòng Sim chỉ nhận firmware in soc.done trong tối đa fw_cycles_ratio x số chu kỳ của baseline
+        # (0: tắt, chỉ còn soc.max_cycles). GLS netlist FPGA/ASIC chạy chính firmware này, xsim khoảng 3 500 chu kỳ/s, nên
+        # firmware dài làm vòng FPGA/ASIC chậm theo (10/12/2026: phép kiểm chờ bus timeout 1 triệu chu kỳ).
+        "fw_cycles_ratio": 1.5,
         # Project SoC: khoá của mục soc agent FPGA/ASIC được đổi (qua soc/knobs.json) -> danh sách giá trị cho phép,
         # ví dụ {cpu_variant: [minimal, lite]}. Đổi khoá thì gen + Sim chạy lại làm gate trước bước đó. Trống: không đổi.
         "soc_knobs": {},
@@ -360,6 +364,8 @@ class Project:
             err.append("bước gen cần soc.framework (litex)")
         if not soc and (c["agent"]["soc_knobs"] or c["agent"]["fw_keep"]):
             err.append("agent.soc_knobs / agent.fw_keep chỉ dành cho project SoC (soc.framework)")
+        if c["agent"]["fw_cycles_ratio"] != 0 and c["agent"]["fw_cycles_ratio"] < 1:
+            err.append("agent.fw_cycles_ratio: 0 (tắt) hoặc >= 1")
         t = c["agent"]["tradeoff"]
         if t["ratio"] < 0 or not 0 <= t["max_loss_pct"] <= 50:
             err.append("agent.tradeoff: ratio >= 0 (0 = tắt), 0 <= max_loss_pct <= 50")
