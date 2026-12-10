@@ -128,11 +128,6 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Việc tiếp theo
 
-- **Chạy lại agent `--rounds 2` với boot thẻ SD**: lần `agent-20261210-114412` loại cả 2 vòng FPGA vì GLS dừng ở 600 s
-  (`fpga/sim_cfg.tcl` giữ giá trị lúc baseline, đã sửa ở `flow/tasks_fpga.py` 10/12/2026). Lần chạy lại sau đó người
-  dùng dừng giữa chừng vì vòng FPGA quá lâu (firmware agent 3,37 triệu chu kỳ, GLS xsim khoảng 16 phút mỗi lần); thêm
-  gate `agent.fw_cycles_ratio` 1,5 (giới hạn 2 049 873 chu kỳ) và cấm chờ bus timeout, chưa chạy lại. Baseline,
-  board, ghi thẻ và board thật đã xong (Trạng thái).
 - Thẻ microSD dùng cho board: định dạng thường (FAT/exFAT, phân vùng đầu từ sector 2048). Thẻ từng ghi ảnh boot thô cho
   board nhúng có thể có phân vùng đầu bắt đầu ở sector 34: `sdcard_write.sh` từ chối vì chồng lên sector 64..66. Sửa
   (xoá sạch thẻ): `sudo wipefs -a /dev/sdX`, `echo 'start=2048, type=c' | sudo sfdisk /dev/sdX`,
@@ -145,6 +140,12 @@ Báo cáo số liệu cho slide: `REPORT.md`.
 
 ## Trạng thái
 
+- 10/12/2026 17:04, **agent `--rounds 2` với boot thẻ SD chạy thật** (`agent-20261210-170434`, `KẾT QUẢ: OK`, 124,2
+  phút), lần đầu có gate `agent.fw_cycles_ratio` (giới hạn 2 049 873 chu kỳ). sim-r1 loại (`exc test: FAIL` do MSIP nối
+  cứng 0, và 2 331 240 chu kỳ vượt giới hạn), sim-r2 nhận (line 801 → 828, branch 657 → 746, 1 853 944 chu kỳ, firmware
+  2 448 byte). fpga-r1 nhận (WNS 0,652 → 0,725 ns, P động SAIF −0,7 %, LUT +2,3 %), fpga-r2 loại theo luật đổi chác (WNS
+  −0,8 % chu kỳ); mỗi vòng FPGA khoảng 16 phút, GLS PASS. asic-r1/r2 nhận (`CORE_UTILIZATION` 40 → 55 → 65,
+  `CTS_BUF_LIST` buffer nhỏ): die −38,4 %, cell −1,5 %, công suất +3,0 %, STA tt + OCV setup 0,183 ns. `REPORT.md` mục 14.
 - 10/12/2026 09:48, **baseline boot thẻ SD chạy thật** (`baseline-20261210-094859`, `KẾT QUẢ: OK`, 55,3 phút): firmware
   1 432 byte, ảnh 1 440 byte, boot ROM 848 byte; Sim PASS 1 366 582 chu kỳ (line 801/906, branch 657/804); FPGA LUT
   1 527, FF 1 377, WNS 0,652 / WHS 0,094 ns, P động SAIF 21,222 mW, GLS PASS (cả bước FPGA 84,6 s); ASIC cell 738 971

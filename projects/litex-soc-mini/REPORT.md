@@ -399,3 +399,90 @@ setup lẫn hold, GLS ASIC PASS cả 6 kiểu giá trị đầu, chạy firmware
 Ảnh cho slide: layout baseline ở `baseline-20261208-204854/asic/layout.png`, layout bản tốt nhất ở
 `agent-20261209-191904/asic-r2/asic/layout.png`, trang tổng hợp `agent-20261209-191904/status.html` (đều trên máy head,
 thư mục `~/chia_demo/litex-soc-mini/`).
+
+## 14. Boot từ thẻ SD: baseline, board, agent (10/12/2026)
+
+Từ 09/12/2026 SoC bỏ SPI flash, boot ROM đọc firmware từ thẻ microSD ở chế độ SPI (`soc.boot: sdcard`). Kiến trúc và
+trình tự boot: README project mục Cấu hình. Các số dưới đây không so trực tiếp được với mục 1–13 (SoC khác: SPIMaster
+thay LiteSPI, boot ROM khác, firmware boot qua thẻ).
+
+**Trình tự boot.** Reset → boot ROM ở `0x0` (848 byte) → khởi động thẻ ở 400 kHz (80 xung, CMD0, CMD8, CMD55 + ACMD41,
+CMD58, CMD16) → SCK 12,5 MHz, CMD17 đọc từng sector từ sector 64 → kiểm magic `CHIA` và kích thước → chép vào SRAM 4 KiB
+→ nhảy tới `0x10000000`. Lỗi ở bước nào in `BOOT FAIL <mã>`. Đổi firmware trên board chỉ cần ghi lại thẻ và bấm RESET.
+
+**Baseline** `baseline-20261210-094859`, **`KẾT QUẢ: OK`**, 55,3 phút.
+
+| Bước | Số |
+|---|---|
+| Gen | firmware 1 432 byte, ảnh trên thẻ 1 440 byte (3 sector), boot ROM 848 byte |
+| Sim | PASS sau 1 366 582 chu kỳ (flash: 357 846; phần lớn chênh lệch do khởi động thẻ ở 400 kHz, boot 2 lần); line 801/906, branch 657/804 |
+| FPGA (ooc) | LUT 1 527, FF 1 377, WNS 0,652 / WHS 0,094 ns, P động SAIF 21,222 mW, GLS PASS |
+| ASIC | cell 738 971 µm², die 1 759 540 µm², util 42,23 %, setup tt 1,38 / tt + OCV 0,806 ns, hold OCV 0,101 ns, P 37,269 mW; DRC, antenna 0, LVS khớp (30,4 phút), GLS PASS 6/6 |
+
+**Board** `board-20261210-135727`, **`KẾT QUẢ: OK`**: LUT 1 507, FF 1 404, WNS 1,366 / WHS 0,024 ns, slack chân SPI thẻ ra
+2,103 / vào 3,159 ns, bitstream 606 147 byte, `.mcs` chỉ có bitstream, GLS vỏ board (model thẻ SD) PASS. **Board thật
+PASS**: Arty A7-100T Rev E + Pmod MicroSD ở cổng JD, thẻ microSD 8 GB ghi ảnh ở sector 64 bằng `scripts/sdcard_write.sh`;
+bấm RESET, UART in đủ `cpu`, `sram`, `timer`, `uart_rx test: ok` và `CHIA FW DONE`.
+
+**Agent** `agent-20261210-170434`, `--rounds 2`, **`KẾT QUẢ: OK`**, 124,2 phút, 36 task, tối đa 5 cùng lúc, Claude opus.
+Lần đầu chạy với gate mới `agent.fw_cycles_ratio` (firmware ≤ 1,5 × chu kỳ baseline = 2 049 873). Hai lần chạy trước
+cùng ngày bị loại cả 2 vòng FPGA vì GLS xsim quá giờ (firmware 3,37 triệu chu kỳ do phép kiểm chờ bus timeout); xem mục
+Bài học dưới.
+
+*Sim*
+
+| Vòng | Agent sửa | Line | Branch | Chu kỳ | Firmware | Kết quả |
+|---|---|---|---|---|---|---|
+| baseline | | 801 | 657 | 1 366 582 | 1 432 B | |
+| sim-r1 | thêm kiểm `csr`, `exc` (ecall, ngắt phần mềm, ngắt timer), `alu`, `periph`, `spi` | 828 | 749 | 2 331 240 | 2 672 B | loại |
+| sim-r2 | bỏ ngắt phần mềm, gộp còn `csr` và `periph`, rút gọn để vừa 5 sector | 828 | 746 | 1 853 944 | 2 448 B | nhận |
+
+Tổng: line 801 → 828 (+3,4 %), branch 657 → 746 (+13,5 %). sim-r1 hỏng 2 chỗ: `exc test: FAIL` (ngắt phần mềm MSIP
+không bao giờ tới vì RTL nối cứng 0, như lần 09/12) và vượt giới hạn chu kỳ. Vòng sau agent tự tìm ra cả hai, còn tính
+được mỗi sector 512 byte tốn khoảng 113 000 chu kỳ đọc thẻ (boot 2 lần), nên cắt firmware xuống 5 sector.
+
+*FPGA*
+
+| Vòng | Agent sửa | LUT | FF | WNS / WHS (ns) | Fmax ước (MHz) | P động SAIF (mW) | Kết quả |
+|---|---|---|---|---|---|---|---|
+| baseline | | 1 527 | 1 377 | 0,652 / 0,094 | 107,0 | 21,222 | |
+| fpga-r1 | `power_opt_design`, directive `Explore` cho opt/place/route, `phys_opt_design -directive AggressiveExplore` sau place và route | 1 562 | 1 377 | 0,725 / 0,038 | 107,8 | 21,066 (−0,7 %) | nhận |
+| fpga-r2 | thêm `synth_design -directive PowerOptimized_high`, `opt_design -directive ExploreWithRemap` | 1 513 | 1 377 | 0,648 / 0,038 | 106,9 | 20,874 (−0,9 %) | loại (đổi chác không đủ) |
+
+fpga-r1 tốt hơn cả WNS lẫn công suất, LUT +2,3 %. fpga-r2 giảm LUT+FF 1,7 % và công suất thêm 0,9 % nhưng WNS mất
+0,8 % chu kỳ; luật đổi chác cần lợi ≥ 5 lần hại nên loại. Mỗi vòng FPGA đo khoảng 16 phút: impl 83–87 s, SAIF + GLS xsim
+867–884 s.
+
+*ASIC*
+
+| Vòng | Agent sửa | Cell (µm²) | Die (µm²) | Util | Buffer clock | Setup tt / OCV (ns) | Hold OCV (ns) | P (mW) | Kết quả |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline | | 738 971 | 1 759 540 | 42,2 % | 563 | 1,380 / 0,806 | 0,101 | 37,27 | |
+| asic-r1 | `CORE_UTILIZATION` 40 → 55 | 732 878 | 1 280 330 | 57,7 % | 660 | 1,748 / 1,216 | 0,229 | 38,88 | nhận (đổi chác) |
+| asic-r2 | `CORE_UTILIZATION` 55 → 65, `CTS_BUF_LIST` = `clkbuf_4 clkbuf_8` | 727 903 | 1 083 690 | 67,7 % | 953 | 1,232 / 0,183 | 0,052 | 38,40 | nhận |
+
+So với baseline: die −38,4 % (1,76 → 1,08 mm²), cell −1,5 %, công suất +3,0 %. asic-r1 nhận theo luật đổi chác (die
+−27,2 % so với công suất +4,3 %). asic-r2 tốt hơn r1 ở cả die và công suất: buffer clock nhỏ hơn làm số buffer tăng 563 →
+953 nhưng công suất clock giảm. Đổi lại slack setup tt + OCV còn 0,183 ns (baseline 0,806). Mọi vòng qua đủ gate: DRC 0,
+antenna 0, LVS khớp, STA tt và tt + OCV đạt, GLS ASIC PASS 6/6 với firmware sim-r2.
+
+*Thời gian*
+
+| Việc | Thời gian |
+|---|---|
+| Claude, mỗi vòng | Sim 276 s và 138 s; FPGA 26 s và 35 s; ASIC 37 s và 43 s |
+| Đo một vòng Sim | 9 s |
+| Đo một vòng FPGA | khoảng 16 phút (impl 83–87 s, SAIF + GLS 867–884 s) |
+| Đo một vòng ASIC | 42 phút (r1) và 52 phút (r2); route 10 và 19 phút, LVS 26 phút, DRC 3 phút, GLS 2–3 phút |
+
+**Bài học từ hai lần chạy hỏng trước đó (cùng ngày).**
+1. `agent-20261210-104641` và `agent-20261210-114412`: firmware agent thêm phép kiểm `buserr` chờ bus timeout 1 triệu
+   chu kỳ, tổng 3,37 triệu chu kỳ. GLS FPGA chạy xsim trên netlist khoảng 3 500 chu kỳ/s, nên quá giới hạn 600 s. Nâng
+   `sim.gls_timeout_s` lên 1800 vẫn không ăn vì `fpga/sim_cfg.tcl` sinh lúc baseline giữ giá trị cũ; sửa để task FPGA
+   ghi lại theo cfg hiện hành.
+2. Lần chạy tiếp theo qua được nhưng mỗi vòng FPGA khoảng 40 phút; người dùng dừng giữa chừng. Thêm gate
+   `agent.fw_cycles_ratio` và dặn agent trong prompt không chờ bus timeout. Lần này firmware 1,85 triệu chu kỳ, mỗi vòng
+   FPGA khoảng 16 phút.
+
+Ảnh cho slide (máy head, `~/chia_demo/litex-soc-mini/`): layout `baseline-20261210-094859/asic/layout.png` và
+`agent-20261210-170434/asic-r2/asic/layout.png`, trang tổng hợp `agent-20261210-170434/status.html`.
