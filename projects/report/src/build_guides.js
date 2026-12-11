@@ -1252,6 +1252,271 @@ async function socDeck() {
   await H.save("4_SoC.pptx");
 }
 
+// ====================================================================================
+// Báo cáo tiếng Việt dạng slide (docs/BaoCao_CHIA.pptx): cluster, flow, vòng agent, ALU, ASCON, SoC.
+// Không đụng guides/. Số liệu như docs/BaoCao_CHIA.docx (các deck đã chốt + REPORT.md từng project). Build: ONLY=vi, OUT=docs.
+// ====================================================================================
+async function viDeck() {
+  const H = deck("Báo cáo · CHIA", "Flow thiết kế số có agent AI trên CHIA");
+  const pres = H.pres;
+  const FIGD = path.join(__dirname, "..", "docs", "fig") + "/";
+  const pic = (s, f, x, y, w, r) => { s.addImage({ path: f, x, y, w, h: w / r }); return y + w / r; };
+  const txt = (s, t, o) => s.addText(t, Object.assign({ fontFace: F, color: K.ink, margin: 0, isTextBox: true }, o));
+  const tb = (s, rows, o) => H.table(s, rows, Object.assign({ fs: 12 }, o));
+  H.cover("Báo cáo", "Flow thiết kế số có agent AI", "trên CHIA",
+    "Cluster CHIA, demo ALU và ASCON, SoC LiteX: cách chạy, input, output và kết quả đo", "cluster · flow · agent · ALU · ASCON · SoC");
+
+  { const s = H.slide("Mục tiêu và ba thiết kế");
+    H.para(s, "Chạy flow thiết kế số mã nguồn mở Sim → FPGA → ASIC trên CHIA, mỗi bước có gate. Agent AI (Claude) đề xuất thay đổi, CHIA đo lại trên công cụ thật rồi nhận hoặc loại.",
+      { x: 0.85, y: 1.35, w: 11.65, h: 0.75, fs: 15 });
+    tb(s, [["Thiết kế", "Mô tả", "Vai trò"],
+      ["ALU 8 bit, NoCG và CG", "8 phép, pipeline 2 tầng; clock enable (NoCG) và clock gating bằng ICG (CG)", "demo chính: Sim, FPGA, ASIC, agent, board"],
+      ["ASCON", "lõi Ascon-AEAD128 giải mã + kiểm tag, bus 32 bit, khoảng 5 500 cell", "flow dùng lại được: chỉ cần RTL, testbench, project.yaml"],
+      ["SoC LiteX (litex-soc-mini)", "VexRiscv, boot ROM 1 KiB, SRAM 4 KiB, firmware trên thẻ microSD", "cỡ SoC: bước gen, macro SRAM ở ASIC, board thật"]],
+      { x: 0.85, y: 2.25, w: 11.65, colW: [3.0, 5.0, 3.65], boldFirstCol: true, fs: 13 });
+    H.caption(s, "Số liệu đo thật trên một máy Bazzite (20 CPU, 23 GB RAM) và board Arty A7-100T. Vivado và OpenROAD tất định: chạy lại ra đúng từng số.", 0.85, 4.7, 11.65, 0.6);
+    H.msg(s, "Flow đi đủ RTL -> GDS và RTL -> bitstream với sign-off cơ bản, chưa phải sign-off để tape-out."); }
+
+  { const s = H.slide("CHIA, Ray và Docker");
+    H.bullets(s, ["CHIA: framework co-design phần cứng/phần mềm của UC Berkeley, có agent AI, chạy trên Ray.",
+      "Mỗi worker là một container Docker chứa đúng bộ công cụ của một bước: gọi là một khối.",
+      "Task là hàm Python đánh dấu resource cần dùng (ví dụ vivado); Ray chỉ giao task tới khối có resource đó.",
+      "Driver chạy trên máy thật (head): gửi task, đợi kết quả, xét gate, quyết định bước tiếp theo."],
+      { x: 0.85, y: 1.35, w: 5.6, h: 3.6, fs: 14 });
+    H.head(s, "Một task mô phỏng đi qua CHIA", 6.85, 1.35, 5.65);
+    tb(s, [["1", "Driver gọi task chạy mô phỏng, cần resource verilator_run"], ["2", "Ray gửi task tới khối verilator"],
+      ["3", "Container chạy binary trong thư mục chạy chung, ghi log vào đó"], ["4", "Kết quả (PASS/FAIL, số phép kiểm) về driver"],
+      ["5", "Driver xét gate; qua gate thì task sau mới chạy"]],
+      { x: 6.85, y: 1.7, w: 5.65, colW: [0.4, 5.25], noHeader: true, boldFirstCol: true, fs: 13 });
+    H.msg(s, "Bước sau chỉ bắt đầu khi bước trước qua gate."); }
+
+  { const s = H.slide("Cluster: head và sáu khối");
+    pic(s, FIGD + "cluster.png", 2.2, 1.3, 8.9, 1.763);
+    H.msg(s, "Công cụ nằm trên host và được mount vào khối; mọi khối đọc ghi chung một thư mục chạy."); }
+
+  { const s = H.slide("Sáu khối của cluster");
+    tb(s, [["Khối", "Image", "Công cụ", "Việc trong flow", "Bật bằng"],
+      ["sim", "chia-litex", "Verilator 5.020", "lint, build testbench, GLS netlist ASIC", "luôn bật"],
+      ["verilator", "chia-verilator-run", "chạy binary", "chạy testbench đã build", "luôn bật"],
+      ["vivado", "chia-chisel-build + Vivado mount", "Vivado 2025.1", "synth, P&R, SAIF, GLS FPGA, bitstream", "--fpga"],
+      ["asic", "chia-orfs (tự build)", "Yosys 0.68, OpenROAD, KLayout", "6 bước ORFS, DRC, LVS, STA", "--asic"],
+      ["litex", "chia-litex + ~/tools/litex", "LiteX 2026.08, GCC RISC-V 10.2", "sinh SoC, firmware, boot ROM", "--litex"],
+      ["claude", "chia-claude-code", "Claude Code (opus)", "agent đọc báo cáo, sửa file", "mặc định bật"]],
+      { x: 0.85, y: 1.35, w: 11.65, colW: [1.4, 3.0, 2.9, 3.0, 1.35], boldFirstCol: true, monoCols: [4], fs: 13 });
+    H.para(s, "Khối claude không có Verilator, Vivado hay ORFS: agent chỉ sửa file, không tự build hay chạy thử. Việc đo do CHIA làm ở các khối khác.",
+      { x: 0.85, y: 4.85, w: 11.65, h: 0.7, fs: 14 }); }
+
+  { const s = H.slide("Công cụ, thư mục chung, bật và tắt cluster");
+    H.bullets(s, ["~/tools trên host (OpenROAD-flow-scripts, Xilinx/2025.1, litex), mount đúng đường dẫn thật; sửa bằng editor trên host, không build lại image. ~/tools có thể nằm trên ổ ngoài.",
+      "WORK_DIR (~/chia_demo) mount ghi được vào mọi khối: binary, log, VCD, bitstream, GDS, file agent sửa.",
+      "Kết quả mỗi lần chạy: <WORK_DIR>/<nhóm>/<project>/<run_id>/.",
+      "Tên container chia-<khối>-<user>-0; container asic giới hạn RAM bằng ASIC_MEM (mặc định 12 GB)."],
+      { x: 0.85, y: 1.35, w: 11.65, h: 2.6, fs: 14 });
+    H.head(s, "Trong chia_env (Python 3.10.19, Ray 2.54.0, chialoops 2.0.1)", 0.85, 4.05, 11.65);
+    H.cmd(s, ["python scripts/chia-up-blocks.py --fpga --asic --litex          # bật đủ khối",
+      "chia job submit --working-dir . -- python blocks_smoke.py --clean   # kiểm các khối",
+      "python scripts/chia-up-blocks.py --down                             # tắt"], 0.85, 4.4, 11.65, 13); }
+
+  { const s = H.slide("Flow: Sim rồi FPGA và/hoặc ASIC");
+    pic(s, FIGD + "flow.png", 0.85, 1.3, 8.0, 2.318);
+    H.bullets(s, ["Sim luôn chạy trước, là gate cho mọi thay đổi.", "FPGA và ASIC cùng xuất phát từ Sim, không nối tiếp nhau.",
+      "Tối ưu cho FPGA thường không chuyển sang ASIC: ALU CG tốt hơn trên ASIC, kém hơn trên FPGA.",
+      "Thay đổi chỉ cho một nhánh phải tắt được bằng cấu hình.", "Kết quả gắn với hash nguồn phần cứng: đã đo thì không đo lại."],
+      { x: 9.1, y: 1.35, w: 3.4, h: 4.6, fs: 13 }); }
+
+  { const s = H.slide("Project khai báo gì");
+    H.hflow(s, [["RTL", "thiết kế"], ["Testbench", "tự kiểm"], ["project.yaml", "dut, clock, part, regex, mô tả agent"]], 1.35, 0.9, { w: 7.2, dark: [2] });
+    H.box(s, "flow/ tự sinh", "run_sim.sh, config.mk, SDC, build.tcl (out-of-context)", 8.4, 1.35, 4.1, 0.9);
+    H.head(s, "5 quy ước testbench", 0.85, 2.5, 6.2);
+    tb(s, [["1", "Tự in RESULT: PASS / FAIL, hoặc dòng riêng khớp regex"], ["2", "Chỉ đọc cổng DUT: testbench còn chạy trên netlist (GLS)"],
+      ["3", "Kiểu và hằng dùng chung trong file .svh / .vh riêng"], ["4", "Giữ reset ≥ 100 ns (GSR của netlist Xilinx)"],
+      ["5", "Một clock; SV mà Verilator 5.020 và Yosys 0.68 đọc được"]],
+      { x: 0.85, y: 2.85, w: 6.2, colW: [0.4, 5.8], noHeader: true, boldFirstCol: true, fs: 12 });
+    H.head(s, "Lệnh", 7.4, 2.5, 5.1);
+    H.cmd(s, ["python flow/new.py projects/<p> --top <mod> ...", "python flow/run.py projects/<p> baseline",
+      "python flow/run.py projects/<p> agent --rounds 2", "python flow/run.py projects/<p> board", "python flow/clean_runs.py --only <p>"], 7.4, 2.85, 5.1, 12);
+    H.caption(s, "Khoá gõ sai hoặc sai kiểu trong project.yaml bị báo lỗi trước khi gửi job.", 7.4, 4.25, 5.1, 0.6); }
+
+  { const s = H.slide("Input, output và gate của từng bước");
+    tb(s, [["Bước", "Input", "Output", "Gate"],
+      ["gen (SoC)", "project.yaml (CPU, ROM, SRAM, boot), firmware C", "Verilog SoC, file nạp ROM, ảnh firmware", "build được, firmware vừa SRAM"],
+      ["Sim", "RTL, testbench, functional coverage (tuỳ chọn)", "sim.log (RESULT), coverage line/toggle/branch, VCD, lint", "lint không lỗi, testbench PASS"],
+      ["FPGA", "RTL, part, clock, build.tcl", "netlist hoặc bitstream; timing, util, methodology, power SAIF; log GLS", "WNS, WHS ≥ 0; methodology 0 critical; GLS PASS"],
+      ["ASIC", "RTL, config.mk, SDC, sky130hd", "GDS, ảnh layout, báo cáo ORFS; DRC, LVS, STA, GLS", "router DRC 0, antenna 0, DRC KLayout 0, LVS khớp, STA ≥ 0, GLS PASS"]],
+      { x: 0.85, y: 1.35, w: 11.65, colW: [1.4, 3.4, 3.9, 2.95], boldFirstCol: true, fs: 12 });
+    H.bullets(s, ["FPGA: chạy chính testbench Sim trên netlist sau route bằng xsim, vừa là GLS vừa ghi SAIF; Vivado tính công suất động từ SAIF.",
+      "ASIC: 6 task synth → finish lần lượt; sau đó DRC ‖ LVS ‖ STA (SPEF; tt, tt + OCV ±10 %) ‖ GLS chạy song song. GLS chạy 5 kiểu giá trị đầu để bắt flop thiếu reset.",
+      "Baseline: timing, methodology FPGA chưa đạt chỉ là cảnh báo; ở vòng agent là gate."],
+      { x: 0.85, y: 4.2, w: 11.65, h: 1.9, fs: 13 }); }
+
+  { const s = H.slide("Theo dõi lần chạy: trang status");
+    pic(s, IMG + "status_nocg_baseline.png", 0.85, 1.35, 7.0, 1.778);
+    H.caption(s, "Baseline chỉ có Sim, ALU NoCG.", 0.85, 5.35, 7.0);
+    H.bullets(s, ["flow/run.py gửi job rồi mở status.html; trang tự làm mới.", "Thấy bước đang chạy, gate đã qua, timeline task theo khối, bảng số.",
+      "Mọi số ghi vào results/baseline.json hoặc agent.json; vòng agent có thêm compare.md."], { x: 8.2, y: 1.35, w: 4.3, h: 4.0, fs: 14 }); }
+
+  { const s = H.slide("Vòng agent");
+    pic(s, FIGD + "agent_loop.png", 0.85, 1.3, 11.65, 4.036);
+    H.head(s, "Agent nhận và ghi lại", 0.85, 4.35, 11.65);
+    tb(s, [["TASK.md", "prompt: mô tả thiết kế, gợi ý, file được sửa, luật nhận"], ["context/", "báo cáo bản tốt nhất: log, coverage, điểm chưa phủ, báo cáo Vivado/ORFS"],
+      ["lịch sử", "vòng trước: sửa gì, số đo, lý do nhận/loại, dòng lỗi"], ["summary.md · changes.diff", "agent tự giải thích; phần sửa còn lại sau khi hoàn lại"]],
+      { x: 0.85, y: 4.7, w: 11.65, colW: [3.0, 8.65], noHeader: true, boldFirstCol: true, fs: 12 }); }
+
+  { const s = H.slide("Agent được sửa gì và luật nhận");
+    tb(s, [["Bước", "Được sửa", "Nhận khi"],
+      ["Sim", "testbench; firmware soc/fw (SoC, giữ các hàm kiểm bắt buộc)", "coverage tăng, không cái nào giảm (SoC: firmware ≤ 1,5 × chu kỳ baseline)"],
+      ["FPGA", "build.tcl, file .v mới chỉ cho FPGA; soc/knobs.json", "WNS, công suất SAIF không kém; LUT+FF kém ≤ 3 %; ít nhất một tốt hơn"],
+      ["ASIC", "config.mk; soc/knobs.json", "cell, die, công suất kém ≤ 1 %; ít nhất một tốt hơn > 1 %"]],
+      { x: 0.85, y: 1.35, w: 11.65, colW: [1.3, 4.7, 5.65], boldFirstCol: true, fs: 13 });
+    H.bullets(s, ["Khoá: RTL, part, clock, tên thiết kế, nguồn, PDK, SDC. CHIA hoàn lại mọi sửa ngoài phạm vi.",
+      "Đổi chác (từ 04/12/2026, chỉ SoC): nhận nếu mỗi chỉ số kém ≤ 5 % và chỉ số lợi nhất ≥ 5 × tổng phần kém. ALU và ASCON chấm Pareto chặt, giữ nguyên.",
+      "FPGA: vòng có checksum route trùng bản tốt nhất bị loại.", "Phần cứng bản tốt nhất khác baseline: mở đầu bằng vòng tham chiếu r0."],
+      { x: 0.85, y: 3.6, w: 11.65, h: 2.5, fs: 13 }); }
+
+  { const s = H.slide("ALU 8 bit: thiết kế và baseline");
+    H.bullets(s, ["8 phép, pipeline 2 tầng, cờ zero, carry, valid.", "NoCG: en = 0 thì mux đưa giá trị cũ về flop.",
+      "CG: module icg (sim: latch + AND; ASIC: sky130_fd_sc_hd__dlclkp), clock dừng hẳn.",
+      "Testbench: seed 1, 20 000 chu kỳ, en 30 %; 55 / 57 bin."], { x: 0.85, y: 1.35, w: 4.6, h: 3.6, fs: 13 });
+    tb(s, [["Baseline", "NoCG", "CG"], ["Sim: bin · line · branch", "51/55 · 15/16 · 8/8", "51/57 · 14/15 · 8/10"],
+      ["FPGA 188,7 MHz: WNS (ns)", "0,588", "0 (latch mượn thời gian)"], ["FPGA: methodology critical", "0", "2 (TIMING-14)"],
+      ["FPGA: công suất SAIF (mW)", "5,575", "6,602"], ["ASIC 10 ns: cell / die (µm²)", "3 078 / 7 534", "2 975 / 6 926"],
+      ["ASIC: số cell (ICG, buffer clock)", "356 (0, 9)", "306 (2, 18)"], ["ASIC: công suất (mW)", "0,368", "0,324"],
+      ["DRC, antenna, LVS, GLS", "0, 0, khớp, PASS", "0, 0, khớp, PASS"]],
+      { x: 5.8, y: 1.35, w: 6.7, colW: [3.1, 1.6, 2.0], boldFirstCol: true, fs: 12 });
+    H.evidence(s, "log Sim, NoCG baseline", ["RESULT: PASS dut=NoCG_alu seed=1 cycles=20249 ... checked=6272 errors=0"], 0.85, 5.05, 11.65); }
+
+  { const s = H.slide("Clock gating: kém trên FPGA, tốt trên ASIC");
+    pic(s, FIGD + "alu_fpga_variants.png", 0.85, 1.35, 5.4, 1.559);
+    H.head(s, "FPGA", 6.65, 1.35, 5.85);
+    H.bullets(s, ["ICG thành latch + AND trong LUT, clock rời mạng clock chuyên dụng.", "WNS = 0 chỉ nhờ latch mượn thời gian; TIMING-14 critical; công suất động +18 %.",
+      "Dùng clock enable của flop (biến thể ce) cho Fmax cao nhất."], { x: 6.65, y: 1.7, w: 5.85, h: 1.9, fs: 13 });
+    H.head(s, "ASIC", 6.65, 3.7, 5.85);
+    H.bullets(s, ["ICG thay mux hồi tiếp: ít hơn 50 cell, diện tích −3 %, công suất −12 %.", "Đổi lại buffer clock gấp đôi; CTS xử lý đúng cell ICG."],
+      { x: 6.65, y: 4.05, w: 5.85, h: 1.3, fs: 13 });
+    H.msg(s, "Cùng RTL, hai nền tảng cho kết quả ngược nhau: lý do tách nhánh FPGA và ASIC."); }
+
+  { const s = H.slide("ALU: agent ở Sim và FPGA");
+    tb(s, [["Sim, vòng 1", "NoCG", "CG"], ["bin functional", "51/55 -> 55/55", "51/57 -> 57/57"], ["branch", "8/8", "8 -> 10"], ["số phép so sánh", "6 272 -> 6 277", "6 272 -> 6 305"]],
+      { x: 0.85, y: 1.35, w: 5.4, colW: [2.2, 1.6, 1.6], boldFirstCol: true, fs: 12 });
+    H.para(s, "Thêm 10-15 phép kiểm đúng chỗ thiếu: reset giữa lúc chạy, en đổi khi clock mức cao. Vòng 2 không còn gì để phủ.", { x: 0.85, y: 2.85, w: 5.4, h: 1.0, fs: 13 });
+    H.evidence(s, "log Sim, CG sau sim-r1", ["FCOV: hit=57 total=57", "FCOV_MISS: -"], 0.85, 3.95, 5.4);
+    tb(s, [["Vòng FPGA", "Agent làm", "Đo được", "Kết quả"], ["NoCG r1", "tuỳ chọn Vivado", "gần như không đổi", "loại"],
+      ["NoCG r2", "file ALU riêng cho FPGA", "LUT+FF −7; WNS 0,588 -> 0,456", "loại"],
+      ["CG r1", "gated clock -> clock enable của flop", "critical 2 -> 0; WNS 0 -> 0,524; công suất −21,3 %", "nhận"],
+      ["CG r2", "build.tcl", "WNS tăng, công suất +12 %", "loại"]],
+      { x: 6.6, y: 1.35, w: 5.9, colW: [1.1, 1.9, 2.2, 0.7], boldFirstCol: true, fs: 11.5 });
+    H.evidence(s, "summary agent, CG fpga-r1", ["\"WNS is exactly 0.000 ns only because", " the latch borrows time.\""], 6.6, 4.5, 5.9); }
+
+  { const s = H.slide("ALU: agent ở ASIC");
+    pic(s, FIGD + "alu_asic_agent.png", 0.85, 1.3, 4.6, 1.408);
+    const SZ = 2.3; [["NoCG_baseline", 7534.24, "NoCG baseline", "7 534 µm²"], ["NoCG_agent", 4641.7, "NoCG agent", "4 642 µm²"],
+      ["CG_baseline", 6925.57, "CG baseline", "6 926 µm²"], ["CG_agent", 5504.90, "CG agent", "5 505 µm²"]].forEach(([f, a, t, n], i) => {
+      const x = 5.75 + i * 1.7, d = 1.55 * Math.sqrt(a / 7534.24), y = 1.5;
+      s.addImage({ path: IMG + f + "_layout.png", x: x + (1.55 - d) / 2, y: y + 1.55 - d, w: d, h: d });
+      txt(s, t + "\n" + n, { x: x - 0.1, y: 3.15, w: 1.75, h: 0.55, fontSize: 12, align: "center" }); });
+    H.caption(s, "cạnh ảnh ∝ √(die); ảnh NoCG agent của lần 21/11, cùng die 4 642 µm²", 5.75, 3.75, 6.75);
+    H.bullets(s, ["Chỉ sửa config.mk. NoCG r1: ABC_AREA, utilization 40 -> 55 (die −27,5 %); r2: utilization 65, density 0,80 (die −38,4 %).",
+      "CG r1 nhận (công suất −20,4 %); CG r2 loại vì công suất +2,7 %.", "Mọi vòng, kể cả vòng bị loại, qua đủ gate sign-off."],
+      { x: 5.75, y: 4.15, w: 6.75, h: 2.0, fs: 13 }); }
+
+  { const s = H.slide("ALU trên board Arty A7-100T");
+    H.cmd(s, ["python flow/run.py projects/demo-alu/NoCG board", "vivado -mode batch -nojournal -source program_jtag.tcl -tclargs out/fpga_top.bit"], 0.85, 1.35, 11.65, 12);
+    H.bullets(s, ["Vỏ board riêng ở 100 MHz; bước FPGA của baseline/agent không đổi. Nạp bitstream qua JTAG.",
+      "SW3 = 0: tự kiểm LFSR + MISR, in chữ ký qua UART mỗi 128 khung.", "SW3 = 1: chọn phép bằng switch, bấm nút; mỗi lần bấm so với mô hình tham chiếu, in một dòng UART."],
+      { x: 0.85, y: 2.15, w: 6.3, h: 2.6, fs: 13 });
+    tb(s, [["board-20261209-132940", "OK, 72,5 s"], ["LUT / FF", "621 / 398"], ["WNS / WHS", "3,821 / 0,145 ns"], ["Bitstream", "565 983 byte"],
+      ["GLS vỏ board", "PASS"], ["Tự kiểm trên board", "4 khung, chữ ký khớp"], ["Bấm tay ADD, SUB", "24 lần, đều PASS"]],
+      { x: 7.5, y: 2.15, w: 5.0, colW: [2.5, 2.5], noHeader: true, boldFirstCol: true, fs: 12 });
+    H.evidence(s, "UART trên board", ["AUTO frames=0081 sig=EACBE87B exp=EACBE87B PASS", "#0013 SUB a=8B b=34 -> y=57 z=0 c=0 | ref y=57 z=0 c=0 | PASS"], 0.85, 4.95, 11.65); }
+
+  { const s = H.slide("Thiết kế thứ hai: ASCON");
+    H.bullets(s, ["Lõi chưa từng chạy với CHIA; chỉ RTL, testbench, project.yaml khoảng 20 dòng; không sửa flow/.",
+      "Testbench sửa 3 chỗ: tách ascon_pkg.svh, chờ cổng auth_valid, reset 100 ns."], { x: 0.85, y: 1.35, w: 6.3, h: 1.4, fs: 13 });
+    tb(s, [["Baseline", "Kết quả"], ["Sim", "PASS; line 25/35, toggle 3 007/3 438, branch 44/60"],
+      ["FPGA OOC 100 MHz", "LUT 1 592, FF 473; WNS 1,292 ns; 23,4 mW; GLS PASS"],
+      ["ASIC 10 ns", "5 464 cell; die 111 934 µm²; setup 2,626 ns (tt); 9,96 mW; DRC, LVS, GLS đạt"],
+      ["Thời gian", "13,3 phút; route khoảng 10 phút"]], { x: 0.85, y: 2.85, w: 6.3, colW: [1.9, 4.4], boldFirstCol: true, fs: 12 });
+    pic(s, FIGD + "ascon_cov.png", 7.5, 1.3, 5.0, 1.408);
+    H.para(s, "Agent 1 vòng: sim-r1 nhận (tự viết mô hình tham chiếu + 10 trường hợp biên); fpga-r1 loại (WNS 1,29 -> 0,71 ns); asic-r1 loại (die −15 %, cell +4,8 %).",
+      { x: 7.5, y: 4.95, w: 5.0, h: 1.2, fs: 12 });
+    H.msg(s, "Khối khoảng 5 000 cell qua cùng gate sign-off như ALU, không cần vỏ hay script riêng."); }
+
+  { const s = H.slide("Thiết kế thứ ba: SoC LiteX");
+    pic(s, FIGD + "soc.png", 0.85, 1.3, 8.6, 2.307);
+    tb(s, [["CPU", "VexRiscv minimal (RV32I)"], ["Clock", "100 MHz, reset đồng bộ 2 flop"], ["Boot ROM", "1 KiB, 848 byte"],
+      ["SRAM", "4 KiB; ASIC: 2 macro efabless"], ["Thẻ microSD", "SPI, firmware từ sector 64"]],
+      { x: 9.7, y: 1.35, w: 2.8, colW: [1.1, 1.7], noHeader: true, boldFirstCol: true, fs: 11 });
+    H.msg(s, "Firmware nằm trên thẻ: đổi firmware không đổi phần cứng, ASIC không phải đo lại."); }
+
+  { const s = H.slide("SoC: bước gen, macro SRAM và gate");
+    H.bullets(s, ["gen (khối litex): LiteX sinh Verilog, GCC RISC-V biên dịch firmware và boot ROM.",
+      "Testbench do flow sinh: UART, mô hình thẻ SD theo chuẩn; reset giữa chừng nên boot 2 lần.",
+      "ASIC: SRAM thay bằng 2 macro sky130_sram_2kbyte_1rw1r_32x512_8; DRC precheck efabless bỏ vi phạm trong macro, LVS coi macro là hộp đen.",
+      "SAIF FPGA chạy tải cố định: công suất chỉ đổi theo phần cứng."], { x: 0.85, y: 1.35, w: 5.6, h: 4.6, fs: 13 });
+    tb(s, [["Bước", "Gate"], ["gen", "build được, firmware vừa SRAM"], ["Sim", "4 dòng kiểm, CHIA FW DONE, không BOOT FAIL, < 4 triệu chu kỳ"],
+      ["FPGA", "WNS, WHS ≥ 0; methodology 0; SAIF; GLS"], ["ASIC", "DRC, antenna 0; precheck sạch; LVS khớp; STA ≥ 0; GLS 5 kiểu"],
+      ["board", "timing vỏ board, bitstream, GLS với mô hình thẻ"]], { x: 6.85, y: 1.35, w: 5.65, colW: [1.1, 4.55], boldFirstCol: true, fs: 12 }); }
+
+  { const s = H.slide("SoC: baseline");
+    tb(s, [["baseline-20261210-094859", "OK, 55,3 phút"], ["Sim", "PASS, 1 366 582 chu kỳ; line 801/906, branch 657/804"],
+      ["FPGA 100 MHz", "LUT 1 527, FF 1 377; WNS 0,652 ns; SAIF 21,222 mW"], ["ASIC: cell", "738 971 µm², 2 macro chiếm 569 077"],
+      ["ASIC: die, util", "1 759 540 µm², 42,23 %"], ["ASIC: setup tt / OCV", "1,380 / 0,806 ns"], ["ASIC: công suất", "37,269 mW (vector-less)"],
+      ["DRC, LVS, GLS", "sạch; khớp (30,4 phút, bước dài nhất); PASS 5 kiểu"]],
+      { x: 0.85, y: 1.35, w: 7.2, colW: [2.6, 4.6], noHeader: true, boldFirstCol: true, fs: 12 });
+    s.addImage({ path: IMG + "soc_baseline_layout.png", x: 8.5, y: 1.35, w: 4.0, h: 4.0 });
+    H.caption(s, "kim loại + via · die 1 759 540 µm²", 8.5, 5.4, 4.0);
+    H.msg(s, "Phần lớn diện tích cell là hai macro SRAM, không phải logic."); }
+
+  { const s = H.slide("SoC trên board Arty A7-100T");
+    tb(s, [["board-20261210-135727", "OK, Vivado 83 s; LUT 1 507, FF 1 404; WNS 1,366 ns ở 100 MHz; bitstream 606 147 B"],
+      ["1. Nạp bitstream", "qua JTAG, Vivado 2025.1"], ["2. Firmware vào thẻ SD", "thẻ 8 GB, sector 64: ghi 1 440 B, đọc lại khớp"],
+      ["UART sau RESET", "đủ 4 phép kiểm và CHIA FW DONE: PASS"]],
+      { x: 0.85, y: 1.35, w: 7.2, colW: [2.6, 4.6], noHeader: true, boldFirstCol: true, fs: 12 });
+    H.para(s, "Đã kiểm trên phần cứng: khởi động thẻ theo chuẩn SD, đọc SPI 12,5 MHz, firmware chạy trong SRAM, UART hai chiều, đồng bộ reset. Bản ASIC có macro mới qua GLS.",
+      { x: 0.85, y: 3.9, w: 7.2, h: 1.3, fs: 13 });
+    H.evidence(s, "UART của board", ["CHIA firmware", "cpu test: ok", "sram test: ok", "timer test: ok", "RX?", "uart_rx test: ok", "CHIA FW DONE"], 8.4, 1.35, 4.1); }
+
+  { const s = H.slide("SoC: agent ở Sim và FPGA");
+    pic(s, FIGD + "soc_sim.png", 0.85, 1.3, 4.6, 1.408);
+    H.para(s, "sim-r1 hỏng: ngắt MSIP không tới (RTL nối cứng 0) và vượt 2 049 873 chu kỳ. sim-r2 agent tự sửa cả hai, cắt firmware còn 5 sector: line +3,4 %, branch +13,5 %.",
+      { x: 0.85, y: 4.65, w: 4.6, h: 1.5, fs: 12 });
+    tb(s, [["Vòng", "Agent sửa", "WNS (ns)", "SAIF (mW)", "Kết quả"], ["baseline", "", "0,652", "21,222", ""],
+      ["fpga-r1", "power_opt_design, Explore, phys_opt", "0,725", "21,066", "nhận"],
+      ["fpga-r2", "+ synth PowerOptimized_high, opt ExploreWithRemap", "0,648", "20,874", "loại"]],
+      { x: 5.85, y: 1.35, w: 6.65, colW: [1.1, 3.0, 0.9, 0.95, 0.7], boldFirstCol: true, fs: 11.5 });
+    H.para(s, "fpga-r1 tốt hơn cả WNS và công suất, LUT +2,3 %. fpga-r2 giảm LUT+FF 1,7 % nhưng WNS mất 0,8 % chu kỳ: lợi không đủ 5 lần hại nên loại.",
+      { x: 5.85, y: 3.5, w: 6.65, h: 1.2, fs: 12 }); }
+
+  { const s = H.slide("SoC: agent ở ASIC");
+    pic(s, FIGD + "soc_die.png", 0.85, 1.3, 3.8, 1.272);
+    const base = 1759540, SZ = 3.0;
+    [["soc_baseline_layout", base, "Baseline\n1 759 540 µm²", 5.0], ["soc_agent_layout", 1083690, "asic-r2\n1 083 690 µm²", 8.3]].forEach(([f, a, t, x]) => {
+      const d = SZ * Math.sqrt(a / base); s.addImage({ path: IMG + f + ".png", x: x + (SZ - d) / 2, y: 1.35 + SZ - d, w: d, h: d });
+      txt(s, t, { x, y: 4.45, w: SZ, h: 0.55, fontSize: 12, align: "center" }); });
+    H.bullets(s, ["asic-r1: utilization 40 -> 55, nhận theo đổi chác (die −27,2 %, công suất +4,3 %).",
+      "asic-r2: utilization 65, CTS_BUF_LIST clkbuf_4 clkbuf_8. Tổng: die −38,4 %, cell −1,5 %, công suất +3,0 %; slack tt + OCV còn 0,183 ns."],
+      { x: 0.85, y: 5.05, w: 11.65, h: 1.1, fs: 12 }); }
+
+  { const s = H.slide("SoC: các mốc chính");
+    pic(s, FIGD + "soc_time.png", 0.85, 1.3, 4.0, 1.274);
+    tb(s, [["Mốc", "Cấu hình", "Kết quả"], ["02/12", "firmware trong ROM 8 KiB (logic), SRAM bằng flop", "271 phút, route 4,05 giờ"],
+      ["03/12", "như trên, density 0,5", "136 phút"], ["03/12", "thử macro OpenRAM", "263 230 vi phạm DRC, bỏ"],
+      ["04/12", "ROM logic, SRAM = macro efabless", "setup −0,018 ns, dừng ở gate"], ["10/12", "firmware trên thẻ SD, 2 macro", "55,3 phút, đủ gate"]],
+      { x: 5.2, y: 1.35, w: 7.3, colW: [0.9, 3.8, 2.6], boldFirstCol: true, fs: 12 });
+    H.msg(s, "Đưa firmware ra thẻ SD làm phần cứng ASIC không còn phụ thuộc firmware: route còn 10-19 phút."); }
+
+  { const s = H.slide("Giới hạn và việc tiếp theo");
+    H.head(s, "Giới hạn", 0.85, 1.35, 6.2);
+    H.bullets(s, ["Chưa sign-off tape-out: STA chỉ tt và tt + OCV; GLS không SDF; chưa LEC.", "Công suất ASIC vector-less; một clock, chưa CDC/RDC.",
+      "SoC: DRC/LVS bỏ qua trong macro; ảnh firmware không checksum; chưa pad ring, PLL, DFT.", "Agent không tất định; mỗi cấu hình chạy một lần."],
+      { x: 0.85, y: 1.7, w: 6.2, h: 4.3, fs: 13 });
+    H.head(s, "Việc tiếp theo", 7.4, 1.35, 5.1);
+    H.bullets(s, ["Tối ưu RTL của SoC trong mức cho phép, giữ cổng, bản đồ bộ nhớ, boot thẻ SD và mọi gate.",
+      "Sau đó: CRC ảnh firmware, công suất từ GLS, SDF, LEC, pad ring, DFT.", "Cluster nhiều máy (LAN, Tailscale): mới có kế hoạch, chưa chạy."],
+      { x: 7.4, y: 1.7, w: 5.1, h: 4.3, fs: 13 }); }
+  await H.save("BaoCao_CHIA.pptx");
+}
+
 (async () => {
   require("fs").mkdirSync(OUT, { recursive: true });
   // ONLY=setup,sim,fpga,asic để build từng deck
@@ -1261,5 +1526,6 @@ async function socDeck() {
   if (only.includes('fpga')) await fpgaDeck();
   if (only.includes('asic')) await asicDeck();
   if (only.includes('soc')) await socDeck();
+  if (only.includes('vi')) await viDeck();
   console.log("written to", OUT);
 })();

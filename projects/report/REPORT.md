@@ -71,7 +71,7 @@ do session làm việc cập nhật.
 - **ASCON tách khỏi ALU (chốt 27/11/2026):** các slide ALU của Sim/FPGA/ASIC chỉ có số ALU; ASCON nằm ở slide
   "Second Design · …" ở cuối mỗi deck, sau Takeaways.
 
-**Báo cáo Word tiếng Việt (11/12/2026):** `docs/BaoCao_CHIA.docx` (khoảng 19 trang: cluster, flow, vòng agent, ALU, ASCON, SoC), sinh bằng
+**Báo cáo tiếng Việt (11/12/2026):** slide `docs/BaoCao_CHIA.pptx` (26 slide, build `ONLY=vi node src/build_guides.js docs`, dùng hình trong `docs/fig/`); bản Word `docs/BaoCao_CHIA.docx` (khoảng 19 trang: cluster, flow, vòng agent, ALU, ASCON, SoC), sinh bằng
 `python3 src/report_vi_figs.py && python3 src/build_report_vi.py` (cần matplotlib, python-docx). Số lấy từ các deck đã chốt và
 REPORT.md của từng project; không nhắc Chipyard. Không đụng các deck.
 
