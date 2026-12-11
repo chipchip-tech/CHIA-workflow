@@ -53,15 +53,17 @@ do session làm việc cập nhật.
   3 bước `--rounds 2`, đã chạy thật; deck Sim chỉ đọc sim-r1/r2) · Step 5 Read an Agent Round · Gate and Accept Rule ·
   Results NoCG vs CG · What the Agent Added · Takeaways · Second Design: ASCON. Ví dụ xuyên suốt: ALU NoCG.
 
-## 3. Bộ slide hiện có (`guides/`, sinh bởi `src/build_guides.js`)
+## 3. Bộ slide hiện có (`guides/`)
+
+0_Setup, 1_Sim, 2_FPGA, 3_ASIC là bản người dùng sửa tay và chốt: `src/build_guides.js` không còn sinh ra đúng các file này,
+đừng build lại 4 deck đó (sửa thẳng trên `.pptx`). Chỉ 4_SoC còn build bằng `ONLY=soc`.
 
 | File | Slide |
 |---|---|
-| `0_Setup.pptx` (21, khung Step từ 28/11) | Cover · How CHIA Runs Work · Example task · Prerequisites · The Ten Steps · Step 1-7 · How the Tools Reach the Workers · Step 8-10 · Remote (PLAN, 2) · After Setup: Three Files · Proof: ASCON · Setup Status |
-| `0_Setup.pptx` cũ (15) | Cover · How CHIA Runs Work · Example: One Simulation Task Through CHIA · Machine and Software Used · Setup Process · Steps 1-2 Host and Python · Tools Live on the Host, Workers Mount Them · Steps 3-4 Installing the Tools · Step 5 The Block Cluster · Bring-up and Smoke Test · Remote Workers: Architecture (PLAN) · Remote Workers: Planned Steps (PLAN) · Shared Flow: A New Design Needs Three Files · Proof: ASCON Through the Same Flow · Setup Status |
-| `1_Sim.pptx` (14, khung Step từ 28/11; ảnh `img/status_nocg_baseline.png` render từ status.html người dùng gửi) | Cover · Where Sim Fits · Running the Baseline Sim on CHIA · Agent: Improve the Testbench · NoCG vs CG: Same Test, Different Clocking · What the Agent Added · Takeaways and Limits |
-| `2_FPGA.pptx` (9) | Cover · Where FPGA Fits · Running the FPGA Build on CHIA · Agent: Tune the FPGA Build · Baseline: Clock Gating Hurts on FPGA (3 biểu đồ) · Three Ways to Gate a Clock on FPGA · Agent Rounds: CG r1 Accepted · Second Design: ASCON, Out-of-Context · Takeaways and Limits |
-| `3_ASIC.pptx` (9; slide ASCON đặt cuối, chừa chỗ ảnh layout) | Cover · Where ASIC Fits · Running the ASIC Flow on CHIA · Agent: Tune config.mk · Baseline: Clock Gating Pays Off on ASIC · What the Agent Changed (biểu đồ %) · Layouts, Same Scale · Takeaways and Limits |
+| `0_Setup.pptx` (24, bản chốt 11/12/2026, sửa tay) | theo `docs/install.md` 11 bước; khối sim, `--no-chipyard`, LiteX; Remote (PLAN) · After Setup · Proof: ASCON · Setup Status |
+| `1_Sim.pptx` (14, bản chốt 11/12/2026, sửa tay) | khung Step; khối sim, Verilator 5.020, không nhắc Chipyard |
+| `2_FPGA.pptx` (14, bản chốt 11/12/2026, sửa tay) | khung Step; thêm slide 12 On the Board: Arty A7-100T (ALU NoCG, nạp bitstream qua JTAG, 09/12/2026) |
+| `3_ASIC.pptx` (14, bản chốt 11/12/2026, sửa tay) | khung Step; GLS ở khối sim; ASCON đặt cuối |
 | `4_SoC.pptx` (13, báo cáo kết quả, không khung Step; build `ONLY=soc`) | Cover · Third Design: a LiteX SoC · Flow on CHIA · Baseline: Sim and FPGA · Baseline: ASIC · On a Real Board · Getting There: 271 -> 55.3 Minutes · Accept Rule for FPGA and ASIC · Agent: Sim · Agent: FPGA · Agent: ASIC · Limits · Takeaways and Next |
 
 Ảnh layout: `img/{NoCG,CG}_{baseline,agent}_layout.png`. `NoCG_agent` là của lần 21/11 (die 4 642 µm²), không khớp số chốt 26/11 (5 460 µm²) nên đã bỏ khỏi slide; `CG_agent` khớp (5 505 µm²). Cần xin người dùng ảnh NoCG agent 26/11 và layout ASCON.
@@ -143,12 +145,12 @@ Agent `--rounds 1`: sim-r1 NHẬN (line 25 → 34/35, toggle → 3 383, branch �
 
 **Mẫu flow `flow/`:** thiết kế mới cần RTL + tb + `project.py` (`flow/new.py` tạo khung); flow tự sinh `run_sim.sh`,
 `config.mk`, SDC, `build.tcl` OOC, script SAIF và GLS. 5 quy ước tb: tự in PASS/FAIL (dòng `RESULT:` hoặc regex); chỉ đọc
-cổng DUT; kiểu/hằng trong `.svh` riêng; reset ≥ 100 ns (GSR); một clock, SV mà Verilator 5.022 + Yosys 0.68 đọc được.
+cổng DUT; kiểu/hằng trong `.svh` riêng; reset ≥ 100 ns (GSR); một clock, SV mà Verilator 5.020 + Yosys 0.68 đọc được.
 4 bước: tạo project, baseline, agent, dọn đĩa.
 
 **Phạm vi / giới hạn (ghi đúng trên slide):** đủ các bước RTL → GDS và RTL → netlist FPGA với sign-off cơ bản; chưa phải
 sign-off tape-out: STA một corner (tt + OCV thay ss/ff), GLS không SDF, chưa LEC, công suất ASIC chưa theo hoạt động
-thật, một clock (chưa CDC/RDC). ALU nhỏ (~300 cell). Chưa nạp board; > 100 MHz chưa có MMCM. ASCON: tb có hướng, chưa có
+thật, một clock (chưa CDC/RDC). ALU nhỏ (~300 cell). ALU đã nạp board Arty A7-100T qua JTAG (09/12/2026, vỏ board riêng ở 100 MHz); > 100 MHz chưa có MMCM. ASCON: tb có hướng, chưa có
 mô hình tham chiếu; FPGA OOC chưa đặt I/O delay (TIMING-18). Setup chạy thật 14/11; remote/cloud chưa thử.
 
 **SoC LiteX (`4_SoC.pptx`, 13 slide, boot thẻ microSD).** Đồng bộ tới: commit `9e41bc9` (REPORT.md viết lại 10/12/2026).
