@@ -56,7 +56,7 @@ do session làm việc cập nhật.
 ## 3. Bộ slide hiện có (`guides/`)
 
 0_Setup, 1_Sim, 2_FPGA, 3_ASIC là bản người dùng sửa tay và chốt: `src/build_guides.js` không còn sinh ra đúng các file này,
-đừng build lại 4 deck đó (sửa thẳng trên `.pptx`). Chỉ 4_SoC còn build bằng `ONLY=soc`.
+đừng build lại các deck đó (sửa thẳng trên `.pptx`). 4_SoC cũng đã chốt bản sửa tay 11/12/2026.
 
 | File | Slide |
 |---|---|
