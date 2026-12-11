@@ -1125,8 +1125,8 @@ async function socDeck() {
     H.table(s, [["Board", "Arty A7 Rev E, XC7A100T CSG324; Digilent Pmod MicroSD on JD (CS#, MOSI, MISO, SCK)"],
       ["board step on CHIA", "OK, Vivado 83 s; LUT 1 507, FF 1 404; WNS 1.366 / WHS 0.024 ns at 100 MHz"],
       ["SD pin slack", "out 2.103, in 3.159 ns; bitstream 606 147 B; board-wrapper GLS PASS"],
-      ["Write the card", "8 GB card, sector 64: 1 440 B written, read back equal"],
-      ["Load the bitstream", "over JTAG from the PC with the board, Vivado 2025.1"]],
+      ["1. Load the bitstream", "over JTAG from the PC with the board, Vivado 2025.1"],
+      ["2. Firmware to the SD card", "8 GB card, sector 64: 1 440 B written, read back equal"]],
       { x: 0.85, y: 1.4, w: 6.6, colW: [1.9, 4.7], noHeader: true, boldFirstCol: true, fs: 12 });
     H.evidence(s, "board UART, 1 Mbaud, after RESET", ["CHIA firmware", "cpu test: ok", "sram test: ok", "timer test: ok", "RX?", "uart_rx test: ok", "CHIA FW DONE"], 7.85, 1.4, 4.65);
     H.bullets(s, ["Checked on hardware: card init per the SD spec, SPI read at 12.5 MHz, firmware in SRAM, two-way UART, reset synchronizer.",
