@@ -1,5 +1,5 @@
 # Áp bộ màu lưu đồ (navy CHIA, cam agent, xanh nhạt gate) và sửa chữ cho BaoCao_CHIA_DESLab.pptx bản người dùng sửa tay.
-# Chạy: python3 src/vi_deslab_colors.py <vào.pptx> <ra.pptx>
+# Chạy: python3 src/vi_deslab_colors.py <vào.pptx> <ra.pptx> [--keep-colors]  (--keep-colors: chỉ sửa chữ, giữ màu)
 import re, sys
 from pptx import Presentation
 from pptx.util import Inches, Pt
@@ -115,8 +115,9 @@ for s in S:
                 for r in p.runs:
                     if re.fullmatch(r"\d+/\d+", r.text.strip()):
                         r.text = r.text.split("/")[0] + f"/{N}"
-for i in (3, 4, 5, 6, 11):
-    recolor(S[i - 1])
+if "--keep-colors" not in sys.argv:
+    for i in (3, 4, 5, 6, 11):
+        recolor(S[i - 1])
 retext(S[5], "cho vòng chạy và các bước sau", "cho vòng tiếp theo và các bước sau")
 retext(S[12], "WNS mất 0,8 % chu kỳ.", "WNS mất 0,8 % chu kỳ: lợi chưa đủ 5 lần hại nên loại.")
 
@@ -126,6 +127,7 @@ bul = next(sh for sh in s13.shapes if sh.has_text_frame and sh.text_frame.text.s
 bul.height = Inches(1.15)
 lab = s13.shapes.add_textbox(Inches(9.0), Inches(5.2), Inches(3.5), Inches(0.3))
 from pptx.enum.text import PP_ALIGN
+lab.text_frame.word_wrap = True
 lab.text_frame.paragraphs[0].alignment = PP_ALIGN.LEFT
 r = lab.text_frame.paragraphs[0].add_run(); r.text = "GIỚI HẠN"
 r.font.size = Pt(11); r.font.bold = True; r.font.name = "Tahoma"; r.font.color.rgb = RGBColor.from_string(PRI)
