@@ -7,10 +7,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "fig")
+OUT = os.environ.get("FIG_OUT") or os.path.join(os.path.dirname(__file__), "..", "docs", "fig")
 os.makedirs(OUT, exist_ok=True)
 plt.rcParams.update({"font.family": ["Carlito", "DejaVu Sans"], "font.size": 11})
 INK, MUTE, LINE, EDGE, SOFT, BAR, PAT, PALE = "#1F1F1F", "#5E5E5E", "#E3E3E3", "#8C8C8C", "#F0F0F0", "#BDBDBD", "#1E6E6A", "#E3F1F0"
+# FIG_ACCENT=navy: màu nhấn xanh navy cho bản theo template DESLab
+if os.environ.get("FIG_ACCENT") == "navy":
+    PAT, PALE = "#1B376C", "#E1E8F3"
 
 
 def box(ax, x, y, w, h, a, b=None, dark=False, fill=None, fs=11):
