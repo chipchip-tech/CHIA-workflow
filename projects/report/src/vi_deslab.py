@@ -24,6 +24,16 @@ for f in os.listdir(FIG):
 
 # --- dọn template: giữ bìa (1) và cảm ơn (5), lấy mẫu ô số trang từ slide 2
 tpl_slides = list(prs.slides)
+# Ribbon đổi từ đỏ DESLab sang xanh logo khoa (003F88); bìa bỏ 2 logo (người dùng tự thêm sau)
+RIBBON = "003F88"
+for part_el in [l._element for l in prs.slide_layouts] + [s._element for s in tpl_slides]:
+    for c in part_el.iter(qn("a:srgbClr")):
+        if c.get("val", "").upper() == "E13B20":
+            c.set("val", RIBBON)
+_tl = prs.slide_layouts.get_by_name("Title Slide")
+for sh in list(_tl.shapes):
+    if sh.shape_type == 13:
+        sh._element.getparent().remove(sh._element)
 numsp = next(copy.deepcopy(s._element) for s in tpl_slides[1].shapes
              if s.is_placeholder and s.placeholder_format.idx == 12)
 sldIdLst = prs.slides._sldIdLst
