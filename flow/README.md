@@ -178,6 +178,13 @@ soc:
 - Khoá `soc`: `cpu` (mặc định `vexriscv`), `cpu_variant`, `rom_kib` (128), `sram_kib` (8), `main_ram_kib` (0),
   `uart_baud` (115200), `max_cycles` (50 000 000), `done`. `dut` mặc định `litex_soc`, `steps` mặc định `[gen, sim]`.
   Project có thể tự viết `soc/litex_gen.py` hoặc `sim/tb_<dut>.v` thay bản của kit.
+- CPU dùng được (13/12/2026, đối chiếu máy head): `scripts/setup-litex.sh` cài LiteX cấu hình `standard`, chỉ có gói
+  `pythondata-cpu-` lm32, minerva, mor1kx, naxriscv, sentinel, serv, veer_eh1, vexiiriscv, vexriscv, vexriscv-smp.
+  PicoRV32, Ibex, CV32E40P, Rocket, CVA6... bị cấu hình `standard` bỏ: đặt `cpu: picorv32` thì gen báo lỗi, phải cài
+  thêm gói. Đã chạy thật chỉ VexRiscv (`minimal`, `standard`); đổi CPU trong VexRiscv bằng `cpu_variant` (`minimal`,
+  `lite`, `standard`, `imac`, `full`...). CPU khác chưa thử: image chỉ có GCC RISC-V, boot ROM thẻ SD là RV32I, firmware
+  kit dùng trap chuẩn (`mcause`); VexRiscv-SMP/VexiiRiscv/NaxRiscv sinh RTL bằng SpinalHDL (cần Java), Minerva/Sentinel
+  cần Amaranth, SERV khoảng 32 chu kỳ mỗi lệnh.
 - **fpga, asic** (01/12/2026, chưa chạy): project SoC bật bằng `steps: [gen, sim, fpga, asic]`. FPGA chỉ chế độ `ooc`
   (chưa có vỏ board); `clock.xdc`/`sources.f` ghi sau gen; `build.tcl` chép `rtl/*.init` vào `fpga/` cho `$readmemh`.
   ASIC dùng `config.mk` tự sinh; bộ nhớ lớn cần `SYNTH_MEMORY_MAX_BITS` (ORFS mặc định 4096 bit) trong
