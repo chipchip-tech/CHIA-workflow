@@ -279,6 +279,23 @@ Script tạo venv `~/tools/litex/.venv` từ Python của image, chạy `litex_s
 
 **Xong khi:** `VERIFY_OK` (`litex_sim` VexRiscv tới dấu nhắc BIOS `litex>`).
 
+**Thêm CPU ngoài cấu hình `standard`** (tuỳ chọn; `standard` không có PicoRV32, Ibex, CV32E40P, Rocket...; danh sách có
+sẵn ở `flow/README.md` mục SoC). Clone gói `pythondata-cpu-<tên>` rồi cài vào venv **trong container** `chia-litex`
+(venv dựng bằng Python của image, `pip` của venv không chạy trên host: `bad interpreter`). Ví dụ PicoRV32 (chạy thật trên
+máy head 13/12/2026, SHA `f41d93dc42195872548b359d1fbb4594d25d7211`):
+
+```bash
+cd ~/tools/litex && git clone https://github.com/litex-hub/pythondata-cpu-picorv32
+```
+
+```bash
+D=$(realpath ~/tools/litex) && docker run --rm -i --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$D:$D:z" -w "$D" chia-litex:latest bash -c '. .venv/bin/activate && python -m pip install -e pythondata-cpu-picorv32 && python -c "import pythondata_cpu_picorv32; print(\"PICORV32_OK\")"'
+```
+
+Xong khi in `PICORV32_OK` (nhiều cảnh báo `BuildBackendWarning` của setuptools là bình thường). Ghi SHA:
+`git -C ~/tools/litex/pythondata-cpu-picorv32 rev-parse HEAD`. Cluster đang chạy thì tắt rồi bật lại để khối litex
+nạp gói mới.
+
 ## 9. Vivado (khối vivado)
 
 Cài Vivado bằng trình cài của AMD (cần tài khoản AMD), bản **2025.1**, có thiết bị Artix-7, vào `~/tools/Xilinx`. Bố
