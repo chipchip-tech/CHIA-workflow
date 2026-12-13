@@ -42,10 +42,13 @@ Kết quả: `~/chia_demo/litex-soc/<run_id>/`: `soc/` (log gen, build LiteX, `p
 ```yaml
 soc:
   framework: litex
-  cpu: picorv32
+  cpu_variant: lite
   sram_kib: 16
   uart_baud: 1000000
 ```
+
+PicoRV32 không dùng được khi chưa cài thêm gói `pythondata-cpu-picorv32` (LiteX cấu hình `standard` không có; danh
+sách CPU có sẵn: `flow/README.md`, mục SoC).
 
 ## Trạng thái
 
