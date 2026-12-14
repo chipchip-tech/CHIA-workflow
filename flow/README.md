@@ -181,10 +181,10 @@ soc:
 - CPU dùng được (13/12/2026, đối chiếu máy head): `scripts/setup-litex.sh` cài LiteX cấu hình `standard`, chỉ có gói
   `pythondata-cpu-` lm32, minerva, mor1kx, naxriscv, sentinel, serv, veer_eh1, vexiiriscv, vexriscv, vexriscv-smp.
   PicoRV32, Ibex, CV32E40P, Rocket, CVA6... bị cấu hình `standard` bỏ: đặt `cpu: picorv32` thì gen báo lỗi, phải cài
-  thêm gói (`docs/install.md` mục 8). PicoRV32 (13/12/2026): đã cài trên máy head; thử trong sandbox với `cpu: picorv32`,
-  `cpu_variant: standard`, ROM 2 KiB, SRAM 16 KiB, boot thẻ SD, firmware kit không sửa: gen + Sim PASS, 1 591 909 chu kỳ
-  (VexRiscv minimal 1 366 582), firmware 1 944 byte; chưa chạy trên cluster, chưa qua FPGA/ASIC (8 macro SRAM). Đã chạy thật
-  trên cluster chỉ VexRiscv (`minimal`, `standard`); đổi CPU trong VexRiscv bằng `cpu_variant` (`minimal`,
+  thêm gói (`docs/install.md` mục 8). PicoRV32 (13/12/2026): đã cài trên máy head; project `projects/picorv32-soc` (nhánh `demo`:
+  `cpu_variant: standard`, ROM 8 KiB, SRAM 16 KiB = 8 macro, boot thẻ SD, firmware kit không sửa) chạy thật baseline 14/12/2026
+  `KẾT QUẢ: OK` (Sim 1 586 273 chu kỳ, FPGA WNS 2,062 ns, ASIC die 6,1 mm², LVS 2 giờ). Đã chạy thật trên cluster:
+  VexRiscv (`minimal`, `standard`), PicoRV32 (`standard`); đổi CPU trong VexRiscv bằng `cpu_variant` (`minimal`,
   `lite`, `standard`, `imac`, `full`...). CPU khác chưa thử: image chỉ có GCC RISC-V, boot ROM thẻ SD là RV32I, firmware
   kit dùng trap chuẩn (`mcause`); VexRiscv-SMP/VexiiRiscv/NaxRiscv sinh RTL bằng SpinalHDL (cần Java), Minerva/Sentinel
   cần Amaranth, SERV khoảng 32 chu kỳ mỗi lệnh.

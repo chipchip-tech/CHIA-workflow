@@ -1,0 +1,42 @@
+# project.yaml - SoC LiteX: PicoRV32, ROM 8 KiB (chỉ boot ROM thẻ SD), SRAM 16 KiB, boot từ thẻ microSD.
+# Cấu hình còn lại như litex-soc-mini. Cần gói pythondata-cpu-picorv32 (docs/install.md mục 8).
+title: LiteX SoC (PicoRV32, boot from SD card, 16 KiB SRAM)
+steps: [gen, sim, fpga, asic]
+clocks: [{port: clk, period_ns: 10}]
+soc:
+  framework: litex
+  cpu: picorv32
+  cpu_variant: standard          # PicoRV32 trong LiteX: minimal (RV32I) hoặc standard (RV32IM)
+  rom_kib: 8                     # tối đa 8 KiB với SYNTH_MEMORY_MAX_BITS 65536 bên dưới
+  sram_kib: 16                   # ASIC: 8 macro 2 KiB
+  boot: sdcard
+  sd_sector: 64
+  sdcard_mhz: 12.5
+  uart_baud: 1000000
+  identifier: false
+  firmware: fw
+  done: "CHIA FW DONE"
+  max_cycles: 4000000            # sandbox 13/12/2026: PASS sau 1 591 909 chu kỳ
+sim:
+  pass_patterns: ["TB: mid-run reset done", "cpu test: ok", "sram test: ok", "timer test: ok", "uart_rx test: ok",
+                  "^RESULT: PASS"]
+  fail_patterns: ["test: FAIL", "BOOT FA"]
+  gls_timeout_s: 1800
+fpga:
+  part: xc7a100tcsg324-1
+  board: Arty A7-100T (out-of-context)
+asic:
+  config_extra: ["export SYNTH_MEMORY_MAX_BITS = 65536", "export MAX_REPAIR_ANTENNAS_ITER_DRT = 12",
+                 "export SETUP_SLACK_MARGIN = 2.0"]
+  stage_timeout_s: 28800
+  place_density: 0.5
+  sram_macro: sky130_sram_2kbyte_1rw1r_32x512_8
+agent:
+  description: >-
+    a LiteX SoC: PicoRV32 CPU (standard variant, RV32IM, no standard machine-mode CSRs or interrupts), 8 KiB boot ROM
+    that copies the firmware image from a microSD card in SPI mode (LiteX SPIMaster, raw sectors read with CMD17) into
+    the 16 KiB SRAM at 0x01000000 and jumps there (no BIOS), UART at 1 Mbaud, timer0 and the ctrl CSRs on a 32-bit
+    Wishbone bus, clock 100 MHz.
+  fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test]
+  soc_knobs:
+    cpu_variant: [minimal, standard]
