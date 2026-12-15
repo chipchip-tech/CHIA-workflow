@@ -138,6 +138,7 @@ class SoC(SoCCore):
         self.chia_ext = p.get("ext")
         if self.chia_ext:
             import importlib.util
+            sys.dont_write_bytecode = True   # không để soc/__pycache__ lại trong cây project/vòng agent
             spec = importlib.util.spec_from_file_location("chia_soc_ext", os.path.abspath(self.chia_ext))
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)

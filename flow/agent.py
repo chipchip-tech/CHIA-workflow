@@ -68,7 +68,8 @@ from flow.project import DEFAULTS, Project
 from flow.tasks_fpga import sources
 
 # Không chép sang vòng mới (kết quả build), và là thứ được dọn ở vòng bị loại.
-BUILD_NAMES = {"build", "out", "reports", "orfs", "make", "xsim.dir", ".Xil", "agent", "xsim_pw", "xsim_gls"}
+BUILD_NAMES = {"build", "out", "reports", "orfs", "make", "xsim.dir", ".Xil", "agent", "xsim_pw", "xsim_gls",
+               "__pycache__"}   # Python tự ghi .pyc khi gen nạp soc/<ext>.py hoặc agent tự kiểm cú pháp
 BUILD_FILES = {"layout.png", "xsim.log", "xsim_gls.log"}
 ORFS_HOST = os.path.realpath(os.path.expanduser(os.environ.get("ORFS_DIR", "~/tools/OpenROAD-flow-scripts")))
 NO_CHANGE = "no change by the agent"
@@ -380,6 +381,7 @@ class Scope:
             dropped.append(rel)
             p = cand / rel
             if rel in before:
+                p.parent.mkdir(parents=True, exist_ok=True)   # agent có thể đã xoá cả thư mục chứa
                 p.write_bytes(before[rel])
             else:
                 p.unlink(missing_ok=True)

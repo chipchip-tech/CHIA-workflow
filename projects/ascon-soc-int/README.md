@@ -102,3 +102,7 @@ Sau lần 3, nếu muốn lấy bản của agent làm mốc cho lần 4 thay b�
     LiteX/GCC/Verilator) mà qua gate ngay vòng đầu.
   - integrate-r2 LOẠI theo area/power: đổi sang slave Wishbone, LUT+FF 4 856 → 4 920, SAIF 26,135 → 26,312 mW.
   - Trang status lúc đó ghi integrate-r3 là REJECTED dù vòng còn chạy (lỗi hiển thị giữa hai task, đã sửa).
+  - Job dừng sau khi Claude xong integrate-r3: `FileNotFoundError` ở `Scope.enforce`. Gen nạp `soc/ascon_ext.py` nên
+    Python ghi `soc/__pycache__/*.pyc`, file này lọt vào snapshot của vòng; agent r3 xoá thư mục đó và `enforce` không
+    ghi lại được file vào thư mục đã mất. Đã sửa: bỏ qua `__pycache__`, gen không ghi `.pyc`, `enforce` tạo lại thư mục
+    cha. Cần chạy lại lần 3 từ đầu.
