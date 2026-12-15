@@ -1,0 +1,43 @@
+# project.yaml - SoC LiteX VexRiscv minimal, ROM 1 KiB (boot ROM thẻ SD), SRAM 8 KiB, boot từ thẻ microSD.
+# Mục tiêu (15/12/2026, người dùng đề xuất): gắn lõi ascon-core có sẵn vào SoC, ưu tiên diện tích và công suất, theo 4
+# lần chạy (README.md). File này là LẦN 2: SoC chưa gắn Ascon, cấu hình như litex-soc-mini trừ SRAM 4 → 8 KiB.
+# Lúc ghép Ascon thì thêm phép kiểm "ascon test: ok" vào sim.pass_patterns và ascon_test vào agent.fw_keep.
+title: LiteX SoC for Ascon (VexRiscv minimal, boot from SD card, 8 KiB SRAM)
+steps: [gen, sim, fpga, asic]
+clocks: [{port: clk, period_ns: 10}]
+soc:
+  framework: litex
+  cpu: vexriscv
+  cpu_variant: minimal           # biến thể nhỏ nhất (RV32I, không cache, không MUL/DIV)
+  rom_kib: 1                     # boot ROM thẻ SD 848 byte
+  sram_kib: 8                    # ASIC: 4 macro 2 KiB
+  boot: sdcard
+  sd_sector: 64
+  sdcard_mhz: 12.5
+  uart_baud: 1000000
+  identifier: false
+  firmware: fw
+  done: "CHIA FW DONE"
+  max_cycles: 4000000
+sim:
+  pass_patterns: ["TB: mid-run reset done", "cpu test: ok", "sram test: ok", "timer test: ok", "uart_rx test: ok",
+                  "^RESULT: PASS"]
+  fail_patterns: ["test: FAIL", "BOOT FA"]
+  gls_timeout_s: 1800
+fpga:
+  part: xc7a100tcsg324-1
+  board: Arty A7-100T (out-of-context)
+asic:
+  config_extra: ["export SYNTH_MEMORY_MAX_BITS = 65536", "export MAX_REPAIR_ANTENNAS_ITER_DRT = 12",
+                 "export SETUP_SLACK_MARGIN = 2.0"]
+  stage_timeout_s: 28800
+  place_density: 0.5
+  sram_macro: sky130_sram_2kbyte_1rw1r_32x512_8
+agent:
+  description: >-
+    a small LiteX SoC generated from this configuration: VexRiscv CPU (minimal variant), 1 KiB boot ROM that copies the
+    firmware image from a microSD card in SPI mode (LiteX SPIMaster, raw sectors read with CMD17) into the 8 KiB SRAM and
+    jumps there (no BIOS), UART at 1 Mbaud, timer0 and the ctrl CSRs on a 32-bit Wishbone bus, clock 100 MHz.
+  fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test]
+  soc_knobs:
+    cpu_variant: [minimal, lite, standard]
