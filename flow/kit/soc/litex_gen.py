@@ -133,6 +133,15 @@ class SoC(SoCCore):
             from litespi.opcodes import SpiNorFlashOpCodes
             self.add_spi_flash(mode="1x", module=W25Q128JV(SpiNorFlashOpCodes.READ_1_1_1_FAST),
                                clk_freq=float(p.get("spiflash_mhz", 25)) * 1e6, with_master=False)
+        # soc.ext: khối thêm của project (soc/<ext>.py, hàm extend(soc)), ví dụ IP RTL + wrapper CSR. LiteX tự xếp lại địa
+        # chỉ CSR (ascon-soc: CSR ascon_ ở bank 0); boot ROM và firmware lấy địa chỉ từ csr.h nên không phụ thuộc.
+        self.chia_ext = p.get("ext")
+        if self.chia_ext:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("chia_soc_ext", os.path.abspath(self.chia_ext))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.extend(self)
 
     def _make(self, name, src, *args, binname=None):
         b = os.path.join(self.fw_out, name)
@@ -254,7 +263,7 @@ def main() -> None:
         "rtl": files, "init": inits, "cpu": p["cpu"], "cpu_variant": soc.cpu.variant if hasattr(soc.cpu, "variant") else None,
         "clk_hz": int(p["clk_hz"]), "uart_baud": int(p["uart_baud"]), "regions": mem,
         "bios_bytes": os.path.getsize(bios) if os.path.isfile(bios) and not fw_src else 0,
-        "firmware": fw, "fw_bytes": soc.fw_bytes, "boot": p.get("boot", "rom"), "boot_bytes": soc.boot_bytes,
+        "firmware": fw, "fw_bytes": soc.fw_bytes, "ext": soc.chia_ext, "boot": p.get("boot", "rom"), "boot_bytes": soc.boot_bytes,
         "flash_bytes": getattr(soc, "flash_bytes", 0), "flash_offset": int(p.get("flash_offset", 0)),
         "sd_sector": int(p.get("sd_sector", 64)) if p.get("boot") == "sdcard" else None,
         "sd_spi_hz": getattr(soc, "sd_spi_hz", None),

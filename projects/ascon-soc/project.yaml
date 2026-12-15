@@ -1,8 +1,10 @@
-# project.yaml - SoC LiteX VexRiscv minimal, ROM 1 KiB (boot ROM thẻ SD), SRAM 8 KiB, boot từ thẻ microSD.
+# project.yaml - SoC LiteX VexRiscv minimal, ROM 1 KiB (boot ROM thẻ SD), SRAM 8 KiB, boot từ thẻ microSD, lõi
+# Ascon-AEAD128 (giải mã + kiểm tag) gắn qua CSR.
 # Mục tiêu (15/12/2026, người dùng đề xuất): gắn lõi ascon-core có sẵn vào SoC, ưu tiên diện tích và công suất, theo 4
-# lần chạy (README.md). File này là LẦN 2: SoC chưa gắn Ascon, cấu hình như litex-soc-mini trừ SRAM 4 → 8 KiB.
-# Lúc ghép Ascon thì thêm phép kiểm "ascon test: ok" vào sim.pass_patterns và ascon_test vào agent.fw_keep.
-title: LiteX SoC for Ascon (VexRiscv minimal, boot from SD card, 8 KiB SRAM)
+# lần chạy (README.md). Lần 2 (SoC chưa gắn Ascon): bản ở commit 1de3e30 (lịch sử git). Bản này là ghép tay (mẫu cho
+# lần 3): soc.ext gắn soc/ascon_ext.py (wrapper CSR + soc/ip/ascon_core.sv chép nguyên từ ascon-core), firmware
+# soc/fw/ thêm ascon_test (11 vector KAT, soc/fw/ascon_vectors.h).
+title: LiteX SoC + Ascon-AEAD128 decrypt core (VexRiscv minimal, boot from SD card, 8 KiB SRAM)
 steps: [gen, sim, fpga, asic]
 clocks: [{port: clk, period_ns: 10}]
 soc:
@@ -19,9 +21,13 @@ soc:
   firmware: fw
   done: "CHIA FW DONE"
   max_cycles: 4000000
+  ext: ascon_ext.py              # soc/ascon_ext.py: lõi Ascon + wrapper CSR (tiền tố ascon_)
 sim:
   pass_patterns: ["TB: mid-run reset done", "cpu test: ok", "sram test: ok", "timer test: ok", "uart_rx test: ok",
-                  "^RESULT: PASS"]
+                  "ascon test: ok", "^RESULT: PASS"]
+  # Chu kỳ một phép giải mã chuẩn (vector kat1074: AD 17 byte, CT 32 byte), gồm driver; lần đo cuối (sau reset giữa chừng).
+  metrics:
+    - {key: ascon_cycles, label: "Ascon decrypt (cycles)", regex: 'ascon cycles: (\d+)', better: -1}
   fail_patterns: ["test: FAIL", "BOOT FA"]
   gls_timeout_s: 1800
 fpga:
@@ -37,7 +43,10 @@ agent:
   description: >-
     a small LiteX SoC generated from this configuration: VexRiscv CPU (minimal variant), 1 KiB boot ROM that copies the
     firmware image from a microSD card in SPI mode (LiteX SPIMaster, raw sectors read with CMD17) into the 8 KiB SRAM and
-    jumps there (no BIOS), UART at 1 Mbaud, timer0 and the ctrl CSRs on a 32-bit Wishbone bus, clock 100 MHz.
-  fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test]
+    jumps there (no BIOS), UART at 1 Mbaud, timer0 and the ctrl CSRs on a 32-bit Wishbone bus, clock 100 MHz, plus an
+    Ascon-AEAD128 decrypt + tag-check core (soc/ip/ascon_core.sv, one round per cycle) behind polled CSRs (soc/ascon_ext.py:
+    ctrl, key, start, bdi, bdo, pop, status). The firmware checks it with fixed known-answer vectors (soc/fw/ascon_vectors.h,
+    must not be edited) and prints the cycles of one reference decryption ("ascon cycles: N").
+  fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test, ascon_test]
   soc_knobs:
     cpu_variant: [minimal, lite, standard]

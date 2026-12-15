@@ -4,13 +4,17 @@
 dut: ascon_core
 title: Ascon-AEAD128 decrypt + tag check core (32-bit bus, 1 round/cycle)
 steps: [sim, fpga, asic]
+# sim/ascon_vectors.svh (vector KAT, sinh bằng sim/gen_vectors.py) được testbench `include: thêm sim vào include path.
+include_dirs: [rtl, sim]
 clocks:
   - {port: clk, period_ns: 10.0}        # reset `rst` tích cực mức thấp, bất đồng bộ
 
 sim:
   # Testbench in "[PASS] ..." / "[FAIL] ..." (không có dòng RESULT): cả hai kiểm tra phải PASS và mô phỏng chạy hết.
   # Regex để trong nháy đơn: YAML không xử lý dấu \ bên trong.
-  pass_patterns: ['\[PASS\] Decrypted Plaintext Match', '\[PASS\] Tag Verification', 'SIMULATION COMPLETED']
+  # 15/12/2026: 11 vector KAT (sim/ascon_vectors.svh), dòng "ALL VECTORS PASSED" chỉ in khi đủ cả 11.
+  pass_patterns: ['\[PASS\] Decrypted Plaintext Match', '\[PASS\] Tag Verification', 'ALL VECTORS PASSED',
+                  'SIMULATION COMPLETED']
   fail_patterns: ['\[FAIL\]']
   lint: errors                          # 12 cảnh báo -Wall của RTL gốc được ghi lại, không chặn
   # Số liệu riêng hiện trên trang status (không ảnh hưởng gate): số dòng [PASS] testbench in ra.

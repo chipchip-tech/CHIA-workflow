@@ -233,26 +233,71 @@ module tb_ascon_core;
   endfunction
 
   // =========================================================================
+  // VECTORS (15/12/2026): ascon_vectors.svh do gen_vectors.py sinh từ KAT chính thức Ascon-AEAD128 (SP 800-232) và một
+  // mô hình tham chiếu độc lập với lõi. Mỗi vector: nạp key (xung start), nonce, AD, ciphertext (nhận plaintext), tag;
+  // các phép giải mã chạy liền nhau, không reset giữa chừng. Đoạn rỗng không gửi: eoi đặt ở word cuối của đoạn có dữ
+  // liệu cuối cùng (nonce khi AD và message đều rỗng), như firmware.
+  // =========================================================================
+  int n_vec_pass = 0;
+  int n_vec_run  = 0;
+
+  function automatic void hex2bytes(input string h, output logic [7:0] b[]);
+    int v;
+    b = new[h.len() / 2];
+    for (int i = 0; i < b.size(); i++) begin
+      void'($sscanf(h.substr(2 * i, 2 * i + 1), "%h", v));
+      b[i] = v[7:0];
+    end
+  endfunction
+
+  task automatic run_vector(input string name, input string key_h, input string npub_h, input string ad_h,
+                            input string ct_h, input string tag_h, input string pt_h, input logic exp_auth);
+    logic [7:0] k[], npub[], ad[], ct[], tag[], pt[], pt_out[];
+    logic [7:0] key_bytes[16];
+    bit ok;
+    hex2bytes(key_h, k); hex2bytes(npub_h, npub); hex2bytes(ad_h, ad);
+    hex2bytes(ct_h, ct); hex2bytes(tag_h, tag); hex2bytes(pt_h, pt);
+    for (int i = 0; i < 16; i++) key_bytes[i] = k[i];
+    n_vec_run++;
+    $display("\n[%0t ns] --- vector %s: AD %0d byte, CT %0d byte, expected auth %0d ---", $time, name, ad.size(),
+             ct.size(), exp_auth);
+
+    send_key(key_bytes);
+    send_data(npub, D_NONCE, (ad.size() == 0) && (ct.size() == 0));
+    if (ad.size() != 0) send_data(ad, D_AD, ct.size() == 0);
+    if (ct.size() != 0) begin
+      fork
+        send_data(ct, D_MSG, 1'b1);
+        #1 receive_data(D_MSG, ct.size(), pt_out);
+      join
+    end else begin
+      pt_out = new[0];
+    end
+    send_data(tag, D_TAG, 1'b0);
+    wait_for_idle();
+
+    ok = 1;
+    print_hex_array("Plaintext (Actual)", pt_out);
+    print_hex_array("Plaintext (Expected)", pt);
+    compare_result($sformatf("Decrypted Plaintext Match (%s)", name), pt_out, pt);
+    if (pt_out.size() != pt.size()) ok = 0;
+    else for (int i = 0; i < pt.size(); i++) if (pt_out[i] !== pt[i]) ok = 0;
+    if (auth_valid && (auth == exp_auth)) begin
+      $display("  [PASS] Tag Verification (%s): auth=%0d as expected", name, auth);
+    end else begin
+      $display("  [FAIL] Tag Verification (%s): auth_valid=%b auth=%b, expected auth=%b", name, auth_valid, auth,
+               exp_auth);
+      ok = 0;
+    end
+    if (ok) n_vec_pass++;
+  endtask
+
+`include "ascon_vectors.svh"
+
+  // =========================================================================
   // MAIN TESTBENCH EXECUTION
   // =========================================================================
   initial begin
-    // Output data buffer
-    logic [7:0] pt_out[];
-
-    // Test vectors
-    automatic logic [7:0] key_bytes[16] = '{'h00,'h01,'h02,'h03,'h04,'h05,'h06,'h07,'h08,'h09,'h0A,'h0B,'h0C,'h0D,'h0E,'h0F};
-    automatic logic [7:0] npub[]      = '{'h00,'h01,'h02,'h03,'h04,'h05,'h06,'h07,'h08,'h09,'h0A,'h0B,'h0C,'h0D,'h0E,'h0F};
-    automatic logic [7:0] ad[]        = '{'h41,'h42,'h43,'h44,'h45,'h46,'h47,'h48}; // "ABCDEFGH"
-    automatic logic [7:0] pt[]        = '{'h11,'h22,'h33,'h44,'h55,'h66,'h77,'h88};
-
-    // Known-answer AEAD-128 ciphertext/tag for the (key, npub, ad, pt) above.
-    // ascon_full.sv's ascon_core only implements the *decrypt* datapath
-    // (see FSM comment: "no encrypt path"), so instead of exercising an
-    // encrypt mode that the core cannot run, we feed this known-correct
-    // ciphertext/tag pair straight into the decrypt/verify path.
-    automatic logic [7:0] exp_ct[]   = '{'h2f,'hde,'h0a,'h68,'h4f,'ha6,'h03,'h0f};
-    automatic logic [7:0] exp_tag[] = '{'h36,'h2d,'h89,'h2e,'h86,'h02,'hf8,'h31,'hfd,'he8,'h8d,'h49,'hdd,'hd7,'hbf,'hdc};
-
     $dumpfile("tb_ascon_core.vcd");
     $dumpvars(0, tb_ascon_core);
 
@@ -277,79 +322,20 @@ module tb_ascon_core;
     #20;
 
     $display("==========================================================================");
-    $display("            STARTING ASCON CORE RTL FULL SYSTEM SIMULATION               ");
+    $display("   ASCON-AEAD128 DECRYPTION & TAG VERIFICATION: %0d KNOWN-ANSWER VECTORS", N_VECTORS);
     $display("==========================================================================");
+    // The core is decrypt-only: each vector feeds the known-correct ciphertext/tag (or a corrupted tag) into the
+    // decrypt/verify path and checks the recovered plaintext and the auth flag. eoi marks the last input word the
+    // core absorbs (ciphertext, or AD/nonce when later segments are empty); the tag carries eot only.
+    run_all_vectors();
 
-    // =========================================================================
-    // AEAD-128 DECRYPTION & TAG VERIFICATION (Known-Answer Test)
-    //
-    // ascon_full.sv's ascon_core is a decrypt-only core (its FSM only
-    // implements one straight-line pass through the AEAD128 decrypt
-    // datapath, and ABS_MSG implements the ciphertext -> plaintext
-    // conversion). So there is no encrypt stage
-    // here: we feed the known-correct ciphertext/tag pair (exp_ct/exp_tag)
-    // straight in and check that the core recovers the original plaintext
-    // and reports the tag as authentic.
-    // =========================================================================
-    $display("\n==========================================================================");
-    $display(" AEAD-128 DECRYPTION & TAG VERIFICATION");
-    $display("==========================================================================");
-
-    $display("[%0t ns] 1. Pulsing start & loading Key (ascon_full core is decrypt-only)...", $time);
-    send_key(key_bytes);
-
-    $display("[%0t ns] 2. Sending Nonce (D_NONCE)...", $time);
-    send_data(npub, D_NONCE, 1'b0);
-
-    $display("[%0t ns] 3. Sending Associated Data (D_AD)...", $time);
-    send_data(ad, D_AD, 1'b0);
-
-    // eoi marks the end of the *input* the core absorbs into its state, which
-    // is the last ciphertext word -- not the tag. The tag is only compared
-    // against what the core already computed, so it carries eot but no eoi.
-    // This matches ascon_secure_boot_demo.c: BDI_EOT | BDI_EOI on the last
-    // MSG word in msg_xfer(), EOT only in send_tag().
-    //
-    // The core needs this whenever a message fills the 16-byte rate exactly:
-    // ABS_MSG then leaves via PRO_MSG, which only advances to PAD_MSG once
-    // eoi_q is set, otherwise it waits forever for more ciphertext. This
-    // 8-byte vector takes the partial-block path and reaches KADD_3 either
-    // way, so the flags below are about protocol agreement with the firmware,
-    // not about making this particular vector pass. tb_ascon_secure.sv covers
-    // the exact-rate case with a 16-byte message.
-    $display("[%0t ns] 4. Sending Ciphertext (D_MSG) & receiving Plaintext...", $time);
-    fork
-      send_data(exp_ct, D_MSG, 1'b1); // eoi = 1: last input the core absorbs
-      #1
-      receive_data(D_MSG, 8, pt_out);
-    join
-
-    $display("[%0t ns] 5. Sending Tag (D_TAG) to RTL for verification...", $time);
-    send_data(exp_tag, D_TAG, 1'b0); // eot only; VER_TAG never inspects eoi
-
-    wait_for_idle();
-
-    $display("\n--- RESULTS ---");
-    print_hex_array("Ciphertext Input", exp_ct);
-    print_hex_array("Plaintext (Actual)", pt_out);
-    print_hex_array("Plaintext (Expected)", pt);
-
-    compare_result("Decrypted Plaintext Match", pt_out, pt);
-
-    if (auth_valid && auth) begin
-      $display("  [PASS] Tag Verification SUCCESS: Data is authentic and intact!");
-    end else begin
-      $display("  [FAIL] Tag Verification FAILED! (auth_valid=%b, auth=%b)", auth_valid, auth);
-    end
-
-
-    // =========================================================================
-    // SIMULATION SUMMARY
-    // =========================================================================
     #100;
     $display("\n==========================================================================");
+    if (n_vec_pass == N_VECTORS && n_vec_run == N_VECTORS)
+      $display(" ALL VECTORS PASSED: %0d/%0d", n_vec_pass, N_VECTORS);
+    else
+      $display(" [FAIL] VECTORS: %0d/%0d passed", n_vec_pass, N_VECTORS);
     $display(" ASCON-AEAD128 CORE RTL SIMULATION COMPLETED!");
-    $display(" Inspect wave details in file: tb_ascon_core.vcd");
     $display("==========================================================================");
     $finish;
   end

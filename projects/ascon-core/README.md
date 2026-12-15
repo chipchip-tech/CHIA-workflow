@@ -16,6 +16,24 @@ Logic không đổi. Hai sửa nhỏ để testbench chạy được trên netli
 - testbench giữ reset 100 ns (trước là 20 ns) rồi mới nạp khóa: netlist Xilinx giữ mọi flop trong GSR 100 ns đầu
   (quy trình mô phỏng gate-level của Vivado). Lần chạy trước treo ở bước nạp khóa vì lý do này (đo thật 26/11/2026).
 
+## Vector KAT (15/12/2026)
+
+Testbench chạy 11 vector liền nhau, không reset giữa chừng (`sim/ascon_vectors.svh`), PASS khi in `ALL VECTORS PASSED`:
+8 vector lấy từ KAT chính thức Ascon-AEAD128 (`LWC_AEAD_KAT_128_128.txt` của `ascon/ascon-c`, thư mục
+`crypto_aead/asconaead128`), phủ AD rỗng, AD lẻ byte, AD đúng 16 byte, AD 2 block, không AD, message rỗng, message đúng
+16 byte, message 2 block, message lẻ byte; cộng vector cũ của testbench và 2 ca tag sai (lật bit ở word đầu, word cuối:
+auth phải ra 0, plaintext vẫn đúng). Byte đưa vào dạng chuỗi hex (Verilator và xsim đều đọc được).
+
+`sim/gen_vectors.py` sinh cả `sim/ascon_vectors.svh` lẫn `projects/ascon-soc/soc/fw/ascon_vectors.h` (cùng bộ vector cho
+firmware SoC). Mô hình tham chiếu trong script tự viết theo NIST SP 800-232, độc lập với lõi; đã đối chiếu đủ 1089 vector
+KAT (sai 0). Các vector chọn được chép sẵn trong script, nên chạy lại không cần file KAT:
+
+```bash
+python3 projects/ascon-core/sim/gen_vectors.py --svh projects/ascon-core/sim/ascon_vectors.svh --h projects/ascon-soc/soc/fw/ascon_vectors.h
+```
+
+Đối chiếu lại với cả file KAT: thêm `--kat LWC_AEAD_KAT_128_128.txt`.
+
 ## Chạy
 
 ```bash
@@ -26,6 +44,10 @@ python ~/CHIA-workflow/flow/run.py projects/ascon-core agent --rounds 1
 ```
 
 ## Trạng thái
+
+- 15/12/2026: testbench 11 vector KAT (mục trên), thêm `include_dirs: [rtl, sim]` và mẫu pass `ALL VECTORS PASSED`.
+  Sandbox (Verilator 5.020): 11/11 PASS; sửa sai một byte plaintext mong đợi hoặc đảo auth mong đợi thì FAIL đúng vector.
+  Chưa chạy trên cluster. Baseline 26/11 dùng testbench cũ (1 vector): agent của project này cần baseline mới.
 
 - Sandbox (26/11/2026): Sim chạy thật bằng Verilator 5.020: PASS, line 25/35, toggle 3007/3438, branch 44/60; lint
   `-Wall` 12 cảnh báo (ghi lại, không chặn). Testbench đã sửa cũng PASS khi biên dịch như GLS (`-DGLS`, RTL sau tb).
