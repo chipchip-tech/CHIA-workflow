@@ -584,11 +584,13 @@ def render_baseline(report: dict, final: bool) -> str:
                 not final)
 
 
-def round_card(r: dict, report: dict) -> str:
+def round_card(r: dict, report: dict, final: bool = False) -> str:
     run = running_set(report, r["round"])
-    if r.get("state") in ("agent", "measure") and run:
+    if r.get("state") in ("agent", "measure") and (run or not final):
+        # Giữa hai task (Claude vừa xong, task đo chưa bắt đầu) không có task nào chạy: vẫn là vòng đang chạy, không
+        # được rơi xuống nhánh REJECTED.
         what = "Claude is reading the reports and editing" if "agent" in run else \
-            "CHIA is re-measuring on the real tools"
+            "CHIA is re-measuring on the real tools" if run else "CHIA is checking the agent's edits"
         return (f'<div class="card round step s-run"><h5>{e(r["round"])} {chip("run", what)}</h5>'
                 + (f'<div class="meta">changed <code>{e(", ".join(r["changed"]))}</code></div>' if r.get("changed") else "")
                 + "</div>")
@@ -689,7 +691,7 @@ def render_agent(report: dict, final: bool) -> str:
                 img = f'<div class="imgs">{"".join(figs)}</div>'
         sections.append(f'<div class="agentrow"><div class="card"><h4>{TITLE[step]} '
                         f'<span class="sub">{e(tool_of(step, cfg))}</span></h4>{table(step, cfg, base, best or base)}'
-                        f'{img}</div><div class="rounds">{"".join(round_card(r, report) for r in rs)}</div></div>')
+                        f'{img}</div><div class="rounds">{"".join(round_card(r, report, final) for r in rs)}</div></div>')
         for r in rs:
             if r.get("gate_fail_tail"):
                 fails.append((f'{r["round"]} gate', r["gate_fail_tail"]))
