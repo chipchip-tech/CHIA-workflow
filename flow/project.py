@@ -29,6 +29,8 @@ SOC_FIXED_KEYS = ("framework", "firmware", "done", "max_cycles", "uart_baud", "b
                   "sdcard_mhz", "sd_sector", "ext")
 # soc.boot có bộ nhớ ngoài chứa firmware (boot ROM của kit chép vào SRAM): hậu tố ảnh rtl/<dut><hậu tố>.init.
 EXT_BOOT = {"spiflash": "_flash", "sdcard": "_sdcard"}
+# agent.priority: các nhóm chỉ số judge FPGA/ASIC chấm.
+PRIORITIES = ("timing", "area", "power")
 
 DEFAULTS = {
     "group": None,                      # thư mục nhóm trong WORK_DIR (mặc định: tên thư mục cha của project)
@@ -161,6 +163,24 @@ DEFAULTS = {
         # quá max_loss_pct % và chỉ số tốt nhất lợi ít nhất ratio lần tổng phần kém (cùng tính bằng %). ratio 0: tắt
         # (Pareto chặt như trước). WNS tính % theo chu kỳ clock. Gate (timing, DRC, LVS, GLS) vẫn phải qua.
         "tradeoff": {"ratio": 5.0, "max_loss_pct": 5.0},
+        # Ưu tiên của judge FPGA/ASIC (15/12/2026): None = luật cũ (FPGA: WNS và công suất động SAIF không được kém,
+        # LUT+FF được kém 3 %; ASIC: diện tích cell, die, công suất). Danh sách con của [timing, area, power]: chỉ số
+        # không có trong danh sách không được chấm (FPGA: timing = WNS, area = LUT+FF không còn biên 3 %, power = công
+        # suất động SAIF; ASIC: area = cell và die, power = công suất; timing của ASIC chỉ là gate). Gate không đổi.
+        "priority": None,
+        # Giới hạn hiệu năng (15/12/2026): {metric: <key của sim.metrics>, max_ratio: 2.0}. Vòng nào chạy Sim (Sim,
+        # integrate, FPGA/ASIC đổi knob) mà số đó lớn hơn max_ratio x mốc thì gate FAIL (số càng nhỏ càng tốt, ví dụ
+        # chu kỳ). Mốc: số của baseline, hoặc của vòng integrate đầu tiên được nhận khi baseline chưa có số.
+        "perf": None,
+        # Bước agent "integrate" (lần 3/4 của kế hoạch gắn IP, 15/12/2026): agent viết wrapper soc/<ext> (soc.ext) và
+        # driver firmware để gắn một IP có sẵn vào SoC LiteX. File cố định của project ở soc/integrate/: ip/* (RTL của
+        # IP) chép vào soc/ip/, fw/* (vector, harness kiểm) chép vào soc/<firmware>/; agent không sửa được (kiểm sha256).
+        #   {ext: ascon_ext.py, call: ascon_check, pass_patterns: ["ascon test: ok"], ip_rtl: [ascon_core.sv],
+        #    ip_min_line_pct: 80, spec: "<giao tiếp của IP, mục tiêu>"}
+        # call: hàm của harness main() phải gọi trước soc.done; firmware ngoài harness không được tự in chuỗi của
+        # pass_patterns. ip_rtl + ip_min_line_pct: coverage dòng của RTL IP phải đạt ngưỡng (IP thật sự chạy, không giả
+        # bằng phần mềm). Mỗi vòng chạy gen → Sim → FPGA; ASIC chỉ ở bước asic sau đó.
+        "integrate": None,
     },
 }
 
@@ -371,6 +391,7 @@ class Project:
             err.append("bước gen cần soc.framework (litex)")
         if not soc and (c["agent"]["soc_knobs"] or c["agent"]["fw_keep"]):
             err.append("agent.soc_knobs / agent.fw_keep chỉ dành cho project SoC (soc.framework)")
+        err += self._check_agent_ext(c)
         if c["agent"]["fw_cycles_ratio"] != 0 and c["agent"]["fw_cycles_ratio"] < 1:
             err.append("agent.fw_cycles_ratio: 0 (tắt) hoặc >= 1")
         t = c["agent"]["tradeoff"]
@@ -473,6 +494,69 @@ class Project:
             shutil.copytree(dst / "soc" / fw, dst / "soc" / "power_fw", ignore=shutil.ignore_patterns(*ignore))
         from flow import generate
         generate.fill(self, dst)
+
+    def _check_agent_ext(self, c: dict) -> list[str]:
+        """agent.priority, agent.perf, agent.integrate (15/12/2026)."""
+        err, a = [], c["agent"]
+        pr = a["priority"]
+        if pr is not None and (not isinstance(pr, list) or not pr or not set(pr) <= set(PRIORITIES)
+                               or len(set(pr)) != len(pr)):
+            err.append(f"agent.priority: danh sách khác rỗng, không lặp, thuộc {list(PRIORITIES)} (đang là {pr!r})")
+        pf = a["perf"]
+        if pf is not None:
+            keys = {m.get("key") for m in c["sim"]["metrics"] if isinstance(m, dict)}
+            r = pf.get("max_ratio") if isinstance(pf, dict) else None
+            if not isinstance(pf, dict) or set(pf) - {"metric", "max_ratio"} or pf.get("metric") not in keys \
+                    or isinstance(r, bool) or not isinstance(r, (int, float)) or r < 1:
+                err.append(f"agent.perf: {{metric: <key của sim.metrics {sorted(k for k in keys if k)}>, max_ratio: số >= 1}}"
+                           f" (đang là {pf!r})")
+        it = a["integrate"]
+        if it is None:
+            return err
+        need = {"ext", "call", "pass_patterns", "ip_rtl", "spec"}
+        if not isinstance(it, dict) or not need <= set(it) or set(it) - need - {"ip_min_line_pct"}:
+            return err + [f"agent.integrate cần đúng các khoá {sorted(need)} (+ ip_min_line_pct) (đang là {it!r})"]
+        if c["soc"]["framework"] != "litex" or not c["soc"]["firmware"]:
+            err.append("agent.integrate chỉ dành cho SoC LiteX có soc.firmware")
+        if not isinstance(it["ext"], str) or not re.fullmatch(r"[\w-]+\.py", it["ext"]):
+            err.append("agent.integrate.ext: tên file .py (đặt ở soc/, thành soc.ext)")
+        elif c["soc"]["ext"] not in (None, it["ext"]):
+            err.append(f"agent.integrate.ext ({it['ext']}) khác soc.ext ({c['soc']['ext']})")
+        if not isinstance(it["call"], str) or not re.fullmatch(r"[A-Za-z_]\w*", it["call"]):
+            err.append("agent.integrate.call: tên hàm C của harness")
+        if not (isinstance(it["pass_patterns"], list) and it["pass_patterns"]
+                and all(isinstance(x, str) for x in it["pass_patterns"])):
+            err.append("agent.integrate.pass_patterns: danh sách regex")
+        if not isinstance(it["spec"], str) or not it["spec"].strip():
+            err.append("agent.integrate.spec: mô tả giao tiếp của IP cho prompt")
+        n = it.get("ip_min_line_pct", 80)
+        if isinstance(n, bool) or not isinstance(n, (int, float)) or not 0 <= n <= 100:
+            err.append("agent.integrate.ip_min_line_pct: số 0..100")
+        idir = self.dir / "soc" / "integrate"
+        if not (idir / "ip").is_dir() or not (idir / "fw").is_dir():
+            err.append("agent.integrate cần soc/integrate/ip/ (RTL của IP) và soc/integrate/fw/ (vector, harness)")
+        elif not isinstance(it["ip_rtl"], list) or not it["ip_rtl"] \
+                or not all(isinstance(x, str) and (idir / "ip" / x).is_file() for x in it["ip_rtl"]):
+            err.append("agent.integrate.ip_rtl: danh sách file có trong soc/integrate/ip/")
+        elif not any(re.search(rf"\b{re.escape(str(it['call']))}\s*\(", p.read_text(errors="replace"))
+                     for p in (idir / "fw").glob("*.c")):
+            err.append(f"agent.integrate.call: không thấy hàm {it['call']}() trong soc/integrate/fw/*.c")
+        if not err and c["soc"]["ext"]:
+            # Project đã gắn IP (lần 4): bản chép của file cố định trong soc/ phải trùng soc/integrate/ (gen dùng bản chép).
+            for rel, src in self.integrate_files().items():
+                if (self.dir / rel).is_file() and (self.dir / rel).read_bytes() != src.read_bytes():
+                    err.append(f"{rel} khác soc/integrate/ (file cố định của agent.integrate): chép lại bản gốc")
+        return err
+
+    def integrate_files(self) -> dict[str, Path]:
+        """File cố định của bước integrate: {đường dẫn trong cây chạy: file nguồn của project}."""
+        it, fw = self.cfg["agent"]["integrate"], self.cfg["soc"]["firmware"]
+        if not it:
+            return {}
+        idir = self.dir / "soc" / "integrate"
+        out = {f"soc/ip/{p.name}": p for p in sorted((idir / "ip").iterdir()) if p.is_file()}
+        out.update({f"soc/{fw}/{p.name}": p for p in sorted((idir / "fw").iterdir()) if p.is_file()})
+        return out
 
     def after_gen(self, run_dir: str | Path, gen: dict) -> None:
         """Sau bước gen: RTL của project là các file gen chép vào <run_dir>/rtl; sinh nốt run_sim.sh (cần danh sách RTL)."""

@@ -33,6 +33,12 @@ Project SoC (soc.framework, RTL do bước gen sinh): nguồn của vòng đầu
        không làm
        phần cứng khác nên ASIC không đo lại. FPGA: công suất SAIF chạy ảnh tải cố định soc/power_fw (từ 05/12/2026) nên
        cũng không đo lại; baseline cũ không có ảnh này thì FPGA đo lại (75 s) vì SAIF chạy firmware test.
+Bước integrate (15/12/2026, project có agent.integrate; chạy trước các bước khác): agent viết wrapper soc/<ext>
+(soc.ext) và driver trong firmware để gắn một IP có sẵn (soc/integrate/ip/) vào SoC LiteX; file cố định của
+soc/integrate/ (RTL của IP, vector, harness kiểm) chép vào cây vòng và không sửa được. Mỗi vòng: gen → Sim (mẫu pass của
+integrate, coverage dòng của RTL IP >= ip_min_line_pct) → FPGA (công suất SAIF chạy chính firmware của vòng). Bản tốt
+nhất chưa có IP thì vòng đầu qua gate được nhận; sau đó chấm như FPGA theo agent.priority. agent.perf: chỉ số của
+sim.metrics (ví dụ chu kỳ) không được vượt max_ratio x mốc ở mọi vòng có Sim.
 Kết quả: <WORK_DIR>/<group>/<project>/<run_id>/ (source/, <step>-r<k>/, results/agent.json, results/compare.md,
 status.html, profile/). Vòng bị loại được dọn file lớn.
 """
@@ -193,6 +199,8 @@ class Scope:
         self.soc = bool(prj.cfg["soc"]["framework"])
         self.fw = f"soc/{prj.cfg['soc']['firmware']}" if self.soc and prj.cfg["soc"]["firmware"] else None
         self.knobs = prj.cfg["agent"]["soc_knobs"] if self.soc else {}
+        self.integ = prj.cfg["agent"]["integrate"] if self.soc else None
+        self.fixed = prj.integrate_files()               # {đường dẫn trong cây vòng: file nguồn cố định của project}
 
     def snapshot(self, root: Path) -> dict[str, bytes]:
         snap = {}
@@ -205,8 +213,12 @@ class Scope:
 
     def allowed(self, step: str, rel: str) -> bool:
         if self.soc:
+            fw_file = bool(self.fw) and bool(re.fullmatch(re.escape(self.fw) + r"/[\w.-]+\.[ch]", rel)) \
+                and rel not in self.fixed
+            if step == "integrate":
+                return fw_file or (bool(self.integ) and rel == f"soc/{self.integ['ext']}")
             if step == "sim":
-                return bool(self.fw) and bool(re.fullmatch(re.escape(self.fw) + r"/[\w.-]+\.[ch]", rel))
+                return fw_file
             if rel == KNOBS:
                 return bool(self.knobs) and step in ("fpga", "asic")
             return rel == {"fpga": "fpga/build.tcl", "asic": "asic/config.mk"}.get(step)
@@ -225,8 +237,10 @@ class Scope:
         """Kiểm tra nội dung của file được phép sửa (công bằng với baseline: cùng clock, part, design)."""
         bad = []
         if self.soc:
-            if step == "sim":
+            if step in ("sim", "integrate"):
                 bad += self.fw_violations(cand, before)
+                if self.integ and (step == "integrate" or (cand / "soc" / self.integ["ext"]).is_file()):
+                    bad += self.integ_violations(cand)
             elif (cand / KNOBS).is_file() and self.knobs:
                 bad += knob_violations((cand / KNOBS).read_text(), self.knobs)
         if step == "sim" and not self.soc:
@@ -304,6 +318,53 @@ class Scope:
             bad.append(f'main() no longer prints "{done}"')
         elif pos and max(pos) > j:
             bad.append(f'a required check runs after "{done}"')
+        return bad
+
+    def put_fixed(self, cand: Path) -> None:
+        """Bước integrate: chép file cố định của soc/integrate/ (RTL IP, vector, harness) vào cây vòng."""
+        for rel, src in self.fixed.items():
+            (cand / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, cand / rel)
+
+    def integ_violations(self, cand: Path) -> list[str]:
+        """Bước integrate (và Sim khi đã có IP): wrapper có extend(soc); file cố định không đổi; main() gọi harness trước
+        soc.done; firmware của agent không tự in chuỗi của harness (không giả dòng kiểm)."""
+        it, bad = self.integ, []
+        ext = cand / "soc" / it["ext"]
+        if not ext.is_file() or not re.search(r"^def\s+extend\s*\(", ext.read_text(errors="replace"), re.M):
+            bad.append(f"soc/{it['ext']} must define extend(soc)")
+        for rel, src in self.fixed.items():
+            if not (cand / rel).is_file() or (cand / rel).read_bytes() != src.read_bytes():
+                bad.append(f"fixed file {rel} changed or missing")
+        main_c = cand / self.fw / "main.c"
+        body = c_function(c_strip(main_c.read_text(errors="replace")), "main") if main_c.is_file() else None
+        done = str(self.cfg["soc"]["done"])
+        if body is None:
+            bad.append(f"{self.fw}/main.c has no main()")
+        else:
+            body = norm_ws(body)
+            i, j = re.search(rf"\b{re.escape(it['call'])}\s*\(", body), body.find(done)
+            if not i:
+                bad.append(f"main() does not call {it['call']}() (the fixed IP check)")
+            elif j >= 0 and i.start() > j:
+                bad.append(f'{it["call"]}() runs after "{done}"')
+        # Đầu dòng của harness (mẫu pass của integrate, regex của agent.perf) tới dấu ':' đầu tiên, ví dụ "ascon test:".
+        pats = list(it["pass_patterns"])
+        pf = self.cfg["agent"].get("perf")
+        pats += [m["regex"] for m in self.cfg["sim"]["metrics"] if pf and m.get("key") == pf["metric"]]
+        heads = set()
+        for pat in pats:
+            lead = re.match(r"\^?((?:[^\\()\[\]{}.*+?|$^]|\\[^dswDSW0-9])*)", pat).group(1).replace("\\", "")
+            lead = lead.split(":")[0] + ":" if ":" in lead else lead
+            if len(lead.strip()) >= 4:
+                heads.add(lead.strip())
+        for p in sorted((cand / self.fw).glob("*.[ch]")):
+            rel = str(p.relative_to(cand))
+            if rel in self.fixed:
+                continue
+            for x in re.findall(r'"((?:[^"\\]|\\.)*)"', c_strip(p.read_text(errors="replace"))):
+                if any(h in x for h in heads):
+                    bad.append(f"{rel} prints a line of the fixed IP check ({x!r})")
         return bad
 
     def enforce(self, step: str, cand: Path, before: dict[str, bytes]) -> tuple[list[str], list[str]]:
@@ -385,12 +446,13 @@ def hw_sha(d: Path, flash: bool = False) -> dict:
     agent không sửa): SAIF chạy ảnh đó, nên ảnh firmware test không tính cả ở FPGA (GLS vẫn chạy firmware test ở mọi vòng)."""
     ext = ("_flash.init", "_sdcard.init")                 # ảnh firmware ngoài chip (SPI flash hoặc thẻ SD)
     power = any(f for x in ext for f in (d / "rtl").glob("*" + x.replace(".init", "_power.init")))
-    files = sorted(list((d / "rtl").glob("*.v")) + [f for f in (d / "rtl").glob("*.init")
+    files = sorted([f for x in ("*.v", "*.sv", "*.svh", "*.vh") for f in (d / "rtl").glob(x)]
+                   + [f for f in (d / "rtl").glob("*.init")
                                                      if (flash and not power) or not f.name.endswith(ext)])
     # LiteX ghi giờ gen ở 2 chỗ: `// Date : ...` đầu file và `//  Auto-Generated by LiteX on ...` gần cuối (bỏ sót chỗ
     # thứ hai thì agent-20261205-225807 vẫn đo lại fpga-r0 + asic-r0 45 phút, ra trùng từng số baseline).
     date = re.compile(rb"^//\s*(?:Date\s*:|Auto-Generated by LiteX on\b).*$", re.M)
-    return {f.name: hashlib.sha256(date.sub(b"", f.read_bytes()) if f.suffix == ".v" else f.read_bytes()).hexdigest()
+    return {f.name: hashlib.sha256(date.sub(b"", f.read_bytes()) if f.suffix != ".init" else f.read_bytes()).hexdigest()
             for f in files}
 
 
@@ -407,6 +469,15 @@ def refresh_rtl_lists(cfg: dict, cand: Path) -> None:
         new = pat.search(GN.asic_config(cfg))
         if new and pat.search(mk.read_text()):
             mk.write_text(pat.sub(lambda _: new.group(0), mk.read_text(), count=1))
+        inc = re.search(r"^export VERILOG_INCLUDE_DIRS\s*=.*$", GN.asic_config(cfg), re.M)
+        if inc:
+            mk.write_text(re.sub(r"^export VERILOG_INCLUDE_DIRS\s*=.*$", lambda _: inc.group(0), mk.read_text(),
+                                 count=1, flags=re.M))
+    tcl = cand / "fpga" / "build.tcl"
+    if tcl.is_file():
+        # Khối thêm có header .svh (soc.ext): include_dirs của synth_design theo cfg (phần còn lại agent sửa được giữ).
+        inc = " ".join(f"../{d}" for d in cfg["include_dirs"])
+        tcl.write_text(re.sub(r"-include_dirs \{[^}]*\}", lambda _: f"-include_dirs {{{inc}}}", tcl.read_text()))
 
 
 def mk_vars(text: str) -> dict[str, str]:
@@ -444,7 +515,7 @@ def measure(R: Runner, step: str, cand: Path, cfg: dict, prj: Project, params: d
         failed = first_failed(sub)
         last = asic_merged(sub) if step == "asic" else (list(sub.values())[-1] if sub else {})
         return {"ok": failed is None and bool(sub), "failed_at": failed, "metrics": metrics_of(step, last),
-                "rtl": list(cfg["rtl"]),
+                "rtl": list(cfg["rtl"]), "include_dirs": list(cfg.get("include_dirs", [])),
                 "sub": {k: {kk: vv for kk, vv in v.items() if kk not in ("metrics_json", "cells")} for k, v in sub.items()}}
 
     if regen:
@@ -452,8 +523,9 @@ def measure(R: Runner, step: str, cand: Path, cfg: dict, prj: Project, params: d
         if not pre["gen_soc"].get("ok"):
             return result(pre)
         rtl = [f"rtl/{f}" for f in pre["gen_soc"]["rtl"]]
-        if rtl != list(cfg["rtl"]):
-            cfg = {**cfg, "rtl": rtl}
+        inc = ["rtl"] if any(r.endswith((".svh", ".vh")) for r in rtl) else list(cfg.get("include_dirs", []))
+        if rtl != list(cfg["rtl"]) or inc != list(cfg.get("include_dirs", [])):
+            cfg = {**cfg, "rtl": rtl, "include_dirs": inc}
             refresh_rtl_lists(cfg, cand)
         if step != "sim":
             pre.update(run_sim(R, d, cfg, plus, round_))
@@ -513,6 +585,30 @@ def fw_cycle_limit(c: dict, params: dict) -> int | None:
     return min(int(r * base), int(c["soc"]["max_cycles"]))
 
 
+def perf_gate(c: dict, m: dict, ref) -> str | None:
+    """agent.perf: chỉ số sim.metrics của vòng (lần Sim cuối) không được vượt max_ratio x mốc. Trả lý do FAIL hoặc None."""
+    pf = c["agent"].get("perf")
+    run = m["sub"].get("sim_run")
+    if not pf or ref is None or not run:
+        return None
+    v = run.get(f"x_{pf['metric']}")
+    lim = pf["max_ratio"] * float(ref)
+    if v is None:
+        return f"performance metric {pf['metric']} not printed (reference {ref:g})"
+    if v > lim:
+        return (f"performance limit: {pf['metric']} {v:g} > {pf['max_ratio']:g} x reference {ref:g} = {lim:g} "
+                "(agent.perf)")
+    return None
+
+
+def ip_line_cov(cand: Path, names: list[str]) -> tuple[int, int]:
+    """Coverage dòng của các file RTL IP (bước integrate): (điểm đã gặp, tổng) từ coverage.dat của vòng."""
+    from flow.tasks_sim import struct_cov
+    dat = cand / "sim" / "build" / "coverage.dat"
+    c = struct_cov(dat.read_text(errors="replace") if dat.is_file() else "", set(names)).get("line", [0, 0])
+    return c[0], c[1]
+
+
 def judge_sim(best: dict, new: dict) -> tuple[bool, str]:
     """Luật Sim: không loại coverage nào của DUT được giảm; nhận khi số bin functional tăng, hoặc (đã đủ mọi bin) khi
     line/toggle/branch tăng. checked chỉ để báo cáo."""
@@ -549,8 +645,12 @@ def judge_sim(best: dict, new: dict) -> tuple[bool, str]:
     return ok, why + " (" + "; ".join(notes) + ")"
 
 
-def judge(step: str, best: dict, new: dict, tradeoff: dict | None = None) -> tuple[bool, str]:
-    """So bản mới với bản tốt nhất (đã qua gate). Công cụ tất định, nên ngưỡng chỉ bỏ qua sai khác làm tròn."""
+def judge(step: str, best: dict, new: dict, tradeoff: dict | None = None,
+          priority: list[str] | None = None) -> tuple[bool, str]:
+    """So bản mới với bản tốt nhất (đã qua gate). Công cụ tất định, nên ngưỡng chỉ bỏ qua sai khác làm tròn.
+    priority (agent.priority): None = luật cũ; danh sách con của timing/area/power = chỉ chấm các nhóm đó."""
+    if step == "integrate":
+        step = "fpga"
     if step == "sim":
         return judge_sim(best, new)
     if step == "fpga":
@@ -565,9 +665,17 @@ def judge(step: str, best: dict, new: dict, tradeoff: dict | None = None) -> tup
         # Công suất động SAIF, ngưỡng 0,02 mW chỉ bỏ qua làm tròn. LUT+FF được kém tối đa 3 % (chốt 25/11/2026).
         crit = [("WNS", "wns_ns", +1, 0.02), ("dynamic power", "power_dynamic_w", -1, 0.00002),
                 ("LUT+FF", None, -1, ("pct", 0.03))]
+        if priority:                                     # LUT+FF là chỉ số chính khi ưu tiên area: không còn biên 3 %
+            group = {"WNS": "timing", "dynamic power": "power", "LUT+FF": "area"}
+            crit = [(n, k, sg, ("pct", 0.0) if n == "LUT+FF" else t) for n, k, sg, t in crit if group[n] in priority]
     else:
         crit = [("cell area", "area_um2", -1, 0.01), ("die area", "die_area_um2", -1, 0.01),
                 ("power", "power_total_w", -1, 0.01)]
+        if priority:
+            group = {"cell area": "area", "die area": "area", "power": "power"}
+            crit = [c for c in crit if group[c[0]] in priority]
+            if "timing" in priority:
+                crit.append(("setup slack", "sta_setup_ws_min_ns", +1, 0.01))
     worse, better, notes, pct = [], [], [], {}
     period = 1000 / new["clock_mhz"] if step == "fpga" and new.get("clock_mhz") else None
     for name, key, sign, tol in crit:
@@ -597,6 +705,8 @@ def judge(step: str, best: dict, new: dict, tradeoff: dict | None = None) -> tup
         notes.append(f"{name} {a:g} → {b:g}")
     ok = not worse and bool(better)
     why = ("better: " + ", ".join(better)) if ok else (("worse: " + ", ".join(worse)) if worse else "not better")
+    if priority:
+        notes.append("judged on " + "/".join(priority))
     t = tradeoff or {}
     if worse and better and t.get("ratio", 0) > 0:
         # Luật đổi chác (chốt 04/12/2026): lợi lớn hơn nhiều so với hại thì nhận.
@@ -712,6 +822,56 @@ report_methodology, SAIF power measured, and the gate-level simulation of the ro
 }
 
 
+INTEGRATE_TEXT = """STEP: IP INTEGRATION. The SoC {dut} is generated by LiteX from its configuration; the RTL in rtl/ is
+regenerated every round (READ-ONLY). Your job: attach the existing IP in soc/ip/ (FIXED, do not edit it) to the SoC and
+write its firmware driver, so that the fixed check {call}() passes.
+IP and goal: {spec}
+What you write:
+1. soc/{ext}: a Python file with `def extend(soc)`; the flow's generator (soc/litex_gen.py, read it) imports it and
+   calls extend(soc) after the kit peripherals, with soc/ as the current directory. Add the IP sources with
+   soc.platform.add_source(os.path.abspath("ip/<file>"), language="systemverilog") (headers too: they are copied next
+   to the RTL and put on the include path) and a Migen module that instantiates the IP (Instance) and connects it to the
+   CPU, typically through CSRs (litex.soc.interconnect.csr: CSRStorage, CSRStatus, CSR with .re/.we, AutoCSR); assign it
+   as an attribute of soc (soc.<name> = YourModule()) so its CSRs appear in generated/csr.h as <name>_<csr>_read/_write.
+   One clock domain "sys": ClockSignal("sys"), ResetSignal("sys") (active high, synchronous). Read the IP RTL for its
+   reset polarity and handshake.
+2. Firmware {fw}/*.c|h: implement the functions the fixed harness declares and does not define ({harness}: read it), and
+   call {call}() from main() before the line that prints "{done}". Do not print the harness's lines yourself.
+FIXED (edits are reverted, a changed copy fails the round): {fixed}, rtl/, the required checks {fw_keep} in main.c.
+Gate: the SoC is generated with your wrapper and firmware (LiteX + GCC); Verilator lint, build and run print every
+required line ({result_rule}); the IP RTL is really exercised (line coverage of {ip_rtl} >= {ip_min} %, so a software
+implementation of the IP's function fails); {perf_gate}then Vivado out of context at {mhz} MHz signs off (WNS >= 0,
+WHS >= 0, no critical methodology warning), SAIF power is measured with YOUR firmware as the workload, and the
+gate-level simulation of the routed netlist passes.
+Judge: while the current best has no IP, the first round that passes the gate is accepted. Afterwards a round must be
+better on the FPGA metrics of the project priority ({judged}), with the trade-off rule below.
+Limits: the firmware with .bss and stack must fit the {sram_kib} KiB SRAM and print "{done}" within {cycle_limit}
+cycles (gate-level simulation runs a few thousand cycles per second: no bus-timeout waits or long delay loops). CPU:
+{cpu} ({cpu_variant}); the compiler flags already match it. LiteX and GCC are NOT installed here either: write
+carefully, the round is measured after you finish.
+Context: agent/context/ has the current csr.h/soc.h/mem.h, the simulation log and the FPGA reports of the current best
+(if the current best has no IP yet, the reports are of the SoC without it)."""
+
+
+def priority_text(step: str, c: dict, params: dict) -> str:
+    """Ưu tiên (agent.priority) và giới hạn hiệu năng (agent.perf) cho prompt."""
+    out, pr, pf = "", c["agent"].get("priority"), c["agent"].get("perf")
+    if pr and step in ("fpga", "asic", "integrate"):
+        what = {"fpga": {"timing": "WNS", "area": "LUT+FF (no 3 % allowance)", "power": "dynamic power (SAIF)"},
+                "asic": {"timing": "worst setup slack", "area": "cell area and die area", "power": "power"}}
+        w = what["asic" if step == "asic" else "fpga"]
+        out += (f"\nPROJECT PRIORITY (overrides the goal above): {', '.join(pr)}. Only these metrics are judged: "
+                + ", ".join(w[p] for p in pr) + ". Metrics outside the priority are not judged (they only have to "
+                "pass the gate).")
+    if pf and step in ("sim", "integrate", "fpga", "asic"):
+        ref = params.get("perf_ref")
+        out += (f"\nPERFORMANCE LIMIT: the firmware metric {pf['metric']} (sim.metrics, smaller is better) must stay "
+                f"<= {pf['max_ratio']:g} x the reference" + (f" {ref:g}" if ref is not None else
+                                                                  " (set by the first accepted integration)")
+                + " in every round that runs the simulation; above it the round fails.")
+    return out
+
+
 def knob_text(step: str, prj: Project) -> tuple[str, str]:
     knobs = prj.cfg["agent"]["soc_knobs"]
     if not knobs:
@@ -768,7 +928,7 @@ def build_prompt(step: str, prj: Project, params: dict) -> str:
     wrapper = c["agent"]["fpga_wrapper"] or ("The block is implemented out of context (no board wrapper, I/O "
                                              "unconstrained)." if ooc else "")
     fmt["fpga_wrapper"] = wrapper.format(**fmt)
-    text = STEP_TEXT[step]
+    text = STEP_TEXT.get(step, "")
     if c["soc"]["framework"]:
         soc, gen = c["soc"], params.get("gen") or {}
         kt, kg = knob_text(step, prj)
@@ -778,7 +938,21 @@ def build_prompt(step: str, prj: Project, params: dict) -> str:
                     "fw_bytes": gen.get("fw_bytes", "?"), "cycles": params.get("cycles", "?"),
                     "cycle_limit": fw_cycle_limit(c, params) or soc["max_cycles"],
                     "knob_text": kt, "knob_gate": kg})
-        if step == "asic":
+        if step == "integrate":
+            it, fixed = c["agent"]["integrate"], sorted(prj.integrate_files())
+            pf = c["agent"].get("perf")
+            text = INTEGRATE_TEXT
+            fmt.update({"call": it["call"], "spec": " ".join(it["spec"].split()), "ext": it["ext"],
+                        "harness": ", ".join(f for f in fixed if f.endswith(".c")) or "-",
+                        "fixed": ", ".join(fixed), "ip_rtl": ", ".join(it["ip_rtl"]),
+                        "ip_min": f"{it.get('ip_min_line_pct', 80):g}",
+                        "judged": ", ".join(c["agent"].get("priority") or ["timing", "area", "power"]),
+                        "perf_gate": (f"the firmware metric {pf['metric']} stays within {pf['max_ratio']:g} x its "
+                                      "reference; " if pf else "")})
+            fmt["cycle_limit"] = soc["max_cycles"]      # firmware có IP dài hơn baseline: chỉ giới hạn soc.max_cycles
+            fmt["result_rule"] = "every line matching " + ", ".join(
+                f"/{p}/" for p in list(sim.get("pass_patterns") or []) + it["pass_patterns"]) + " must appear"
+        elif step == "asic":
             text = text.replace("Allowed file: asic/config.mk", "Allowed files: asic/config.mk") \
                 .replace("Do NOT change {fixed_vars}.", "Do NOT change {fixed_vars}.{knob_text}") \
                 .replace("Gate: GDS written", "Gate: {knob_gate}GDS written")
@@ -792,10 +966,11 @@ def build_prompt(step: str, prj: Project, params: dict) -> str:
                     .replace("must fit in the {rom_kib} KiB ROM, use the {sram_kib} KiB SRAM (stack\nincluded),",
                              "must fit in the {sram_kib} KiB SRAM together with its .bss and stack,")
     t = c["agent"]["tradeoff"]
-    if step in ("fpga", "asic") and t["ratio"] > 0:
+    text += priority_text(step, c, params).replace("{", "{{").replace("}", "}}")
+    if step in ("fpga", "asic", "integrate") and t["ratio"] > 0:
         text += (f"\nTrade-off rule: a round that makes some metric worse is still accepted when each worse metric loses "
                  f"at most {t['max_loss_pct']:g} % and the best improved metric gains at least {t['ratio']:g} times the "
-                 f"total loss (all in %{', WNS as a percentage of the clock period' if step == 'fpga' else ''}); the "
+                 f"total loss (all in %{', WNS as a percentage of the clock period' if step != 'asic' else ''}); the "
                  f"gate must still pass.")
     return (COMMON.format(dut=prj.dut, description=c["agent"]["description"], variant=c["agent"]["variant"])
             + "\n" + text.format(**fmt) + "\n")
@@ -812,7 +987,7 @@ def write_context(step: str, prj: Project, cand: Path, best_dir: Path, best_m: d
             (c / name).write_text(src.read_text(errors="replace")[-limit:])
             files.append(name)
 
-    if step == "sim":
+    if step in ("sim", "integrate"):
         put(best_dir / "sim" / "build" / "sim.log", "sim.log")
         if prj.cfg["soc"]["framework"]:
             gen = best_dir / "soc" / "build" / "software" / "include" / "generated"
@@ -821,10 +996,10 @@ def write_context(step: str, prj: Project, cand: Path, best_dir: Path, best_m: d
                     (c / "generated").mkdir(exist_ok=True)
                     put(gen / h, f"generated/{h}")
             unc = uncovered(best_dir / "sim" / "build" / "coverage.dat", {p.name for p in (best_dir / "rtl").glob("*.v")})
-            if unc:
+            if unc and step == "sim":
                 (c / "uncovered.txt").write_text(unc)
                 files.append("uncovered.txt")
-    elif step == "fpga":
+    if step in ("fpga", "integrate"):
         for f in sorted((best_dir / "fpga" / "reports").glob("*.rpt")):
             put(f, f"fpga_{f.name}")
         log = best_dir / "fpga" / "out" / "vivado.log"
@@ -832,7 +1007,7 @@ def write_context(step: str, prj: Project, cand: Path, best_dir: Path, best_m: d
             warn = [ln for ln in log.read_text(errors="replace").splitlines() if "WARNING" in ln]
             (c / "vivado_warnings.txt").write_text("\n".join(warn[:500]))
             files.append("vivado_warnings.txt")
-    else:
+    if step == "asic":
         sub = Path(prj.cfg["asic"]["platform"], prj.dut, "base")
         for f in sorted((best_dir / "asic" / "orfs" / "reports" / sub).glob("*")):
             if f.suffix in (".rpt", ".txt", ".log"):
@@ -934,6 +1109,7 @@ ROWS = {
              ("STA hold WS min (ns)", "sta_hold_ws_min_ns"),
              ("STA setup WS report-only (ns)", "sta_setup_ws_report_min_ns"), ("GLS", "gls_result")],
 }
+ROWS["integrate"] = [("IP attached", "ip"), ("IP line coverage", "ip_line")] + ROWS["fpga"]
 
 
 def compare_md(report: dict) -> str:
@@ -943,7 +1119,7 @@ def compare_md(report: dict) -> str:
         b, a = st["baseline"], st["best"]
         out.append(f"\n## {step.upper()}\n\n| | Baseline | Agent | Change |\n|---|---|---|---|")
         extra = [(m.get("label") or m["key"], f"x_{m['key']}") for m in
-                 ((report.get("cfg") or {}).get("sim", {}).get("metrics") or [])] if step == "sim" else []
+                 ((report.get("cfg") or {}).get("sim", {}).get("metrics") or [])] if step in ("sim", "integrate") else []
         for name, k in ROWS[step] + extra:
             x, y = b.get(k), a.get(k)
             if isinstance(x, (int, float)) and isinstance(y, (int, float)) and not isinstance(x, bool) and x:
@@ -988,9 +1164,14 @@ def main() -> None:
     base_rep = json.loads((base_dir / "results" / "baseline.json").read_text())
     if base_rep.get("cfg") is None:
         raise SystemExit(f"LỖI: {base_dir} là baseline của bản flow cũ (trước flow/): chạy lại baseline")
-    steps = [s.strip() for s in (args.steps or ",".join(x for x in prj.steps if x != "gen")).split(",") if s.strip()]
-    if any(s not in ("sim", "fpga", "asic") or s not in prj.steps for s in steps):
-        raise SystemExit(f"LỖI: --steps {steps}: agent chạy sim, fpga, asic trong các bước của project ({prj.steps})")
+    integ = cfg["agent"]["integrate"] if soc else None
+    default = (["integrate"] if integ else []) + [x for x in prj.steps if x != "gen"]
+    steps = [s.strip() for s in (args.steps or ",".join(default)).split(",") if s.strip()]
+    if any(s not in ("sim", "fpga", "asic", "integrate") or (s != "integrate" and s not in prj.steps) for s in steps):
+        raise SystemExit(f"LỖI: --steps {steps}: agent chạy integrate, sim, fpga, asic trong các bước của project "
+                         f"({prj.steps})")
+    if "integrate" in steps and (not integ or steps[0] != "integrate" or "fpga" not in prj.steps):
+        raise SystemExit("LỖI: bước integrate cần agent.integrate, bước fpga trong steps của project, và phải chạy đầu tiên")
     if soc:
         # RTL do gen sinh: cfg của các task lấy danh sách RTL của baseline. Khai báo SoC/Sim/FPGA/ASIC phải như lúc chạy
         # baseline (cây nguồn của agent là cây baseline, nên config.mk, testbench... là bản của baseline).
@@ -1014,13 +1195,21 @@ def main() -> None:
         if diff_keys:
             raise SystemExit(f"LỖI: project.yaml khác lúc chạy baseline {base_dir} ở mục {diff_keys}: chạy lại baseline")
         cfg = {**cfg, "rtl": list(base_rep["cfg"]["rtl"]), "include_dirs": list(base_rep["cfg"].get("include_dirs", []))}
+        if cfg["agent"]["integrate"] and cfg["soc"]["ext"]:
+            # Project đã gắn IP (lần 4): cây baseline phải chạy đúng các file cố định hiện tại (harness, vector, RTL IP).
+            stale = [rel for rel, src in prj.integrate_files().items()
+                     if not (base_dir / rel).is_file() or (base_dir / rel).read_bytes() != src.read_bytes()]
+            if stale:
+                raise SystemExit(f"LỖI: baseline {base_dir} chạy bản khác của {', '.join(stale)} (soc/integrate/): chạy "
+                                 "lại baseline")
     run_dir = prj.run_root(work) / args.run_id
     if run_dir.exists():
         raise SystemExit(f"LỖI: {run_dir} đã có, chọn --run-id khác")
     (run_dir / "results").mkdir(parents=True)
 
     ray.init(address="auto", ignore_reinit_error=True)
-    check_cluster(steps + (["gen"] if soc else []), [("claude_creds", "claude")])
+    check_cluster([x for x in steps if x != "integrate"] + (["gen"] if soc else [])
+                  + (["sim", "fpga"] if "integrate" in steps else []), [("claude_creds", "claude")])
     start_collector(log_dir=str(run_dir / "profile"))
 
     base_m = base_metrics(base_rep)
@@ -1028,9 +1217,16 @@ def main() -> None:
     if soc:
         params["gen"] = base_rep["steps"].get("gen_soc", {})
         params["cycles"] = base_rep["steps"].get("sim_run", {}).get("cycles")
+    pf, priority = cfg["agent"].get("perf"), cfg["agent"].get("priority")
+    params["perf_ref"] = base_m["sim"].get(f"x_{pf['metric']}") if pf else None
+    if integ:
+        # Mốc của bước integrate: số FPGA của baseline + số liệu riêng của Sim; ip: baseline đã gắn IP chưa (soc.ext).
+        base_m["integrate"] = {**base_m["fpga"], **{k: v for k, v in base_m["sim"].items() if k.startswith("x_")},
+                               "ip": bool((base_rep["cfg"].get("soc") or {}).get("ext"))}
     report = {"project": prj.name, "group": prj.group, "demo": prj.name, "dut": prj.dut, "phase": "agent",
               "run_id": args.run_id, "run_dir": str(run_dir), "cfg": cfg, "baseline": str(base_dir), "steps": steps,
-              "model": args.model, "effort": args.effort, "rounds": [], "result": {}, "base_metrics": base_m,
+              "model": args.model, "effort": args.effort, "priority": priority, "perf": pf, "rounds": [], "result": {},
+              "base_metrics": base_m,
               "stopped": None, "t0": time.time()}
     write = lambda final=False: ST.write(report, final)
     R = Runner(report, write, task_logger(tag))
@@ -1057,8 +1253,14 @@ def main() -> None:
     for step in steps:
         best_m = dict(base_m[step])
         step_best_src, step_best_dir, step_cfg = best_src, base_dir, best_cfg
+        if step == "integrate":
+            # soc.ext và mẫu pass của harness: các bước sau đo bản có IP với cùng cfg này.
+            pats = list(step_cfg["sim"]["pass_patterns"] or [])
+            step_cfg = {**step_cfg, "soc": {**step_cfg["soc"], "ext": integ["ext"]},
+                        "sim": {**step_cfg["sim"], "pass_patterns": pats + [x for x in integ["pass_patterns"]
+                                                                            if x not in pats]}}
         report["result"][step] = {"baseline": base_m[step], "best": best_m, "best_dir": str(step_best_dir)}
-        if soc and step != "sim" and hw_sha(best_src, step == "fpga") != hw_sha(base_dir, step == "fpga"):
+        if soc and step not in ("sim", "integrate") and hw_sha(best_src, step == "fpga") != hw_sha(base_dir, step == "fpga"):
             # Firmware/knobs đã nhận ở bước trước: ROM/RTL khác baseline, đo lại bản tốt nhất làm mốc của bước này.
             name = f"{step}-r0"
             cand = run_dir / name
@@ -1086,6 +1288,8 @@ def main() -> None:
             name = f"{step}-r{k}"
             cand = run_dir / name
             scope.copy_tree(step_best_src, cand)
+            if step == "integrate":
+                scope.put_fixed(cand)
             before = scope.snapshot(cand)
             write_context(step, prj, cand, step_best_dir, best_m, base_m[step],
                           [r for r in report["rounds"] if r["step"] == step])
@@ -1122,9 +1326,29 @@ def main() -> None:
                 write()
                 continue
             rnd["state"] = "measure"
-            regen = soc and (step == "sim" or KNOBS in kept)
-            m = measure(R, step, cand, step_cfg, prj, params, name, regen)
+            if step == "integrate":
+                # Công suất SAIF của bước integrate chạy chính firmware của vòng (driver là một phần của thiết kế); từ đó
+                # bản được nhận giữ soc/power_fw này làm tải cố định cho các bước sau.
+                fwd = cand / scope.fw
+                shutil.rmtree(cand / "soc" / "power_fw", ignore_errors=True)
+                shutil.copytree(fwd, cand / "soc" / "power_fw", ignore=shutil.ignore_patterns(*BUILD_NAMES))
+            regen = soc and (step in ("sim", "integrate") or KNOBS in kept)
+            m = measure(R, "fpga" if step == "integrate" else step, cand, step_cfg, prj, params, name, regen)
             rnd["measure"] = m
+            run = m["sub"].get("sim_run") or {}
+            if step == "integrate":
+                m["metrics"].update({k: v for k, v in run.items() if k.startswith("x_")})
+                hit, tot = ip_line_cov(cand, integ["ip_rtl"])
+                m["metrics"].update(ip=True, ip_line=hit, ip_line_total=tot)
+                need = float(integ.get("ip_min_line_pct", 80))
+                if run.get("ok") and (not tot or 100 * hit / tot < need):
+                    m["ok"], m["failed_at"] = False, "sim_run"
+                    run["log_tail"] = (f"IP RTL not exercised: line coverage of {', '.join(integ['ip_rtl'])} {hit}/{tot}"
+                                       f" < {need:g} % (agent.integrate.ip_min_line_pct)\n" + run.get("log_tail", ""))
+            why_perf = perf_gate(prj.cfg, m, params.get("perf_ref")) if m["ok"] else None
+            if why_perf:
+                m["ok"], m["failed_at"] = False, "sim_run"
+                run["log_tail"] = why_perf + "\n" + run.get("log_tail", "")
             lim = fw_cycle_limit(prj.cfg, params) if step == "sim" else None
             cyc = _int(m["sub"].get("sim_run", {}).get("cycles"))
             if m["ok"] and lim and cyc and cyc > lim:      # firmware dài: GLS FPGA/ASIC chậm theo
@@ -1139,11 +1363,20 @@ def main() -> None:
                 (cand / "agent" / "gate_fail.txt").write_text(tail)
                 rnd["gate_fail_tail"] = fail_excerpt(tail)
             else:
-                ok, why = judge(step, best_m, m["metrics"], prj.cfg["agent"]["tradeoff"])
+                if step == "integrate" and not best_m.get("ip"):
+                    ok, why = True, ("first working integration of the IP (gate passed: firmware check, IP line coverage "
+                                     f"{m['metrics']['ip_line']}/{m['metrics']['ip_line_total']}, FPGA sign-off, GLS)")
+                else:
+                    ok, why = judge(step, best_m, m["metrics"], prj.cfg["agent"]["tradeoff"],
+                                    priority if step != "sim" else None)
                 rnd["accepted"], rnd["verdict"] = ok, why
                 if ok:
                     best_m, step_best_src, step_best_dir = m["metrics"], cand, cand
-                    step_cfg = {**step_cfg, "rtl": m["rtl"]}
+                    step_cfg = {**step_cfg, "rtl": m["rtl"], "include_dirs": m["include_dirs"]}
+                    if step == "integrate" and _int(run.get("cycles")):
+                        params["cycles"] = _int(run.get("cycles"))   # mốc fw_cycles_ratio của vòng Sim sau: bản có IP
+                    if pf and params.get("perf_ref") is None and run.get(f"x_{pf['metric']}") is not None:
+                        params["perf_ref"] = run[f"x_{pf['metric']}"]      # mốc hiệu năng: bản ghép đầu tiên
                     report["result"][step] = {"baseline": base_m[step], "best": best_m, "best_dir": str(step_best_dir)}
             rnd["state"] = "done"
             print(f"{tag} {name}: {'NHẬN' if rnd['accepted'] else 'LOẠI'} ({rnd['verdict']})", flush=True)

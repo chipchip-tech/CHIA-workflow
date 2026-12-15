@@ -19,7 +19,8 @@ import time
 from pathlib import Path
 
 STEPS = ("gen", "sim", "fpga", "asic")
-TITLE = {"gen": "SoC generation", "sim": "Simulation", "fpga": "FPGA", "asic": "ASIC"}
+TITLE = {"gen": "SoC generation", "integrate": "IP integration", "sim": "Simulation", "fpga": "FPGA", "asic": "ASIC"}
+AGENT_STEPS = ("gen", "integrate", "sim", "fpga", "asic")      # bước integrate chỉ có ở agent (agent.integrate)
 BLOCKS = ["litex", "sim", "verilator", "vivado", "asic", "claude"]
 BLOCK_NOTE = {"litex": "LiteX SoC builder", "sim": "Verilator build · GLS", "chipyard": "Verilator build · GLS (old runs)", "verilator": "simulation runs", "vivado": "synth · P&R · xsim",
               "asic": "Yosys + OpenROAD + KLayout", "claude": "Claude Code agent"}
@@ -43,6 +44,9 @@ def tool_of(step: str, cfg: dict) -> str:
         if soc.get("framework"):
             return "Verilator · SoC firmware over UART" if soc_fw(cfg) else "Verilator · SoC boot over UART"
         return "Verilator · " + ("Chipyard SoC" if s.get("kind") == "chipyard" else "self-checking testbench")
+    if step == "integrate":
+        it = (cfg.get("agent") or {}).get("integrate") or {}
+        return f"wrapper soc/{it.get('ext', '?')} + firmware · gen → Verilator → Vivado"
     if step == "fpga":
         f = cfg.get("fpga", {})
         where = f.get("board") or f.get("part", "")
@@ -107,8 +111,10 @@ def rows(step: str, cfg: dict) -> list:
                  ("STA hold WS, worst corner (ns)", "sta_hold_ws_min_ns", 1, +1, True),
                  ("STA setup WS, report-only corner (ns)", "sta_setup_ws_report_min_ns", 1, +1, False),
                  ("Power (mW)", "power_total_w", 1000, -1, False)],
-    }[step] + ([(m.get("label") or m["key"], f"x_{m['key']}", 1, int(m.get("better", 0)), False)
-                for m in (cfg.get("sim") or {}).get("metrics") or []] if step == "sim" else [])
+        "integrate": [("IP line coverage", "ip_line_s", 1, 0, False)],
+    }[step] + (rows("fpga", cfg) if step == "integrate" else []) \
+        + ([(m.get("label") or m["key"], f"x_{m['key']}", 1, int(m.get("better", 0)), False)
+            for m in (cfg.get("sim") or {}).get("metrics") or []] if step in ("sim", "integrate") else [])
 
 
 CSS = """
@@ -226,6 +232,8 @@ def delta(a, b, scale, good, ns) -> str:
 def view(step: str, m: dict | None) -> dict:
     """Thêm khoá dạng chữ 'đã gặp/tổng' cho coverage."""
     m = dict(m or {})
+    if m.get("ip_line") is not None:
+        m["ip_line_s"] = f'{m["ip_line"]}/{m.get("ip_line_total")}'
     if step == "sim":
         if m.get("fcov_hit") is not None:
             m["fcov"] = f'{m["fcov_hit"]}/{m.get("fcov_total")}'
@@ -400,7 +408,8 @@ def step_card(step: str, cfg: dict, state: str, gs: list, blocks: list[str], hea
             + (f'<div class="headline">{e(headline)}</div>' if headline else "") + "</div>")
 
 
-STEP_BLOCKS = {"gen": ["litex"], "sim": ["sim", "verilator"], "fpga": ["vivado"], "asic": ["asic", "sim"]}
+STEP_BLOCKS = {"gen": ["litex"], "integrate": ["litex", "sim", "verilator", "vivado"], "sim": ["sim", "verilator"],
+               "fpga": ["vivado"], "asic": ["asic", "sim"]}
 
 
 def flow_html(cards: list[str]) -> str:
@@ -616,8 +625,11 @@ def headline_agent(step: str, base: dict, best: dict) -> str:
                 s += f' · toggle {base.get("cov_toggle")} → {best.get("cov_toggle")}'
             return s
         return f'coverage {base.get("fcov_hit")}/{base.get("fcov_total")} → {best.get("fcov_hit")}/{best.get("fcov_total")} bins'
-    if step == "fpga":
-        return f'WNS {fmt(base.get("wns_ns"))} → {fmt(best.get("wns_ns"))} ns · dyn. power {pct("power_dynamic_w")}'
+    if step == "integrate" and not base.get("ip"):
+        return f'IP attached · {best.get("lut")} LUT · {fmt(best.get("power_dynamic_w"), 1000)} mW dyn.'
+    if step in ("fpga", "integrate"):
+        return (f'WNS {fmt(base.get("wns_ns"))} → {fmt(best.get("wns_ns"))} ns · dyn. power {pct("power_dynamic_w")}'
+                f' · LUT {pct("lut")}')
     return f'die {pct("die_area_um2")} · cells {pct("area_um2")} · power {pct("power_total_w")}'
 
 
@@ -626,8 +638,10 @@ def render_agent(report: dict, final: bool) -> str:
     steps = report.get("steps", list(STEPS))
     rounds, result, base_m = report.get("rounds", []), report.get("result", {}), report.get("base_metrics", {})
     cards, sections, fails = [], [], []
-    for step in STEPS:
-        if step not in cfg.get("steps", STEPS):
+    for step in AGENT_STEPS:
+        if step == "integrate" and step not in steps:
+            continue
+        if step != "integrate" and step not in cfg.get("steps", STEPS):
             continue
         if step == "gen":
             cards.append(step_card(step, cfg, "inner", [], STEP_BLOCKS[step]))
