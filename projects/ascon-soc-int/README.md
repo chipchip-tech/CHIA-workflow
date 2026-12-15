@@ -83,4 +83,22 @@ Sau lần 3, nếu muốn lấy bản của agent làm mốc cho lần 4 thay b�
 | integrate-r4 | driver trả 0 ngay | LOẠI ở `sim_run` (`ascon test: FAIL`, IP 7/35 dòng) |
 | fpga-r0 | (đo lại bản có IP làm mốc) | mốc mới |
 
-- Chưa chạy trên cluster, chưa chạy với Claude thật.
+- 15/12/2026, cluster: baseline (lần 2) `baseline-20261215-175138` `KẾT QUẢ: OK`, 82,6 phút (LVS 55 phút):
+
+| Chỉ số | SoC chưa gắn IP |
+|---|---|
+| LUT / FF | 1 522 / 1 377 |
+| WNS / WHS (ns) | 1,342 / 0,028 |
+| Công suất động SAIF (mW) | 23,128 |
+| Cell / die (µm²) | 1 327 610 / 3 186 650 |
+| Công suất ASIC (mW) | 46,845 |
+| STA setup tt / tt_ocv10 (ns) | 1,502 / 0,96 |
+| Firmware (byte) / chu kỳ Sim | 1 432 / 1 366 582 |
+| Coverage dòng / nhánh | 801/906 · 657/804 |
+
+- 15/12/2026, cluster: agent (lần 3) `agent-20261215-191655`, `--steps integrate`, Claude thật, đang chạy khi gửi ảnh:
+  - integrate-r1 NHẬN: wrapper 2 CSR (`ascon_data`, `ascon_ctl`), đọc `ascon_data` làm `bdo_ready`; IP 34/35 dòng;
+    2 936 LUT, 1 920 FF, WNS 1,143 ns, 26,135 mW SAIF, `ascon cycles` 10 880. Agent viết mù (khối `claude` chưa có
+    LiteX/GCC/Verilator) mà qua gate ngay vòng đầu.
+  - integrate-r2 LOẠI theo area/power: đổi sang slave Wishbone, LUT+FF 4 856 → 4 920, SAIF 26,135 → 26,312 mW.
+  - Trang status lúc đó ghi integrate-r3 là REJECTED dù vòng còn chạy (lỗi hiển thị giữa hai task, đã sửa).
