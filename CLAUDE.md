@@ -85,7 +85,7 @@ mục "Khi bị chặn".
 - Nhánh `demo` (mở 20/11/2026): `flow/` (lệnh `python flow/run.py projects/<tên> baseline|agent|sweep|board`) và các
   project `demo-alu`, `ascon-core`, `litex-soc`, `litex-soc-mini` (SoC LiteX, boot thẻ SD từ 09/12/2026 (board thật PASS 10/12), trước đó SPI flash, macro SRAM, board Arty),
   `picorv32-soc` (SoC LiteX PicoRV32, ROM 8 KiB, SRAM 16 KiB = 8 macro, boot thẻ SD; baseline chạy thật OK 14/12/2026),
-  `ascon-soc` (VexRiscv minimal, ROM 1 KiB, SRAM 8 KiB = 4 macro, boot thẻ SD; lần 2 của kế hoạch gắn `ascon-core`, ưu tiên diện tích/công suất; tạo 15/12/2026, chưa chạy cluster),
+  `ascon-soc` (VexRiscv minimal, ROM 1 KiB, SRAM 8 KiB = 4 macro, boot thẻ SD, lõi `ascon-core` gắn tay qua CSR bằng khoá `soc.ext`, firmware kiểm 11 vector KAT; kế hoạch 4 lần, ưu tiên diện tích/công suất; 15/12/2026 sandbox gen + Sim PASS, chưa chạy cluster),
   `report` (slide). **Đồng bộ sang `setup` (06/12/2026, người dùng chốt):** mọi thứ ngoài `projects/` cộng
   `projects/demo-alu/`, mỗi lần đưa lên `main`; các project khác chỉ ở `demo`. Lịch sử chạy, số liệu, bẫy và quyết định
   của người dùng nằm trong `CLAUDE.md` của từng thư mục (`flow/CLAUDE.md` có các luật chung đã chốt): đọc trước khi sửa.

@@ -227,6 +227,15 @@ soc:
   kit 1488 byte): SDHC và SDSC PASS ở 1 368 294 chu kỳ (SPI flash: 365 830; phần lớn chênh lệch do khởi động thẻ ở 400
   kHz, 2 lần boot vì reset giữa chừng); không thẻ, sai magic, ảnh quá lớn ra `BOOT FAIL 2/9/A`; boot ROM sửa cho
   khởi động ở 12,5 MHz thì model báo FAIL; `tb_board.v` + vỏ SD trên RTL (Verilator) PASS.
+- **Khối thêm của project** (`soc.ext`, 15/12/2026; thử trong sandbox với `ascon-soc`, chưa chạy trên cluster):
+  `soc.ext: <file>.py` (file trong `soc/` của project) có hàm `extend(soc)`; `litex_gen.py` gọi sau các ngoại vi của kit
+  (LiteX xếp lại địa chỉ CSR; boot ROM, firmware lấy địa chỉ từ `csr.h`). Trong đó project thêm RTL bằng
+  `soc.platform.add_source(<đường dẫn>, language="systemverilog")` và gắn module Migen (ví dụ wrapper CSR: `soc.ascon = AsconCSR()`, CSR ra `generated/csr.h` với tiền tố
+  tên đó). Header `.svh/.vh` thêm bằng `add_source` cũng được chép sang `rtl/` của lần chạy; khi có header, `include_dirs`
+  của lần chạy là `rtl` (Verilator, Vivado, ORFS), không thì giữ rỗng như cũ. Agent không đổi được khoá này. Mẫu:
+  `projects/ascon-soc/soc/ascon_ext.py` (lõi Ascon-AEAD128 SV qua CSR thăm dò). Thử: `ascon-soc` gen + Sim PASS (firmware
+  kiểm 11 vector KAT); `litex-soc-mini` (không có `ext`) trùng số cũ 1 368 294 chu kỳ. Yosys 0.33 trong sandbox không đọc
+  được cổng mảng packed của lõi (Yosys 0.68 của ORFS đọc được, baseline `ascon-core`), nên FPGA/ASIC chưa kiểm.
 - **Testbench SoC (từ 05/12/2026)**: thấy `RX?` trên `serial_tx` thì gửi `CHIA` vào `serial_rx` (8N1, cùng baud);
   firmware kit có `uart_rx_test` đọc lại qua FIFO RX. Sau ký tự UART thứ 8, testbench giữ `rst` 16 chu kỳ rồi nhả
   (in `TB: mid-run reset done`), SoC phải boot lại từ đầu; `+no_midrst` bỏ. SDC ASIC của SoC LiteX thêm
@@ -440,7 +449,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `agent.description`, `agent.variant`, `agent.sim_hints`, `agent.fpga_wrapper` | đoạn mô tả đưa vào prompt (`fpga_wrapper` dùng được `{en_thr}`… của info) |
 | `agent.fw_keep` | (SoC) tên hàm C trong firmware agent phải giữ nguyên, kèm lời gọi `report` của chúng |
 | `agent.fw_cycles_ratio` | (SoC) số chu kỳ tối đa firmware vòng Sim, tính theo bội số chu kỳ baseline (mặc định 1,5; 0 tắt) |
-| `agent.soc_knobs` | (SoC) khoá `soc` agent được đổi qua `soc/knobs.json` và danh sách giá trị cho phép (phải chứa giá trị hiện tại; không gồm `framework`, `firmware`, `done`, `max_cycles`, `uart_baud`, `boot`, `spiflash_mhz`, `flash_offset`, `sdcard_mhz`, `sd_sector`) |
+| `agent.soc_knobs` | (SoC) khoá `soc` agent được đổi qua `soc/knobs.json` và danh sách giá trị cho phép (phải chứa giá trị hiện tại; không gồm `framework`, `firmware`, `done`, `max_cycles`, `uart_baud`, `boot`, `spiflash_mhz`, `flash_offset`, `sdcard_mhz`, `sd_sector`, `ext`) |
 
 ## Quy ước nguồn khi project tự viết file (chế độ board, như demo ALU)
 

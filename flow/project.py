@@ -26,7 +26,7 @@ STEPS = ("gen", "sim", "fpga", "asic")
 SOC_FRAMEWORKS = ("litex", "chipyard")
 # Khoá soc agent không được đổi: testbench UART và firmware phụ thuộc vào chúng.
 SOC_FIXED_KEYS = ("framework", "firmware", "done", "max_cycles", "uart_baud", "boot", "spiflash_mhz", "flash_offset",
-                  "sdcard_mhz", "sd_sector")
+                  "sdcard_mhz", "sd_sector", "ext")
 # soc.boot có bộ nhớ ngoài chứa firmware (boot ROM của kit chép vào SRAM): hậu tố ảnh rtl/<dut><hậu tố>.init.
 EXT_BOOT = {"spiflash": "_flash", "sdcard": "_sdcard"}
 
@@ -68,6 +68,9 @@ DEFAULTS = {
         "sdcard_mhz": 12.5,             # xung SPI của thẻ SD sau khởi tạo (lúc khởi tạo luôn 400 kHz, chuẩn SD)
         "sd_sector": 64,                # sector 512 byte chứa đầu ảnh firmware trên thẻ (ghi thô, trước phân vùng đầu
                                         # tiên thường ở sector 2048; 64 như idbloader của Rockchip)
+        "ext": None,                    # file Python trong soc/ (ví dụ "ascon_ext.py") có hàm extend(soc): gắn thêm khối
+                                        # (IP RTL qua platform.add_source, wrapper CSR) vào SoC LiteX trước khi build.
+                                        # Header .svh/.vh thêm bằng add_source cũng được chép sang rtl/ và vào include path
     },
     "sim": {
         "kind": "verilator",            # "verilator": testbench Verilog/SV tự kiểm; "chipyard": chưa làm
@@ -347,6 +350,10 @@ class Project:
                 err.append(f"soc.boot phải là rom, {', '.join(EXT_BOOT)} (đang là {c['soc']['boot']!r})")
             elif c["soc"]["boot"] in EXT_BOOT and not fw:
                 err.append(f"soc.boot: {c['soc']['boot']} cần soc.firmware (BIOS LiteX không chạy từ SRAM)")
+            ext = c["soc"]["ext"]
+            if ext is not None and (not isinstance(ext, str) or not re.fullmatch(r"[\w.-]+\.py", ext)
+                                    or not (self.dir / "soc" / ext).is_file()):
+                err.append(f"soc.ext phải là tên file .py có trong soc/ (đang là {ext!r})")
             if not (isinstance(c["soc"]["sd_sector"], int) and 1 <= c["soc"]["sd_sector"] < 1 << 22):
                 err.append("soc.sd_sector phải là số nguyên 1..4194303 (sector 512 byte, không ghi đè MBR ở sector 0)")
             if not re.fullmatch(r'[ -!#-\[\]-~]{1,16}', str(c["soc"]["done"])):
@@ -470,6 +477,8 @@ class Project:
     def after_gen(self, run_dir: str | Path, gen: dict) -> None:
         """Sau bước gen: RTL của project là các file gen chép vào <run_dir>/rtl; sinh nốt run_sim.sh (cần danh sách RTL)."""
         self.cfg["rtl"] = [f"rtl/{f}" for f in gen["rtl"]]
+        if any(f.endswith((".svh", ".vh")) for f in gen["rtl"]):   # header của khối soc.ext: `include từ rtl/
+            self.cfg["include_dirs"] = ["rtl"]
         from flow import generate
         generate.fill(self, Path(run_dir))
 
