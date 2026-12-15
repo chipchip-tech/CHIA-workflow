@@ -47,7 +47,9 @@ python ~/CHIA-workflow/flow/run.py projects/ascon-core agent --rounds 1
 
 - 15/12/2026: testbench 11 vector KAT (mục trên), thêm `include_dirs: [rtl, sim]` và mẫu pass `ALL VECTORS PASSED`.
   Sandbox (Verilator 5.020): 11/11 PASS; sửa sai một byte plaintext mong đợi hoặc đảo auth mong đợi thì FAIL đúng vector.
-  Chưa chạy trên cluster. Baseline 26/11 dùng testbench cũ (1 vector): agent của project này cần baseline mới.
+  Chạy thật trên cluster 15/12/2026 (`baseline-20261215-133023`, `KẾT QUẢ: OK`, 6,9 phút): 22 dòng `[PASS]`, line 34/35,
+  toggle 3027/3438, branch 53/60; FPGA và ASIC trùng từng số lần 26/11, riêng P động SAIF 30,541 mW (tải 11 phép giải
+  mã). Đây là mốc mới cho agent.
 
 - Sandbox (26/11/2026): Sim chạy thật bằng Verilator 5.020: PASS, line 25/35, toggle 3007/3438, branch 44/60; lint
   `-Wall` 12 cảnh báo (ghi lại, không chặn). Testbench đã sửa cũng PASS khi biên dịch như GLS (`-DGLS`, RTL sau tb).

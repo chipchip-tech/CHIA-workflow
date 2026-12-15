@@ -5,9 +5,9 @@ mã và kiểm tag), tối ưu theo diện tích và công suất. Làm theo 4 l
 
 | Lần | Nội dung | Trạng thái |
 |---|---|---|
-| 1 | Baseline IP `ascon-core` | Chạy thật 26/11/2026 (1 vector). 15/12/2026: testbench 11 vector KAT, sandbox PASS, cần chạy lại baseline |
+| 1 | Baseline IP `ascon-core` | Chạy thật 15/12/2026 với 11 vector KAT (`baseline-20261215-133023`, OK) |
 | 2 | Baseline SoC chưa gắn Ascon | `project.yaml` ở commit 1de3e30 (lịch sử git); sandbox gen + Sim PASS; chưa chạy cluster |
-| 3 | Agent ghép Ascon vào SoC (wrapper, firmware) | Bản ghép tay làm mẫu: `project.yaml` hiện tại, sandbox gen + Sim PASS. Chế độ agent chưa có (mục C) |
+| 3 | Agent ghép Ascon vào SoC (wrapper, firmware) | Bản ghép tay làm mẫu: `project.yaml` hiện tại, baseline chạy thật 15/12/2026 OK (`baseline-20261215-134158`). Chế độ agent chưa có (mục C) |
 | 4 | Agent tối ưu, judge ưu tiên diện tích và công suất | Flow chưa hỗ trợ judge theo ưu tiên (mục C) |
 
 ## Cấu hình
@@ -21,9 +21,8 @@ mã và kiểm tag), tối ưu theo diện tích và công suất. Làm theo 4 l
 | Ascon | `soc/ip/ascon_core.sv` + `ascon_pkg.svh` chép nguyên từ `projects/ascon-core/rtl`, gắn qua CSR (`soc/ascon_ext.py`, khoá `soc.ext`) |
 | Firmware | `soc/fw/`: 4 phép kiểm của kit + `ascon_test` (11 vector KAT, `soc/fw/ascon_vectors.h`) + đo chu kỳ |
 
-Ước lượng tỉ lệ (từ số của `litex-soc-mini` và `ascon-core`, chưa đo trên SoC này): 4 macro khoảng 1,14 mm² cell, logic
-SoC khoảng 0,17 mm², Ascon 0,049 mm² và 9,96 mW. Macro chiếm khoảng 84 % diện tích cell và cố định theo spec, nên phần
-giảm được nằm ở die, wrapper và lõi Ascon.
+Đo thật (baseline 15/12/2026, mục Kết quả): 4 macro 1 138 150 µm², chiếm 82,6 % diện tích cell và cố định theo spec;
+logic 240 200 µm². Phần giảm được nằm ở die, logic SoC, wrapper và lõi Ascon.
 
 ## Wrapper CSR (`soc/ascon_ext.py`)
 
@@ -75,6 +74,35 @@ Kết quả: `~/chia_demo/<project>/<run_id>/`. Chạy thử nhanh: thêm `--sta
 kiểm chứng: soc-mini 2 macro 55 phút, picorv32-soc 8 macro có LVS 2 giờ). Muốn có số của SoC chưa gắn Ascon (lần 2) để
 so chi phí ghép: lấy `project.yaml` của commit 1de3e30 vào một project riêng, chạy baseline.
 
+## Kết quả baseline (chạy thật 15/12/2026)
+
+Lần 1, `ascon-core` (`baseline-20261215-133023`, `KẾT QUẢ: OK`, 6,9 phút): testbench 11 vector PASS (22 dòng `[PASS]`).
+Coverage line 25 → 34/35, toggle 3007 → 3027/3438, branch 44 → 53/60 so với testbench cũ (1 vector). FPGA và ASIC trùng
+từng số lần 26/11 (LUT 1592, FF 473, WNS 1,292 ns, 48 859 µm², 5 464 cell, 9,96 mW, setup OCV 2,088 ns), riêng P động
+SAIF 23,4 → 30,541 mW vì tải mô phỏng dài hơn (11 phép giải mã thay vì 1).
+
+SoC có Ascon ghép tay (`baseline-20261215-134158`, `KẾT QUẢ: OK`, 126,4 phút), so với `litex-soc-mini`
+(`baseline-20261210-094859`). Chênh lệch gồm cả Ascon lẫn SRAM 4 → 8 KiB:
+
+| | litex-soc-mini (4 KiB) | ascon-soc (8 KiB + Ascon) | Ghi chú |
+|---|---|---|---|
+| Firmware / boot ROM (byte) | 1 488 / 848 | 4 160 / 840 | firmware thêm driver + 11 vector |
+| Sim (chu kỳ) | 1 368 294 | 2 836 810 | `ascon cycles` 10 231 (một phép giải mã kat1074 gồm driver) |
+| Coverage line / branch | 801/906 · 657/804 | 879/986 · 747/898 | |
+| LUT / FF | 1 527 / 1 377 | 3 059 / 1 988 | lõi riêng 1 592 / 473 |
+| WNS / WHS FPGA (ns) | 0,652 / 0,094 | 0,798 / 0,038 | Fmax ước 108,7 MHz |
+| P động SAIF FPGA (mW) | 21,222 | 26,203 | |
+| Diện tích cell (µm²) | 738 971 (2 macro 569 077) | 1 378 350 (4 macro 1 138 150) | |
+| Logic chuẩn (µm²) | 169 894 | 240 200 | +70 306; lõi riêng 48 859, phần còn lại khoảng 21 000 là wrapper, CSR, ghép 4 bank, buffer |
+| Số cell | 12 181 | 18 326 | +6 145; lõi riêng 5 464 |
+| Die (µm²) | 1 759 540 | 3 308 360 | util 42,23 → 41,83 % |
+| Công suất ASIC (mW) | 37,269 | 51,882 | +14,6; lõi riêng 9,96 |
+| Setup tt / OCV (ns) | 1,380 / 0,806 | 1,484 / 0,867 | hold OCV 0,101 → 0,143 |
+| DRC, antenna, LVS, GLS | sạch | sạch; DRC trong macro 0; LVS khớp (macro hộp đen); GLS 5 kiểu giá trị đầu PASS | |
+
+Thời gian: route 868 s, DRC 406 s, LVS 4 491 s (75 phút, 59 % thời gian chạy), GLS ASIC 268 s, FPGA 90 s (SAIF + GLS
+1 998 s chạy song song với ASIC). LVS là nút cổ chai: vòng ASIC của agent (lần 4) sẽ mất khoảng 2 giờ mỗi vòng.
+
 ## Chuẩn bị
 
 ### A. Vector từ lần 1 (xong 15/12/2026)
@@ -119,3 +147,5 @@ sha256 (để biết agent không sửa):
   `ascon test: FAIL 0x00000204` (vector 4 sai plaintext), Sim FAIL theo mẫu `test: FAIL`. RTL đọc vào FPGA/ASIC:
   `litex_soc.v`, `VexRiscv_Min.v`, `chia_rst_sync.v`, `ascon_core.sv`, SRAM; không trùng tên module. Chưa kiểm FPGA,
   ASIC (sandbox không có Vivado/ORFS; Yosys 0.33 không đọc được cổng mảng packed của lõi, Yosys 0.68 của ORFS đọc được).
+- 15/12/2026: baseline trên cluster cả `ascon-core` (11 vector) và `ascon-soc` (ghép tay): `KẾT QUẢ: OK`, số ở mục Kết quả
+  baseline. Trên cluster firmware 4 160 byte, `ascon cycles` 10 231 (sandbox 4 272 byte, 10 439: GCC khác bản).
