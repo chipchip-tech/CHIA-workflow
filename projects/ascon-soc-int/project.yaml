@@ -1,0 +1,71 @@
+# project.yaml - lần 2 + lần 3 của kế hoạch gắn lõi Ascon (projects/ascon-soc/README.md): SoC LiteX VexRiscv minimal,
+# ROM 1 KiB (boot ROM thẻ SD), SRAM 8 KiB, boot thẻ microSD, CHƯA gắn Ascon (không có soc.ext).
+#   baseline (lần 2): SoC trần, mốc để tính chi phí gắn IP;
+#   agent --steps integrate,asic (lần 3): agent viết wrapper soc/ascon_ext.py + driver, gắn IP trong soc/integrate/ip/;
+#   file cố định ở soc/integrate/ (chép từ projects/ascon-soc/soc/integrate/, phải giống nhau).
+# Cấu hình như ascon-soc trừ soc.ext, mẫu pass của Ascon (bước integrate tự thêm) và mô tả agent.
+title: LiteX SoC for Ascon integration (VexRiscv minimal, boot from SD card, 8 KiB SRAM, no IP yet)
+steps: [gen, sim, fpga, asic]
+clocks: [{port: clk, period_ns: 10}]
+soc:
+  framework: litex
+  cpu: vexriscv
+  cpu_variant: minimal           # biến thể nhỏ nhất (RV32I, không cache, không MUL/DIV)
+  rom_kib: 1                     # boot ROM thẻ SD 848 byte
+  sram_kib: 8                    # ASIC: 4 macro 2 KiB
+  boot: sdcard
+  sd_sector: 64
+  sdcard_mhz: 12.5
+  uart_baud: 1000000
+  identifier: false
+  firmware: fw
+  done: "CHIA FW DONE"
+  max_cycles: 4000000
+sim:
+  pass_patterns: ["TB: mid-run reset done", "cpu test: ok", "sram test: ok", "timer test: ok", "uart_rx test: ok",
+                  "^RESULT: PASS"]
+  # Chu kỳ một phép giải mã chuẩn (vector kat1074: AD 17 byte, CT 32 byte), gồm driver; in bởi harness sau khi gắn IP
+  # (baseline chưa có số này: mốc của agent.perf là vòng integrate đầu tiên được nhận).
+  metrics:
+    - {key: ascon_cycles, label: "Ascon decrypt (cycles)", regex: 'ascon cycles: (\d+)', better: -1}
+  fail_patterns: ["test: FAIL", "BOOT FA"]
+  gls_timeout_s: 1800
+fpga:
+  part: xc7a100tcsg324-1
+  board: Arty A7-100T (out-of-context)
+asic:
+  config_extra: ["export SYNTH_MEMORY_MAX_BITS = 65536", "export MAX_REPAIR_ANTENNAS_ITER_DRT = 12",
+                 "export SETUP_SLACK_MARGIN = 2.0"]
+  stage_timeout_s: 28800
+  place_density: 0.5
+  sram_macro: sky130_sram_2kbyte_1rw1r_32x512_8
+agent:
+  description: >-
+    a small LiteX SoC generated from this configuration: VexRiscv CPU (minimal variant), 1 KiB boot ROM that copies the
+    firmware image from a microSD card in SPI mode (LiteX SPIMaster, raw sectors read with CMD17) into the 8 KiB SRAM and
+    jumps there (no BIOS), UART at 1 Mbaud, timer0 and the ctrl CSRs on a 32-bit Wishbone bus, clock 100 MHz. An
+    Ascon-AEAD128 decrypt core has to be attached to it (agent step integrate).
+  fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test]
+  # Lần 3 của kế hoạch (15/12/2026): agent gắn IP, ưu tiên diện tích và công suất.
+  integrate:
+    ext: ascon_ext.py
+    call: ascon_check
+    pass_patterns: ["ascon test: ok"]
+    ip_rtl: [ascon_core.sv]
+    ip_min_line_pct: 80
+    spec: >-
+      soc/ip/ascon_core.sv is an Ascon-AEAD128 core that only decrypts and verifies the tag: 32-bit data bus, one
+      Ascon-p round per clock, asynchronous ACTIVE-LOW reset `rst`. Ports: key/key_valid/key_ready (128-bit key as 4
+      words; in IDLE a `start` pulse with key_valid high loads a new key, without key_valid the previous key is reused),
+      bdi/bdi_valid (one bit per valid byte)/bdi_ready/bdi_type (D_NONCE 1, D_AD 2, D_MSG 3, D_TAG 4)/bdi_eot (last word
+      of a segment)/bdi_eoi (last word of all input before the tag; on the last nonce word if AD and message are empty,
+      on the last AD word if the message is empty), bdo/bdo_valid/bdo_ready (plaintext, produced in the same cycle a
+      ciphertext word is accepted; a ciphertext word is accepted only when bdo_ready), auth/auth_valid (held until the
+      next start). Byte i of a word is bits 8i+7..8i (little endian). Empty segments are not sent. The fixed check
+      soc/fw/ascon_check.c decrypts 11 known-answer vectors (two with a wrong tag) through ascon_ip_decrypt() and
+      measures one reference decryption ("ascon cycles"). Goal of the project: smallest area and power.
+  priority: [area, power]
+  # Một phép giải mã chuẩn được chậm tối đa 2 lần so với mốc (vòng integrate đầu tiên được nhận).
+  perf: {metric: ascon_cycles, max_ratio: 2.0}
+  soc_knobs:
+    cpu_variant: [minimal, lite, standard]

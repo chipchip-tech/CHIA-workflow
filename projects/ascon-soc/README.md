@@ -6,9 +6,9 @@ mã và kiểm tag), tối ưu theo diện tích và công suất. Làm theo 4 l
 | Lần | Nội dung | Trạng thái |
 |---|---|---|
 | 1 | Baseline IP `ascon-core` | Chạy thật 15/12/2026 với 11 vector KAT (`baseline-20261215-133023`, OK) |
-| 2 | Baseline SoC chưa gắn Ascon | `project.yaml` ở commit 1de3e30 (lịch sử git); sandbox gen + Sim PASS; chưa chạy cluster |
-| 3 | Agent ghép Ascon vào SoC (wrapper, firmware) | Bản ghép tay làm mẫu: `project.yaml` hiện tại, baseline chạy thật 15/12/2026 OK (`baseline-20261215-134158`). Chế độ agent chưa có (mục C) |
-| 4 | Agent tối ưu, judge ưu tiên diện tích và công suất | Flow chưa hỗ trợ judge theo ưu tiên (mục C) |
+| 2 | Baseline SoC chưa gắn Ascon | `projects/ascon-soc-int` (baseline); sandbox gen + Sim PASS; chưa chạy cluster |
+| 3 | Agent ghép Ascon vào SoC (wrapper, firmware) | `projects/ascon-soc-int`, `agent --steps integrate[,asic]` (mục C). Bản ghép tay ở project này là mẫu, baseline chạy thật 15/12/2026 OK (`baseline-20261215-134158`) |
+| 4 | Agent tối ưu, judge ưu tiên diện tích và công suất | Project này, `agent --steps integrate,sim,fpga,asic` (mục C). Cần chạy lại baseline (firmware đổi sang harness 15/12/2026) |
 
 ## Cấu hình
 
@@ -19,7 +19,7 @@ mã và kiểm tag), tối ưu theo diện tích và công suất. Làm theo 4 l
 | SRAM | 8 KiB ở `0x10000000`; ASIC: 4 macro `sky130_sram_2kbyte_1rw1r_32x512_8` |
 | Ngoại vi, boot | UART 1 Mbaud, timer0, ctrl, SPIMaster thẻ SD; ảnh firmware từ sector 64 |
 | Ascon | `soc/ip/ascon_core.sv` + `ascon_pkg.svh` chép nguyên từ `projects/ascon-core/rtl`, gắn qua CSR (`soc/ascon_ext.py`, khoá `soc.ext`) |
-| Firmware | `soc/fw/`: 4 phép kiểm của kit + `ascon_test` (11 vector KAT, `soc/fw/ascon_vectors.h`) + đo chu kỳ |
+| Firmware | `soc/fw/`: 4 phép kiểm của kit + driver `ascon_ip_decrypt()` (`main.c`) + harness cố định `ascon_check.c` (11 vector KAT trong `ascon_vectors.h`, đo chu kỳ) |
 
 Đo thật (baseline 15/12/2026, mục Kết quả): 4 macro 1 138 150 µm², chiếm 82,6 % diện tích cell và cố định theo spec;
 logic 240 200 µm². Phần giảm được nằm ở die, logic SoC, wrapper và lõi Ascon.
@@ -64,15 +64,23 @@ Lần 1 (chạy lại baseline IP với 11 vector):
 python flow/run.py projects/ascon-core baseline
 ```
 
-SoC có Ascon (bản ghép tay):
+SoC có Ascon (bản ghép tay). Phải chạy lại sau ngày 15/12/2026 vì firmware đã đổi sang harness:
 
 ```bash
 python flow/run.py projects/ascon-soc baseline
 ```
 
+Lần 4: agent tối ưu theo diện tích và công suất. Bước integrate sửa wrapper và driver; sim, fpga, asic như cũ nhưng
+chấm theo `agent.priority`:
+
+```bash
+python flow/run.py projects/ascon-soc agent --steps integrate,sim,fpga,asic --rounds 2
+```
+
+Lần 2 và lần 3: `projects/ascon-soc-int/README.md`.
+
 Kết quả: `~/chia_demo/<project>/<run_id>/`. Chạy thử nhanh: thêm `--stages gen,sim`. SoC ước khoảng 1–1,5 giờ (chưa
-kiểm chứng: soc-mini 2 macro 55 phút, picorv32-soc 8 macro có LVS 2 giờ). Muốn có số của SoC chưa gắn Ascon (lần 2) để
-so chi phí ghép: lấy `project.yaml` của commit 1de3e30 vào một project riêng, chạy baseline.
+kiểm chứng: soc-mini 2 macro 55 phút, picorv32-soc 8 macro có LVS 2 giờ).
 
 ## Kết quả baseline (chạy thật 15/12/2026)
 
@@ -116,7 +124,8 @@ sha256 (để biết agent không sửa):
 
 | File | sha256 |
 |---|---|
-| `soc/fw/ascon_vectors.h` | `47e871777b1a8f75ddc30feb2bc0354e5337f29e8f6e949005ed500f2f8d69a9` |
+| `soc/integrate/fw/ascon_vectors.h` | `103317bb75bef7a6aed5f28e4cd26c5bdd2c54b4bd2b8427ad24f8e46e8027f1` (từ 15/12/2026, có `ASCON_VECTORS_DATA`) |
+| `soc/integrate/fw/ascon_check.c` | `4c7aa9561ebcaa950383632f1f707accacf2a6374d3fc5a4c74a7bc5f0dccf91` (harness) |
 | `soc/ip/ascon_core.sv` | `d71351542e15aea92021c38832849aa812d03a70be582ebaeff1da89df5f58ab` (trùng `ascon-core/rtl`) |
 | `soc/ip/ascon_pkg.svh` | `c4606678f39172e053629b0a4edacd2aee6522aefcc984e22577814ad370a813` (trùng `ascon-core/rtl`) |
 
@@ -124,17 +133,27 @@ sha256 (để biết agent không sửa):
 
 - Flow: khoá `soc.ext` (`flow/project.py`, `flow/kit/soc/litex_gen.py`, `flow/README.md` mục SoC). Header `.svh` thêm
   bằng `add_source` được chép sang `rtl/`; khi có header, `include_dirs` của lần chạy là `rtl`.
-- `soc/ascon_ext.py` (wrapper, mục trên), `soc/fw/main.c` (`ascon_test`, `ascon_cycles`).
-- `project.yaml`: `soc.ext`, mẫu pass `ascon test: ok`, `sim.metrics` `ascon_cycles`, `agent.fw_keep` thêm `ascon_test`.
+- `soc/ascon_ext.py` (wrapper, mục trên), `soc/fw/main.c` (driver). Từ 15/12/2026 phép kiểm nằm ở harness cố định
+  `soc/integrate/fw/ascon_check.c`, chép sang `soc/fw/` (trước đó là `ascon_test`, `ascon_cycles` trong `main.c`).
+- `project.yaml`: `soc.ext`, mẫu pass `ascon test: ok`, `sim.metrics` `ascon_cycles`, `agent.integrate`, `agent.priority`,
+  `agent.perf`.
 
-### C. Phần flow cho lần 3 và lần 4 (chưa làm)
+### C. Phần flow cho lần 3 và lần 4 (xong 15/12/2026, thử trong sandbox)
 
-- Chế độ agent ghép IP: agent chỉ được sửa wrapper và firmware; file trong `soc/ip/` và `ascon_vectors.h` kiểm sha256,
-  khác thì loại vòng.
-- Judge theo ưu tiên của project (ví dụ `agent.priority: [area, power]`): diện tích cell, die, công suất ASIC; LUT+FF và
-  P động SAIF trên FPGA. WNS chỉ cần qua gate 100 MHz. `ascon_cycles` được chậm tối đa một hệ số chọn trước (ví dụ 2×).
-- Lần 3 chấm bằng Sim + FPGA, ASIC chỉ chạy cho bản chọn (mỗi vòng ASIC có thể 1–2,5 giờ).
-- Khối `claude` của cluster cần GCC RISC-V và Verilator để agent tự thử trước khi nộp.
+Chi tiết: `flow/README.md`, mục Bước 3, phần "Gắn IP có sẵn vào SoC".
+
+- Bước agent `integrate` (`agent.integrate`):
+  - agent sửa wrapper `soc/ascon_ext.py` và driver trong `soc/fw/`;
+  - file cố định trong `soc/integrate/` (RTL IP, vector, harness) được kiểm sha256;
+  - `main()` phải gọi `ascon_check()`; firmware không được tự in dòng của harness;
+  - coverage dòng của `ascon_core.sv` phải đạt ít nhất 80 %;
+  - mỗi vòng chạy gen → Sim → FPGA, công suất SAIF đo bằng firmware của vòng.
+- `agent.priority: [area, power]`: FPGA chấm LUT+FF và công suất động SAIF, ASIC chấm diện tích cell, die và công suất.
+  WNS và slack chỉ cần qua gate.
+- `agent.perf: {metric: ascon_cycles, max_ratio: 2.0}`: mọi vòng có Sim phải giữ `ascon cycles` ≤ 2 × mốc.
+- Lần 3 chấm bằng Sim + FPGA. ASIC chỉ chạy cho bản được chọn (`--steps integrate,asic`).
+- Chưa làm: cài GCC RISC-V và Verilator vào khối `claude` để agent tự thử trước khi nộp. Hiện agent viết "mù" rồi để
+  CHIA đo.
 
 ## Trạng thái
 
@@ -149,3 +168,8 @@ sha256 (để biết agent không sửa):
   ASIC (sandbox không có Vivado/ORFS; Yosys 0.33 không đọc được cổng mảng packed của lõi, Yosys 0.68 của ORFS đọc được).
 - 15/12/2026: baseline trên cluster cả `ascon-core` (11 vector) và `ascon-soc` (ghép tay): `KẾT QUẢ: OK`, số ở mục Kết quả
   baseline. Trên cluster firmware 4 160 byte, `ascon cycles` 10 231 (sandbox 4 272 byte, 10 439: GCC khác bản).
+- 15/12/2026, sau baseline trên: phép kiểm chuyển sang harness cố định `ascon_check.c`; `ascon_vectors.h` chỉ chứa dữ
+  liệu khi có `ASCON_VECTORS_DATA` (bảng sha256 mục A đã cập nhật; bản chép trong `soc/fw/`, `soc/ip/` phải trùng `soc/integrate/`, `flow/project.py` kiểm). Sandbox: gen + Sim
+  PASS, 2 862 549 chu kỳ, firmware 4 552 byte, `ascon cycles` 10 445. Thử lần 4 trong sandbox (baseline gen + Sim thật,
+  agent và FPGA giả, `--steps integrate,sim,fpga`): chạy hết, không vòng nào bị báo lỗi nhầm. Phải chạy lại baseline trên
+  cluster: agent từ chối baseline có bản khác của file cố định (cây baseline 15/12 chưa có `ascon_check.c`).

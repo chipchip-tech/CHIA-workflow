@@ -1,5 +1,5 @@
 /* ascon_vectors.h - SINH BỞI projects/ascon-core/sim/gen_vectors.py (KAT copy), không sửa tay.
- * Vector Ascon-AEAD128 cho ascon_test() của firmware: giải mã ct + tag, so pt và auth. */
+ * Vector Ascon-AEAD128 cho phép kiểm cố định ascon_check.c: giải mã ct + tag, so pt và auth. */
 #ifndef ASCON_VECTORS_H
 #define ASCON_VECTORS_H
 #include <stdint.h>
@@ -11,6 +11,11 @@ struct ascon_vec {
     int auth;
 };
 
+/* Driver của SoC hiện thực (harness ascon_check.c gọi): giải mã một vector bằng IP. */
+int ascon_ip_decrypt(const struct ascon_vec *v, uint8_t *pt, int *auth);
+
+/* Dữ liệu vector: chỉ file định nghĩa ASCON_VECTORS_DATA (harness ascon_check.c) mới có. */
+#ifdef ASCON_VECTORS_DATA
 static const uint8_t kat1_key[] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f};
 static const uint8_t kat1_nonce[] = {0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f};
 static const uint8_t kat1_ad[] = {0};
@@ -94,4 +99,5 @@ static const struct ascon_vec ascon_vectors[] = {
 #define ASCON_N_VECTORS 11
 /* Tải chuẩn đo chu kỳ (ascon cycles): kat1074, AD 17 byte, CT 32 byte. */
 #define ASCON_BENCH_VECTOR 7
+#endif /* ASCON_VECTORS_DATA */
 #endif

@@ -45,8 +45,31 @@ agent:
     firmware image from a microSD card in SPI mode (LiteX SPIMaster, raw sectors read with CMD17) into the 8 KiB SRAM and
     jumps there (no BIOS), UART at 1 Mbaud, timer0 and the ctrl CSRs on a 32-bit Wishbone bus, clock 100 MHz, plus an
     Ascon-AEAD128 decrypt + tag-check core (soc/ip/ascon_core.sv, one round per cycle) behind polled CSRs (soc/ascon_ext.py:
-    ctrl, key, start, bdi, bdo, pop, status). The firmware checks it with fixed known-answer vectors (soc/fw/ascon_vectors.h,
-    must not be edited) and prints the cycles of one reference decryption ("ascon cycles: N").
-  fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test, ascon_test]
+    ctrl, key, start, bdi, bdo, pop, status) and the driver ascon_ip_decrypt() in soc/fw/main.c. The fixed check
+    soc/fw/ascon_check.c (with soc/fw/ascon_vectors.h, must not be edited) decrypts known-answer vectors and prints the
+    cycles of one reference decryption ("ascon cycles: N").
+  fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test]
+  # Lần 4 của kế hoạch (15/12/2026): agent tối ưu theo diện tích và công suất. Bước integrate sửa wrapper soc/ascon_ext.py
+  # và driver; file cố định ở soc/integrate/ (bản chép soc/ip/, soc/fw/ascon_check.c, soc/fw/ascon_vectors.h phải trùng).
+  integrate:
+    ext: ascon_ext.py
+    call: ascon_check
+    pass_patterns: ["ascon test: ok"]
+    ip_rtl: [ascon_core.sv]
+    ip_min_line_pct: 80
+    spec: >-
+      soc/ip/ascon_core.sv is an Ascon-AEAD128 core that only decrypts and verifies the tag: 32-bit data bus, one
+      Ascon-p round per clock, asynchronous ACTIVE-LOW reset `rst`. Ports: key/key_valid/key_ready (128-bit key as 4
+      words; in IDLE a `start` pulse with key_valid high loads a new key, without key_valid the previous key is reused),
+      bdi/bdi_valid (one bit per valid byte)/bdi_ready/bdi_type (D_NONCE 1, D_AD 2, D_MSG 3, D_TAG 4)/bdi_eot (last word
+      of a segment)/bdi_eoi (last word of all input before the tag; on the last nonce word if AD and message are empty,
+      on the last AD word if the message is empty), bdo/bdo_valid/bdo_ready (plaintext, produced in the same cycle a
+      ciphertext word is accepted; a ciphertext word is accepted only when bdo_ready), auth/auth_valid (held until the
+      next start). Byte i of a word is bits 8i+7..8i (little endian). Empty segments are not sent. The fixed check
+      soc/fw/ascon_check.c decrypts 11 known-answer vectors (two with a wrong tag) through ascon_ip_decrypt() and
+      measures one reference decryption ("ascon cycles"). Goal of the project: smallest area and power.
+  priority: [area, power]
+  # Một phép giải mã chuẩn được chậm tối đa 2 lần so với mốc (baseline 10 231 chu kỳ trên cluster).
+  perf: {metric: ascon_cycles, max_ratio: 2.0}
   soc_knobs:
     cpu_variant: [minimal, lite, standard]

@@ -146,6 +146,34 @@ Project SoC (bước gen) dùng cùng lệnh, phạm vi sửa khác:
   này thì vẫn đo lại. Dòng `// Date :` LiteX ghi vào `.v` mỗi lần gen được bỏ khi băm.
 - Cấu hình `dut`, `clocks`, `soc`, `sim`, `fpga`, `asic` phải trùng baseline; khác thì chạy lại baseline.
 
+**Gắn IP có sẵn vào SoC: bước `integrate`, ưu tiên, giới hạn hiệu năng** (15/12/2026; thử trong sandbox với gen + Sim
+thật, FPGA và Claude giả; chưa chạy trên cluster). Kế hoạch 4 lần của `projects/ascon-soc/README.md`: lần 1 baseline
+IP, lần 2 baseline SoC chưa có IP, lần 3 agent gắn IP, lần 4 agent tối ưu.
+
+- Khai báo trong `agent.integrate` (bảng dưới) và thư mục cố định `soc/integrate/`: `ip/*` (RTL của IP) chép vào
+  `soc/ip/` của cây vòng, `fw/*` (vector, harness kiểm) chép vào `soc/<firmware>/`. Harness (ví dụ
+  `ascon_check.c`) khai báo hàm driver mà agent phải viết (`ascon_ip_decrypt`), chạy vector, tự in dòng kiểm và số đo.
+- `python flow/run.py <project> agent --steps integrate,asic` (lần 3, project chưa có `soc.ext`) hoặc
+  `--steps integrate,sim,fpga,asic` (lần 4, project đã gắn IP). `integrate` phải chạy đầu tiên; mặc định có
+  `agent.integrate` thì các bước là `integrate` + các bước của project.
+- Agent được sửa `soc/<ext>` (wrapper, `extend(soc)`) và `soc/<firmware>/*.c|h` trừ file cố định. Luật: wrapper có
+  `extend`, file cố định giữ nguyên (sha256 với `soc/integrate/`), `main()` gọi hàm `call` của harness trước `soc.done`,
+  firmware ngoài harness không chứa chuỗi đầu dòng của harness (`ascon test:`, `ascon cycles:`), các hàm
+  `agent.fw_keep` giữ nguyên.
+- Mỗi vòng: gen (với `soc.ext`) → Sim (mẫu pass của project + `integrate.pass_patterns`; coverage dòng của
+  `integrate.ip_rtl` ≥ `ip_min_line_pct`, chặn giải mã bằng phần mềm) → FPGA (sign-off, SAIF chạy chính firmware của
+  vòng, GLS). Bản tốt nhất chưa có IP thì vòng đầu qua gate được nhận; sau đó chấm như FPGA theo `agent.priority`.
+  Vòng được nhận thành mốc: các bước sau đo bản có IP (`fpga-r0`, `asic-r0`), `soc/power_fw` là firmware của vòng đó,
+  mốc chu kỳ của `fw_cycles_ratio` là số chu kỳ của vòng đó.
+- `agent.priority` (mọi project): chỉ chấm nhóm chỉ số được liệt kê. FPGA: `timing` = WNS, `area` = LUT+FF (bỏ biên
+  3 %), `power` = công suất động SAIF; ASIC: `area` = diện tích cell và die, `power` = công suất, `timing` = setup slack
+  xấu nhất. Không khai báo thì giữ luật cũ.
+- `agent.perf`: `{metric: <key của sim.metrics>, max_ratio}`: mọi vòng có Sim mà số đó lớn hơn `max_ratio` × mốc thì
+  hỏng gate (`sim_run`). Mốc: số của baseline, hoặc của vòng integrate đầu tiên được nhận.
+- Sau lần 3: chép wrapper và firmware của vòng được chọn (`<run>/integrate-r<k>/soc/<ext>`, `soc/fw/`) vào project,
+  thêm `soc.ext`, mẫu pass vào `project.yaml`, chạy baseline: đó là mốc của lần 4 (`projects/ascon-soc` làm theo cách
+  này, bản ghép tay).
+
 ### Bước 4: dọn đĩa
 
 ```bash
@@ -448,6 +476,9 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `asic.num_cores` | `NUM_CORES` truyền cho mọi lệnh make ORFS (`openroad -threads`); trống (mặc định) = tự dò số CPU container thấy và dùng 1/5 (20 → 4, tối thiểu 1); đặt số để ghi đè (không vượt số CPU). Phải đặt rõ: Ray đặt `OMP_NUM_THREADS=1` cho task, `nproc` tôn trọng biến này nên ORFS tự dò ra 1 luồng (mọi lần chạy ASIC trước 04/12/2026 đều 1 luồng) |
 | `agent.description`, `agent.variant`, `agent.sim_hints`, `agent.fpga_wrapper` | đoạn mô tả đưa vào prompt (`fpga_wrapper` dùng được `{en_thr}`… của info) |
 | `agent.fw_keep` | (SoC) tên hàm C trong firmware agent phải giữ nguyên, kèm lời gọi `report` của chúng |
+| `agent.integrate` | (SoC LiteX) bước agent gắn IP: `{ext, call, pass_patterns, ip_rtl, ip_min_line_pct (mặc định 80), spec}`, file cố định ở `soc/integrate/ip/` và `soc/integrate/fw/` (mục Bước 3) |
+| `agent.priority` | nhóm chỉ số judge FPGA/ASIC chấm: danh sách con của `[timing, area, power]`; trống: luật cũ |
+| `agent.perf` | `{metric, max_ratio}`: chỉ số `sim.metrics` (nhỏ hơn tốt hơn) không được vượt `max_ratio` × mốc |
 | `agent.fw_cycles_ratio` | (SoC) số chu kỳ tối đa firmware vòng Sim, tính theo bội số chu kỳ baseline (mặc định 1,5; 0 tắt) |
 | `agent.soc_knobs` | (SoC) khoá `soc` agent được đổi qua `soc/knobs.json` và danh sách giá trị cho phép (phải chứa giá trị hiện tại; không gồm `framework`, `firmware`, `done`, `max_cycles`, `uart_baud`, `boot`, `spiflash_mhz`, `flash_offset`, `sdcard_mhz`, `sd_sector`, `ext`) |
 

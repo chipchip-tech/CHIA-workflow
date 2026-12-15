@@ -167,10 +167,14 @@ def _c_bytes(b):
 
 def write_h(vs, path, src_sha):
     out = [f"/* ascon_vectors.h - SINH BỞI projects/ascon-core/sim/gen_vectors.py (KAT {src_sha}), không sửa tay.",
-           " * Vector Ascon-AEAD128 cho ascon_test() của firmware: giải mã ct + tag, so pt và auth. */",
+           " * Vector Ascon-AEAD128 cho phép kiểm cố định ascon_check.c: giải mã ct + tag, so pt và auth. */",
            "#ifndef ASCON_VECTORS_H", "#define ASCON_VECTORS_H", "#include <stdint.h>", "",
            "struct ascon_vec {", "    const char *name;", "    const uint8_t *key, *nonce, *ad, *ct, *tag, *pt;",
-           "    uint32_t ad_len, ct_len;", "    int auth;", "};", ""]
+           "    uint32_t ad_len, ct_len;", "    int auth;", "};", "",
+           "/* Driver của SoC hiện thực (harness ascon_check.c gọi): giải mã một vector bằng IP. */",
+           "int ascon_ip_decrypt(const struct ascon_vec *v, uint8_t *pt, int *auth);", "",
+           "/* Dữ liệu vector: chỉ file định nghĩa ASCON_VECTORS_DATA (harness ascon_check.c) mới có. */",
+           "#ifdef ASCON_VECTORS_DATA"]
     for v in vs:
         n = v["name"]
         for f in ("key", "nonce", "ad", "ct", "tag", "pt"):
@@ -183,7 +187,7 @@ def write_h(vs, path, src_sha):
     bench = next(i for i, v in enumerate(vs) if v["name"] == BENCH)
     out += ["};", f"#define ASCON_N_VECTORS {len(vs)}",
             f"/* Tải chuẩn đo chu kỳ (ascon cycles): {BENCH}, AD {len(vs[bench]['ad'])} byte, CT {len(vs[bench]['ct'])} byte. */",
-            f"#define ASCON_BENCH_VECTOR {bench}", "#endif", ""]
+            f"#define ASCON_BENCH_VECTOR {bench}", "#endif /* ASCON_VECTORS_DATA */", "#endif", ""]
     open(path, "w").write("\n".join(out))
 
 

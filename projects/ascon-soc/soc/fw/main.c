@@ -1,6 +1,6 @@
 // main.c - firmware của ascon-soc: firmware mẫu của kit flow (flow/kit/soc/fw/main.c, chạy trong SRAM sau boot ROM thẻ
-// SD) + ascon_test() cho lõi Ascon-AEAD128 gắn qua CSR (soc/ascon_ext.py). Vector trong ascon_vectors.h sinh bằng
-// projects/ascon-core/sim/gen_vectors.py từ KAT chính thức, cùng bộ testbench IP chạy (không sửa tay).
+// SD) + driver ascon_ip_decrypt() cho lõi Ascon-AEAD128 gắn qua CSR (soc/ascon_ext.py). Phép kiểm của lõi nằm ở
+// ascon_check.c (harness cố định, bản gốc ở soc/integrate/fw/): chạy vector ascon_vectors.h, đo chu kỳ.
 //
 // Mỗi phép kiểm in một dòng "<tên> test: ok" (hoặc "<tên> test: FAIL ..."). Project khai báo các dòng bắt buộc trong
 // sim.pass_patterns; testbench UART của flow in RESULT: PASS khi thấy soc.done ("CHIA FW DONE").
@@ -184,8 +184,11 @@ static int ascon_send(uint32_t type, const uint8_t *d, uint32_t len, int last_in
     return 1;
 }
 
-// Một phép giải mã + kiểm tag. Trả 1 nếu chạy xong (auth_valid), *auth là cờ của lõi.
-static int ascon_decrypt(const struct ascon_vec *v, uint8_t *pt, int *auth)
+// Một phép giải mã + kiểm tag (khai báo trong harness cố định ascon_check.c). Trả 1 nếu chạy xong (auth_valid), *auth là
+// cờ của lõi.
+void ascon_check(void);
+
+int ascon_ip_decrypt(const struct ascon_vec *v, uint8_t *pt, int *auth)
 {
     ascon_key_write(ld_word(v->key, 4));        // key word 0 chờ sẵn: start ở IDLE thấy key_valid thì nạp key mới
     ascon_start_write(1);
@@ -203,71 +206,6 @@ static int ascon_decrypt(const struct ascon_vec *v, uint8_t *pt, int *auth)
         return 0;
     *auth = (ascon_status_read() & ST_AUTH) != 0;
     return 1;
-}
-
-// Ascon: chạy hết vector KAT (giải mã đúng plaintext, auth đúng cả với tag sai), các phép liền nhau không reset.
-// info: 0x1nn = vector nn treo, 0x2nn = sai plaintext, 0x3nn = sai auth.
-static uint8_t pt_buf[64];
-
-static int ascon_test(uint32_t *info)
-{
-    for (uint32_t i = 0; i < ASCON_N_VECTORS; i++) {
-        const struct ascon_vec *v = &ascon_vectors[i];
-        int auth = -1;
-        if (!ascon_decrypt(v, pt_buf, &auth)) {
-            *info = 0x100u + i;
-            return 0;
-        }
-        for (uint32_t k = 0; k < v->ct_len; k++)
-            if (pt_buf[k] != v->pt[k]) {
-                *info = 0x200u + i;
-                return 0;
-            }
-        if (auth != v->auth) {
-            *info = 0x300u + i;
-            return 0;
-        }
-    }
-    return 1;
-}
-
-// Số liệu hiệu năng (không phải phép kiểm): chu kỳ cho một phép giải mã chuẩn (vector AD 17 byte, CT 32 byte) đo bằng
-// timer0 đếm lùi, gồm cả phần mềm driver. In "ascon cycles: <số thập phân>" (sim.metrics của project đọc dòng này).
-static void putdec(uint32_t v)
-{
-    // Không dùng phép chia (VexRiscv minimal không có DIV): trừ dần từng lũy thừa 10.
-    static const uint32_t p10[] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u, 10000u, 1000u, 100u, 10u, 1u};
-    int started = 0;
-    for (int i = 0; i < 10; i++) {
-        char d = '0';
-        while (v >= p10[i]) {
-            v -= p10[i];
-            d++;
-        }
-        if (d != '0' || started || i == 9) {
-            putch(d);
-            started = 1;
-        }
-    }
-}
-
-static void ascon_cycles(void)
-{
-    const struct ascon_vec *v = &ascon_vectors[ASCON_BENCH_VECTOR];
-    int auth;
-    timer0_en_write(0);
-    timer0_reload_write(0);
-    timer0_load_write(0xffffffffu);
-    timer0_en_write(1);
-    timer0_update_value_write(1);
-    uint32_t t0 = timer0_value_read();
-    int ok = ascon_decrypt(v, pt_buf, &auth);
-    timer0_update_value_write(1);
-    uint32_t t1 = timer0_value_read();
-    timer0_en_write(0);
-    puts_("ascon cycles: ");
-    putdec(ok ? t0 - t1 : 0xffffffffu);
-    putch('\n');
 }
 
 // crt0 của LiteX gọi litex_startup_init() trước main và isr() khi có trap. Firmware tự định nghĩa cả hai (không lấy bản
@@ -299,8 +237,7 @@ int main(void)
     report("sram", sram_test(&info), info);
     report("timer", timer_test(&info), info);
     report("uart_rx", uart_rx_test(&info), info);
-    report("ascon", ascon_test(&info), info);
-    ascon_cycles();
+    ascon_check();                          // phép kiểm cố định của lõi Ascon (ascon_check.c, in "ascon test: ...")
     puts_("CHIA FW DONE\n");
     for (;;)
         ;
