@@ -106,3 +106,16 @@ Sau lần 3, nếu muốn lấy bản của agent làm mốc cho lần 4 thay b�
     Python ghi `soc/__pycache__/*.pyc`, file này lọt vào snapshot của vòng; agent r3 xoá thư mục đó và `enforce` không
     ghi lại được file vào thư mục đã mất. Đã sửa: bỏ qua `__pycache__`, gen không ghi `.pyc`, `enforce` tạo lại thư mục
     cha. Cần chạy lại lần 3 từ đầu.
+- 16/12/2026, cluster: chạy lại lần 3 `agent-20261216-203600`, `--steps integrate --rounds 3`, `KẾT QUẢ: OK`, 121 phút,
+  cả 3 vòng được nhận (IP 34/35 dòng mọi vòng):
+
+| Vòng | Agent đổi gì | LUT / FF | SAIF động (mW) | WNS (ns) | `ascon cycles` |
+|---|---|---|---|---|---|
+| integrate-r1 | slave Wishbone riêng ở 0x80000000, lệnh mã hoá trong địa chỉ, đọc "peek" lấy keystream rồi firmware tự XOR, không chốt plaintext | 3 066 / 1 846 | 26,897 | 0,833 | 7 080 |
+| integrate-r2 | bỏ mặt nạ 32 bit trước `bdi`; peek bằng `lw rd, 0(rs)` để VexRiscv đưa x0 lên `dat_w` | 3 047 / 1 847 | 26,616 | 0,856 | 7 130 |
+| integrate-r3 | chuyển lõi sang bus CSR (bank 31), vá `CSRBankArray.get_buses()` của LiteX; peek là lệnh đọc thường | 2 947 / 1 848 | 26,077 | 0,679 | 7 079 |
+
+  So với bản ghép tay ở `ascon-soc` (baseline 15/12: 3 059 LUT, 1 988 FF, 10 231 chu kỳ), bản r3 ít hơn 112 LUT và 140
+  FF, giải mã nhanh hơn khoảng 31 %. Hai điểm cần biết: r2 chỉ hơn r1 18 LUT+FF (0,4 %), cỡ dao động của Vivado; r3 dựa
+  vào hàm nội bộ của LiteX 2026.08, đổi bản LiteX có thể hỏng. Agent lo `soc/power_fw` còn driver cũ: không đúng, flow
+  chép firmware của vòng sang `power_fw` trước khi đo.
