@@ -1128,7 +1128,13 @@ def compare_md(report: dict) -> str:
                 ch = f"{(y - x) / abs(x) * 100:+.1f} %" if step != "fpga" or not k.endswith("_ns") else f"{y - x:+.3f}"
             else:
                 ch = ""
-            out.append(f"| {name} | {x if x is not None else '-'} | {y if y is not None else '-'} | {ch} |")
+            def cell(v, m):
+                if v is None:
+                    return "-"
+                if k == "ip_line" and m.get("ip_line_total"):
+                    return f"{v}/{m['ip_line_total']}"
+                return f"{v:.6g}" if isinstance(v, float) else str(v)   # bỏ đuôi số thực kiểu 0.026077000000000003
+            out.append(f"| {name} | {cell(x, b)} | {cell(y, a)} | {ch} |")
         out.append("")
         for r in [r for r in report["rounds"] if r["step"] == step]:
             mark = "REFERENCE" if r.get("reference") else ("ACCEPTED" if r.get("accepted") else "REJECTED")
