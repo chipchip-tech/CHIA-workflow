@@ -1,9 +1,9 @@
 # project.yaml - SoC LiteX VexRiscv minimal, ROM 1 KiB (boot ROM thẻ SD), SRAM 8 KiB, boot từ thẻ microSD, lõi
 # Ascon-AEAD128 (giải mã + kiểm tag) gắn qua CSR.
 # Mục tiêu (15/12/2026, người dùng đề xuất): gắn lõi ascon-core có sẵn vào SoC, ưu tiên diện tích và công suất, theo 4
-# lần chạy (README.md). Lần 2 (SoC chưa gắn Ascon): bản ở commit 1de3e30 (lịch sử git). Bản này là ghép tay (mẫu cho
-# lần 3): soc.ext gắn soc/ascon_ext.py (wrapper CSR + soc/ip/ascon_core.sv chép nguyên từ ascon-core), firmware
-# soc/fw/ thêm ascon_test (11 vector KAT, soc/fw/ascon_vectors.h).
+# lần chạy (README.md). Project này là lần 4; lần 2 và 3 ở projects/ascon-soc-int. Bản ghép tay: soc.ext gắn
+# soc/ascon_ext.py (wrapper CSR + soc/ip/ascon_core.sv chép nguyên từ ascon-core), driver ascon_ip_decrypt() trong
+# soc/fw/main.c, harness cố định soc/fw/ascon_check.c (11 vector KAT trong soc/fw/ascon_vectors.h, đo chu kỳ).
 title: LiteX SoC + Ascon-AEAD128 decrypt core (VexRiscv minimal, boot from SD card, 8 KiB SRAM)
 steps: [gen, sim, fpga, asic]
 clocks: [{port: clk, period_ns: 10}]
@@ -69,7 +69,7 @@ agent:
       soc/fw/ascon_check.c decrypts 11 known-answer vectors (two with a wrong tag) through ascon_ip_decrypt() and
       measures one reference decryption ("ascon cycles"). Goal of the project: smallest area and power.
   priority: [area, power]
-  # Một phép giải mã chuẩn được chậm tối đa 2 lần so với mốc (baseline 10 231 chu kỳ trên cluster).
+  # Một phép giải mã chuẩn được chậm tối đa 2 lần so với mốc (`ascon cycles` của baseline; bản trước harness đo 10 231).
   perf: {metric: ascon_cycles, max_ratio: 2.0}
   soc_knobs:
     cpu_variant: [minimal, lite, standard]
