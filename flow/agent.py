@@ -844,7 +844,8 @@ Gate: the SoC is generated with your wrapper and firmware (LiteX + GCC); Verilat
 required line ({result_rule}); the IP RTL is really exercised (line coverage of {ip_rtl} >= {ip_min} %, so a software
 implementation of the IP's function fails); {perf_gate}then Vivado out of context at {mhz} MHz signs off (WNS >= 0,
 WHS >= 0, no critical methodology warning), SAIF power is measured with YOUR firmware as the workload, and the
-gate-level simulation of the routed netlist passes.
+gate-level simulation of the routed netlist passes. soc/power_fw is replaced by a copy of your {fw}/ before measuring,
+so the old copy there does not constrain your register interface (do not edit it; edits are reverted).
 Judge: while the current best has no IP, the first round that passes the gate is accepted. Afterwards a round must be
 better on the FPGA metrics of the project priority ({judged}), with the trade-off rule below.
 Limits: the firmware with .bss and stack must fit the {sram_kib} KiB SRAM and print "{done}" within {cycle_limit}

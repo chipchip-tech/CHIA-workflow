@@ -173,3 +173,30 @@ Chi tiết: `flow/README.md`, mục Bước 3, phần "Gắn IP có sẵn vào S
   PASS, 2 862 549 chu kỳ, firmware 4 552 byte, `ascon cycles` 10 445. Thử lần 4 trong sandbox (baseline gen + Sim thật,
   agent và FPGA giả, `--steps integrate,sim,fpga`): chạy hết, không vòng nào bị báo lỗi nhầm. Phải chạy lại baseline trên
   cluster: agent từ chối baseline có bản khác của file cố định (cây baseline 15/12 chưa có `ascon_check.c`).
+- 17/12/2026, cluster: chạy lại baseline sau khi đổi harness (`baseline-20261217-154745`, `KẾT QUẢ: OK`, 126,4 phút).
+  Phần cứng trùng từng số bản 15/12 (3 059 LUT, 1 988 FF, WNS 0,798 ns; 1 378 350 µm² cell, die 3 308 360 µm², 51,882 mW,
+  OCV setup 0,867 ns); SAIF 26,178 mW (tải firmware mới); firmware 4 440 byte, 2 857 450 chu kỳ, `ascon cycles` 10 242;
+  LVS 4 467 s.
+- 17/12/2026, cluster: lần 4, agent `--steps integrate,sim,fpga,asic --rounds 2` (`agent-20261217-181127`,
+  `KẾT QUẢ: OK`, 313 phút). Nhận `integrate-r1`, `sim-r1`, `fpga-r1`, `asic-r1`:
+
+| Vòng | Agent đổi gì | Kết quả |
+|---|---|---|
+| integrate-r1 | Wrapper: key và bdi dùng chung 1 thanh ghi 32 bit, bỏ chốt `bdo` (đọc thẳng từ lõi, `pop` tạo `bdo_ready` 1 chu kỳ), `type` 3 bit. Giữ nguyên tên CSR | NHẬN: LUT 3 059 → 2 941, FF 1 988 → 1 919, WNS 0,798 → 1,109 ns, SAIF 26,178 → 25,834 mW, `ascon cycles` 10 200 |
+| integrate-r2 | Không đổi: chỉ còn bớt được 1 FF | Dừng bước integrate |
+| sim-r1 | Firmware thêm kiểm `alu`, `exc` (7 loại ngoại lệ), `irq` (ngắt timer thật), `periph` (ctrl, UART, SPI loopback) | NHẬN: line 879 → 904, branch 747 → 836; 3,59 triệu chu kỳ |
+| sim-r2 | Thêm kiểm `csr` (ngắt phần mềm MSIP, CSR PMP/HPM) | LOẠI: chính kiểm mới in `csr test: FAIL 0x800000bb` |
+| fpga-r0 | Đo lại bản có wrapper mới làm mốc | mốc |
+| fpga-r1 | `build.tcl`: synth `AreaOptimized_high`, `opt_design -directive ExploreArea`, `power_opt_design` chỉ cho BRAM | NHẬN: LUT 2 784, FF 1 951, SAIF 23,921 mW (-8,6 % so baseline), WNS 0,362 ns |
+| fpga-r2 | `ExploreSequentialArea` + `opt_design -remap` | LOẠI: LUT+FF tăng 1 %, công suất chỉ giảm 0,4 % |
+| asic-r0 | Đo lại bản có wrapper mới làm mốc | cell 1 412 190 µm², die 3 359 800 µm², 54,06 mW, setup khoảng 0,88 ns (OCV 0,20) |
+| asic-r1 | `CORE_UTILIZATION` 40 → 50 | NHẬN: die 2 688 520 µm² (-18,7 % so baseline), cell 1 400 100, 53,18 mW, setup 0,83 ns, OCV 0,152 ns; LVS 2 611 s |
+| asic-r2 | `CORE_UTILIZATION` 50 → 58 | LOẠI ở floorplan (`MPL-0003`: 4 macro kèm halo không còn chỗ), mất 39 s |
+
+  Nhận xét:
+  - Wrapper của integrate-r1 nhỏ hơn trên FPGA nhưng lớn hơn trên ASIC: asic-r0 so với baseline cell +2,5 %, công suất
+    +4,2 %, setup slack giảm khoảng 0,6 ns (đọc `bdo` thẳng từ lõi kéo dài đường đọc CSR, ORFS phải chèn buffer). Bước
+    integrate chỉ chấm trên FPGA nên không thấy. Kết quả ASIC cuối so với baseline: die -18,7 % (chỉ nhờ
+    `CORE_UTILIZATION`), cell +1,6 %, công suất +2,5 %. Giả thuyết về đường đọc `bdo` chưa kiểm bằng báo cáo timing.
+  - Agent tưởng `soc/power_fw` cố định nên giữ nguyên tên CSR và không dám đổi giao diện (r2 dừng vì lý do này). Thực ra
+    flow chép firmware của vòng vào `power_fw` trước khi đo; prompt integrate đã ghi rõ từ 17/12/2026.
