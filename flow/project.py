@@ -179,7 +179,8 @@ DEFAULTS = {
         #    ip_min_line_pct: 80, spec: "<giao tiếp của IP, mục tiêu>"}
         # call: hàm của harness main() phải gọi trước soc.done; firmware ngoài harness không được tự in chuỗi của
         # pass_patterns. ip_rtl + ip_min_line_pct: coverage dòng của RTL IP phải đạt ngưỡng (IP thật sự chạy, không giả
-        # bằng phần mềm). Mỗi vòng chạy gen → Sim → FPGA; ASIC chỉ ở bước asic sau đó.
+        # bằng phần mềm). Mỗi vòng chạy gen → Sim → FPGA, rồi (asic_quick, mặc định true khi project có bước asic,
+        # 17/12/2026) ASIC nhanh synth → floorplan → place: judge chấm thêm diện tích và công suất sau place.
         "integrate": None,
     },
 }
@@ -514,8 +515,11 @@ class Project:
         if it is None:
             return err
         need = {"ext", "call", "pass_patterns", "ip_rtl", "spec"}
-        if not isinstance(it, dict) or not need <= set(it) or set(it) - need - {"ip_min_line_pct"}:
-            return err + [f"agent.integrate cần đúng các khoá {sorted(need)} (+ ip_min_line_pct) (đang là {it!r})"]
+        if not isinstance(it, dict) or not need <= set(it) or set(it) - need - {"ip_min_line_pct", "asic_quick"}:
+            return err + [f"agent.integrate cần đúng các khoá {sorted(need)} (+ ip_min_line_pct, asic_quick) "
+                          f"(đang là {it!r})"]
+        if not isinstance(it.get("asic_quick", True), bool):
+            err.append("agent.integrate.asic_quick: true/false")
         if c["soc"]["framework"] != "litex" or not c["soc"]["firmware"]:
             err.append("agent.integrate chỉ dành cho SoC LiteX có soc.firmware")
         if not isinstance(it["ext"], str) or not re.fullmatch(r"[\w-]+\.py", it["ext"]):

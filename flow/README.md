@@ -163,6 +163,11 @@ IP, lần 2 baseline SoC chưa có IP, lần 3 agent gắn IP, lần 4 agent t�
 - Mỗi vòng: gen (với `soc.ext`) → Sim (mẫu pass của project + `integrate.pass_patterns`; coverage dòng của
   `integrate.ip_rtl` ≥ `ip_min_line_pct`, chặn giải mã bằng phần mềm) → FPGA (sign-off, SAIF chạy chính firmware của
   vòng, GLS). Bản tốt nhất chưa có IP thì vòng đầu qua gate được nhận; sau đó chấm như FPGA theo `agent.priority`.
+- ASIC nhanh (`agent.integrate.asic_quick`, mặc định `true` khi project có bước `asic`; thêm 17/12/2026): sau FPGA, vòng
+  chạy thêm ORFS synth → floorplan → place và `flow/kit/asic/quick.tcl` (diện tích instance gồm macro, công suất
+  vector-less với RC ước lượng sau place, setup slack chỉ ghi lại). Judge chấm thêm hai số này theo `agent.priority`
+  (ngưỡng 0,1 %). Bản tốt nhất đã có IP (lần 4) thì `integrate-r0` đo mốc này trước. Lý do: lần 4 trên cluster
+  (17/12/2026) wrapper nhỏ hơn trên FPGA lại làm ASIC tăng 2,5 % cell, 4,2 % công suất. Chưa chạy trên cluster.
   Vòng được nhận thành mốc: các bước sau đo bản có IP (`fpga-r0`, `asic-r0`), `soc/power_fw` là firmware của vòng đó,
   mốc chu kỳ của `fw_cycles_ratio` là số chu kỳ của vòng đó.
 - `agent.priority` (mọi project): chỉ chấm nhóm chỉ số được liệt kê. FPGA: `timing` = WNS, `area` = LUT+FF (bỏ biên
@@ -476,7 +481,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `asic.num_cores` | `NUM_CORES` truyền cho mọi lệnh make ORFS (`openroad -threads`); trống (mặc định) = tự dò số CPU container thấy và dùng 1/5 (20 → 4, tối thiểu 1); đặt số để ghi đè (không vượt số CPU). Phải đặt rõ: Ray đặt `OMP_NUM_THREADS=1` cho task, `nproc` tôn trọng biến này nên ORFS tự dò ra 1 luồng (mọi lần chạy ASIC trước 04/12/2026 đều 1 luồng) |
 | `agent.description`, `agent.variant`, `agent.sim_hints`, `agent.fpga_wrapper` | đoạn mô tả đưa vào prompt (`fpga_wrapper` dùng được `{en_thr}`… của info) |
 | `agent.fw_keep` | (SoC) tên hàm C trong firmware agent phải giữ nguyên, kèm lời gọi `report` của chúng |
-| `agent.integrate` | (SoC LiteX) bước agent gắn IP: `{ext, call, pass_patterns, ip_rtl, ip_min_line_pct (mặc định 80), spec}`, file cố định ở `soc/integrate/ip/` và `soc/integrate/fw/` (mục Bước 3) |
+| `agent.integrate` | (SoC LiteX) bước agent gắn IP: `{ext, call, pass_patterns, ip_rtl, ip_min_line_pct (mặc định 80), asic_quick (mặc định true), spec}`, file cố định ở `soc/integrate/ip/` và `soc/integrate/fw/` (mục Bước 3) |
 | `agent.priority` | nhóm chỉ số judge FPGA/ASIC chấm: danh sách con của `[timing, area, power]`; trống: luật cũ |
 | `agent.perf` | `{metric, max_ratio}`: chỉ số `sim.metrics` (nhỏ hơn tốt hơn) không được vượt `max_ratio` × mốc |
 | `agent.fw_cycles_ratio` | (SoC) số chu kỳ tối đa firmware vòng Sim, tính theo bội số chu kỳ baseline (mặc định 1,5; 0 tắt) |
