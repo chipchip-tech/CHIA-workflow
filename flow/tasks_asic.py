@@ -8,6 +8,8 @@ asic_drc     `make drc`: KLayout chạy bộ luật DRC đầy đủ của platf
 asic_lvs     `make lvs`: KLayout so GDS với netlist CDL; gate: khớp. Có asic.sram_macro: macro là hộp đen
 asic_sta     một corner: kit asic/signoff.tcl qua `make run` (SPEF sau route, derate OCV hoặc .lib corner thật);
              gate: setup và hold slack >= 0, có ít nhất một clock
+asic_quick   (bước agent integrate) synth → floorplan → place rồi kit asic/quick.tcl: diện tích instance, công suất
+             vector-less và setup slack ước lượng sau place, để so wrapper/driver của các vòng mà không chờ route + LVS
 asic_gls     (khối sim) Verilator chạy asic/gls/tb_gls_<dut>.v trên 6_final.v + model cell; gate: RESULT: PASS
 """
 from __future__ import annotations
@@ -99,6 +101,42 @@ def asic_stage(run_dir: str, cfg: dict, stage: str, timeout_s: int = 3600) -> di
             res["log_tail"] = "chuẩn bị GLS (Yosys) lỗi:\n" + g["log_tail"]
     profile_info(step=f"asic_{stage}", ok=res["ok"], seconds=sec)
     return res
+
+
+@ChiaFunction(resources={"asic": 1})
+@timed
+def asic_quick(run_dir: str, cfg: dict, timeout_s: int = 3600) -> dict:
+    """Đo ASIC nhanh cho bước integrate (17/12/2026): make synth, floorplan, place rồi quick.tcl trên 3_place.odb.
+    Trả qa_area_um2 (instance, gồm macro), qa_power_w (vector-less, RC ước lượng sau place), qa_setup_ws_ns, qa_instances.
+    Gate: các bước make xong và đọc được diện tích, công suất. Setup slack sau place chưa có cây clock: chỉ ghi lại."""
+    P = paths(run_dir, cfg)
+    res = {"rc": 0, "seconds": 0.0, "ok": False, "log_tail": ""}
+    for st in ("synth", "floorplan", "place"):
+        rc, sec, tail = _make(P, st, timeout_s, st)
+        res["seconds"] += sec
+        if rc != 0:
+            res.update(rc=rc, stage=st, log_tail=tail)
+            profile_info(step="asic_quick", ok=False, seconds=res["seconds"])
+            return res
+    tcl = os.path.join(P["asic"], "quick.tcl")
+    shutil.copyfile(Path(__file__).parent / "kit" / "asic" / "quick.tcl", tcl)   # bản của flow, không lấy từ cây vòng
+    rc, sec, tail = _make(P, "run", timeout_s, "quick", [f"RUN_SCRIPT={tcl}", "RUN_LOG_NAME_STEM=quick"])
+    res["seconds"] += sec
+    text = read(os.path.join(P["asic"], "make", "quick.log"))
+    m = re.search(r"^QUICK parasitics=(\S+) instances=(\S+) setup_ws=(\S+)", text, re.M)
+    f = lambda x: None if x in (None, "NA") else float(x)
+    res.update(rc=rc, stage="quick", qa_parasitics=m.group(1) if m else None,
+               qa_instances=_int_or_none(m.group(2)) if m else None, qa_setup_ws_ns=f(m.group(3)) if m else None,
+               qa_area_um2=num(r"^Design area\s+([\d.]+)\s+u\^2", text),
+               qa_power_w=num(r"^Total\s+\S+\s+\S+\s+\S+\s+([\d.eE+-]+)", text))
+    res["ok"] = rc == 0 and res["qa_area_um2"] is not None and res["qa_power_w"] is not None
+    res["log_tail"] = "" if res["ok"] else (tail if rc else "quick.tcl: không đọc được diện tích/công suất\n" + text)[-2000:]
+    profile_info(step="asic_quick", ok=res["ok"], seconds=res["seconds"])
+    return res
+
+
+def _int_or_none(x):
+    return int(x) if x and x.isdigit() else None
 
 
 def _metrics(P: dict, cfg: dict) -> dict:

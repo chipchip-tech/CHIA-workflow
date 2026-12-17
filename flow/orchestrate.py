@@ -23,7 +23,7 @@ BLOCK = {"gen_soc": "litex", "sim_build": "sim", "sim_run": "verilator", "fpga_s
 LABEL = {"gen_soc": "SoC + BIOS", "sim_build": "lint + build", "sim_run": "run testbench", "fpga_sim": "xsim (early check)",
          "fpga": "Vivado impl · power · GLS", "board": "board bitstream · GLS", "asic_synth": "synth", "asic_floorplan": "floorplan",
          "asic_place": "place", "asic_cts": "CTS", "asic_route": "route", "asic_finish": "finish (GDS)",
-         "asic_drc": "DRC (KLayout)", "asic_lvs": "LVS (KLayout)", "asic_gls": "gate-level sim", "agent": "Claude"}
+         "asic_quick": "quick ASIC (synth → place)", "asic_drc": "DRC (KLayout)", "asic_lvs": "LVS (KLayout)", "asic_gls": "gate-level sim", "agent": "Claude"}
 
 
 def block_of(name: str) -> str:

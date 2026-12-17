@@ -46,7 +46,8 @@ def tool_of(step: str, cfg: dict) -> str:
         return "Verilator · " + ("Chipyard SoC" if s.get("kind") == "chipyard" else "self-checking testbench")
     if step == "integrate":
         it = (cfg.get("agent") or {}).get("integrate") or {}
-        return f"wrapper soc/{it.get('ext', '?')} + firmware · gen → Verilator → Vivado"
+        q = it.get("asic_quick", True) and "asic" in (cfg.get("steps") or [])
+        return f"wrapper soc/{it.get('ext', '?')} + firmware · gen → Verilator → Vivado" + (" → ORFS place" if q else "")
     if step == "fpga":
         f = cfg.get("fpga", {})
         where = f.get("board") or f.get("part", "")
@@ -113,6 +114,9 @@ def rows(step: str, cfg: dict) -> list:
                  ("Power (mW)", "power_total_w", 1000, -1, False)],
         "integrate": [("IP line coverage", "ip_line_s", 1, 0, False)],
     }[step] + (rows("fpga", cfg) if step == "integrate" else []) \
+        + ([("ASIC area after place (µm²)", "qa_area_um2", 1, -1, False),
+            ("ASIC power after place (mW)", "qa_power_w", 1000, -1, False),
+            ("ASIC setup WS after place (ns)", "qa_setup_ws_ns", 1, +1, False)] if step == "integrate" else []) \
         + ([(m.get("label") or m["key"], f"x_{m['key']}", 1, int(m.get("better", 0)), False)
             for m in (cfg.get("sim") or {}).get("metrics") or []] if step in ("sim", "integrate") else [])
 
@@ -408,7 +412,7 @@ def step_card(step: str, cfg: dict, state: str, gs: list, blocks: list[str], hea
             + (f'<div class="headline">{e(headline)}</div>' if headline else "") + "</div>")
 
 
-STEP_BLOCKS = {"gen": ["litex"], "integrate": ["litex", "sim", "verilator", "vivado"], "sim": ["sim", "verilator"],
+STEP_BLOCKS = {"gen": ["litex"], "integrate": ["litex", "sim", "verilator", "vivado", "asic"], "sim": ["sim", "verilator"],
                "fpga": ["vivado"], "asic": ["asic", "sim"]}
 
 

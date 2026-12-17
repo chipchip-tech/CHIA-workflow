@@ -66,6 +66,7 @@ from flow import generate as GN
 from flow.orchestrate import Runner, asic_merged, first_failed, run_asic, run_fpga, run_gen, run_sim
 from flow.project import DEFAULTS, Project
 from flow.tasks_fpga import sources
+from flow import tasks_asic as TA
 
 # Không chép sang vòng mới (kết quả build), và là thứ được dọn ở vòng bị loại.
 BUILD_NAMES = {"build", "out", "reports", "orfs", "make", "xsim.dir", ".Xil", "agent", "xsim_pw", "xsim_gls",
@@ -651,6 +652,7 @@ def judge(step: str, best: dict, new: dict, tradeoff: dict | None = None,
           priority: list[str] | None = None) -> tuple[bool, str]:
     """So bản mới với bản tốt nhất (đã qua gate). Công cụ tất định, nên ngưỡng chỉ bỏ qua sai khác làm tròn.
     priority (agent.priority): None = luật cũ; danh sách con của timing/area/power = chỉ chấm các nhóm đó."""
+    asic_q = step == "integrate"
     if step == "integrate":
         step = "fpga"
     if step == "sim":
@@ -670,6 +672,12 @@ def judge(step: str, best: dict, new: dict, tradeoff: dict | None = None,
         if priority:                                     # LUT+FF là chỉ số chính khi ưu tiên area: không còn biên 3 %
             group = {"WNS": "timing", "dynamic power": "power", "LUT+FF": "area"}
             crit = [(n, k, sg, ("pct", 0.0) if n == "LUT+FF" else t) for n, k, sg, t in crit if group[n] in priority]
+        if asic_q and best.get("qa_area_um2") is not None and new.get("qa_area_um2") is not None:
+            # Đo ASIC nhanh sau place (17/12/2026): wrapper nhỏ trên FPGA có thể lớn hơn trên ASIC (ascon-soc lần 4).
+            # Ngưỡng 0,1 % chỉ bỏ qua dao động nhỏ của place.
+            qa = [("ASIC area (placed)", "qa_area_um2", -1, ("rel", 0.001), "area"),
+                  ("ASIC power (placed)", "qa_power_w", -1, ("rel", 0.001), "power")]
+            crit += [(n, k, sg, t) for n, k, sg, t, g in qa if not priority or g in priority]
     else:
         crit = [("cell area", "area_um2", -1, 0.01), ("die area", "die_area_um2", -1, 0.01),
                 ("power", "power_total_w", -1, 0.01)]
@@ -692,6 +700,14 @@ def judge(step: str, best: dict, new: dict, tradeoff: dict | None = None,
         delta = (b - a) * sign                                   # > 0: tốt hơn
         base = period if key == "wns_ns" else abs(a)             # WNS: % theo chu kỳ clock
         pct[name] = 100 * delta / base if base else 0.0
+        if isinstance(tol, tuple) and tol[0] == "rel":           # ("rel", x): ngưỡng theo tỉ lệ của bản tốt nhất
+            thr = tol[1] * abs(a)
+            if delta < -thr:
+                worse.append(name)
+            elif delta > thr:
+                better.append(name)
+            notes.append(f"{name} {a:g} → {b:g}")
+            continue
         if isinstance(tol, tuple):                               # ("pct", x): được kém x, tốt hơn khi vượt 0,5
             if delta < -max(0.5, tol[1] * abs(a)):
                 worse.append(name)
@@ -845,9 +861,9 @@ required line ({result_rule}); the IP RTL is really exercised (line coverage of 
 implementation of the IP's function fails); {perf_gate}then Vivado out of context at {mhz} MHz signs off (WNS >= 0,
 WHS >= 0, no critical methodology warning), SAIF power is measured with YOUR firmware as the workload, and the
 gate-level simulation of the routed netlist passes. soc/power_fw is replaced by a copy of your {fw}/ before measuring,
-so the old copy there does not constrain your register interface (do not edit it; edits are reverted).
+so the old copy there does not constrain your register interface (do not edit it; edits are reverted).{asic_quick_gate}
 Judge: while the current best has no IP, the first round that passes the gate is accepted. Afterwards a round must be
-better on the FPGA metrics of the project priority ({judged}), with the trade-off rule below.
+better on the FPGA metrics of the project priority ({judged}){asic_quick_judge}, with the trade-off rule below.
 Limits: the firmware with .bss and stack must fit the {sram_kib} KiB SRAM and print "{done}" within {cycle_limit}
 cycles (gate-level simulation runs a few thousand cycles per second: no bus-timeout waits or long delay loops). CPU:
 {cpu} ({cpu_variant}); the compiler flags already match it. LiteX and GCC are NOT installed here either: write
@@ -952,6 +968,14 @@ def build_prompt(step: str, prj: Project, params: dict) -> str:
                         "judged": ", ".join(c["agent"].get("priority") or ["timing", "area", "power"]),
                         "perf_gate": (f"the firmware metric {pf['metric']} stays within {pf['max_ratio']:g} x its "
                                       "reference; " if pf else "")})
+            q = it.get("asic_quick", True) and "asic" in prj.steps
+            fmt["asic_quick_gate"] = (
+                f"\nThen a quick ASIC run (Yosys synthesis, floorplan and placement on {c['asic']['platform']}, no clock "
+                "tree or routing) must finish; it reports the placed instance area (macros included) and the vector-less "
+                "power estimated after placement. FPGA and ASIC can disagree: fewer LUTs do not guarantee a smaller or "
+                "lower-power ASIC." if q else "")
+            fmt["asic_quick_judge"] = (" and on the quick ASIC numbers of the same groups (placed area for area, placed "
+                                       "power for power; 0.1 % threshold)" if q else "")
             fmt["cycle_limit"] = soc["max_cycles"]      # firmware có IP dài hơn baseline: chỉ giới hạn soc.max_cycles
             fmt["result_rule"] = "every line matching " + ", ".join(
                 f"/{p}/" for p in list(sim.get("pass_patterns") or []) + it["pass_patterns"]) + " must appear"
@@ -1078,6 +1102,15 @@ def slim(d: Path, prj: Project, keep_outputs: bool) -> None:
                 pass
 
 
+def asic_quick(R: Runner, cand: Path, cfg: dict, round_: str) -> dict:
+    """Đo ASIC nhanh (synth → place + quick.tcl) trên cây vòng. Trả kết quả task; số liệu ở các khoá qa_*."""
+    return R.run("asic_quick", TA.asic_quick.chia_remote(str(cand), cfg, int(cfg["asic"].get("stage_timeout_s", 3600))),
+                 round_)
+
+
+QA_KEYS = ("qa_area_um2", "qa_power_w", "qa_setup_ws_ns", "qa_instances")
+
+
 def latest_baseline(prj: Project, work: Path) -> Path | None:
     for d in sorted(prj.run_root(work).glob("baseline-*"), reverse=True):
         try:
@@ -1112,7 +1145,9 @@ ROWS = {
              ("STA hold WS min (ns)", "sta_hold_ws_min_ns"),
              ("STA setup WS report-only (ns)", "sta_setup_ws_report_min_ns"), ("GLS", "gls_result")],
 }
-ROWS["integrate"] = [("IP attached", "ip"), ("IP line coverage", "ip_line")] + ROWS["fpga"]
+ROWS["integrate"] = [("IP attached", "ip"), ("IP line coverage", "ip_line")] + ROWS["fpga"] + [
+    ("ASIC area after place (um2)", "qa_area_um2"), ("ASIC power after place (W)", "qa_power_w"),
+    ("ASIC setup WS after place (ns)", "qa_setup_ws_ns")]
 
 
 def compare_md(report: dict) -> str:
@@ -1174,6 +1209,8 @@ def main() -> None:
     if base_rep.get("cfg") is None:
         raise SystemExit(f"LỖI: {base_dir} là baseline của bản flow cũ (trước flow/): chạy lại baseline")
     integ = cfg["agent"]["integrate"] if soc else None
+    # Đo ASIC nhanh trong bước integrate (17/12/2026): synth → place + quick.tcl, khi project có bước asic.
+    quick = bool(integ) and integ.get("asic_quick", True) and "asic" in prj.steps
     default = (["integrate"] if integ else []) + [x for x in prj.steps if x != "gen"]
     steps = [s.strip() for s in (args.steps or ",".join(default)).split(",") if s.strip()]
     if any(s not in ("sim", "fpga", "asic", "integrate") or (s != "integrate" and s not in prj.steps) for s in steps):
@@ -1218,7 +1255,8 @@ def main() -> None:
 
     ray.init(address="auto", ignore_reinit_error=True)
     check_cluster([x for x in steps if x != "integrate"] + (["gen"] if soc else [])
-                  + (["sim", "fpga"] if "integrate" in steps else []), [("claude_creds", "claude")])
+                  + (["sim", "fpga"] if "integrate" in steps else [])
+                  + (["asic"] if quick and "integrate" in steps else []), [("claude_creds", "claude")])
     start_collector(log_dir=str(run_dir / "profile"))
 
     base_m = base_metrics(base_rep)
@@ -1293,6 +1331,34 @@ def main() -> None:
             report["result"][step] = {"baseline": base_m[step], "best": best_m, "best_dir": str(step_best_dir)}
             slim(cand, prj, keep_outputs=True)
             write()
+        if step == "integrate" and quick and best_m.get("ip"):
+            # Bản tốt nhất đã có IP (lần 4): đo ASIC nhanh của nó làm mốc cho các vòng integrate (baseline chỉ có số sau
+            # finish, không so được với số sau place).
+            name = "integrate-r0"
+            cand = run_dir / name
+            scope.copy_tree(step_best_src, cand)
+            rnd = {"step": step, "round": name, "dir": str(cand), "state": "measure", "accepted": False,
+                   "reference": True, "changed": []}
+            report["rounds"].append(rnd)
+            print(f"{tag} {name}: đo ASIC nhanh (sau place) của bản tốt nhất làm mốc ...", flush=True)
+            q = asic_quick(R, cand, step_cfg, name)
+            rnd.update(measure={"ok": q.get("ok"), "failed_at": None if q.get("ok") else "asic_quick",
+                                "metrics": {k: q.get(k) for k in QA_KEYS}, "sub": {"asic_quick": q}}, state="done")
+            if not q.get("ok"):
+                rnd["verdict"] = "reference: gate failed at asic_quick"
+                rnd["gate_fail_tail"] = (q.get("log_tail") or "")[-1500:]
+                report["stopped"] = f"{name}: {rnd['verdict']}"
+                print(f"{tag} {name}: DỪNG ({rnd['verdict']})", flush=True)
+                write()
+                break
+            best_m.update({k: q.get(k) for k in QA_KEYS})
+            if step_best_dir == base_dir:              # mốc là chính cây baseline: cột Baseline cũng có số sau place
+                base_m[step].update({k: q.get(k) for k in QA_KEYS})
+            rnd["verdict"] = ("reference: ASIC area and power after place of the best version; later rounds are judged "
+                              "on them too")
+            report["result"][step] = {"baseline": base_m[step], "best": best_m, "best_dir": str(step_best_dir)}
+            slim(cand, prj, keep_outputs=False)
+            write()
         for k in range(1, args.rounds + 1):
             name = f"{step}-r{k}"
             cand = run_dir / name
@@ -1358,6 +1424,12 @@ def main() -> None:
             if why_perf:
                 m["ok"], m["failed_at"] = False, "sim_run"
                 run["log_tail"] = why_perf + "\n" + run.get("log_tail", "")
+            if step == "integrate" and quick and m["ok"]:
+                q = asic_quick(R, cand, {**step_cfg, "rtl": m["rtl"], "include_dirs": m["include_dirs"]}, name)
+                m["sub"]["asic_quick"] = {kk: vv for kk, vv in q.items() if kk != "metrics_json"}
+                m["metrics"].update({kk: q.get(kk) for kk in QA_KEYS})
+                if not q.get("ok"):
+                    m["ok"], m["failed_at"] = False, "asic_quick"
             lim = fw_cycle_limit(prj.cfg, params) if step == "sim" else None
             cyc = _int(m["sub"].get("sim_run", {}).get("cycles"))
             if m["ok"] and lim and cyc and cyc > lim:      # firmware dài: GLS FPGA/ASIC chậm theo
