@@ -63,6 +63,11 @@ def check(cfg: dict, board: str, prj_dir: Path) -> None:
     if soc.get("framework") != "litex" or soc.get("boot") not in ("spiflash", "sdcard"):
         err.append("lệnh board cần SoC LiteX boot từ SPI flash hoặc thẻ SD (soc.framework: litex, "
                    "soc.boot: spiflash | sdcard)")
+    from flow.project import BLOCK_PINS
+    pins = [x.get("name") or x["type"] for x in soc.get("blocks") or [] if x.get("type") in BLOCK_PINS]
+    if pins:
+        err.append(f"lệnh board chưa hỗ trợ khối có chân của soc.blocks ({', '.join(pins)}): vỏ fpga_top của kit chưa "
+                   "gán chân cho chúng")
     if abs(float(cfg["clocks"][0]["period_ns"]) - b["clk_ns"]) > 1e-6:
         err.append(f"clock của SoC phải là {b['clk_ns']} ns (vỏ {board} nối thẳng clock của board, không MMCM)")
     if cfg["fpga"]["part"] != b["part"]:

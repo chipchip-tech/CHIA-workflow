@@ -7,6 +7,10 @@
 #include <stdint.h>
 #include <generated/csr.h>
 #include <generated/soc.h>
+#if __has_include(<generated/chia_blocks.h>)
+#include <generated/chia_blocks.h>     // soc.blocks: hàm kiểm từng khối thêm (litex_blocks.py sinh)
+#define CHIA_HAS_BLOCKS 1
+#endif
 
 
 static void putch(char c)
@@ -157,6 +161,9 @@ int main(void)
     report("sram", sram_test(&info), info);
     report("timer", timer_test(&info), info);
     report("uart_rx", uart_rx_test(&info), info);
+#ifdef CHIA_HAS_BLOCKS
+    chia_blocks_check(report);
+#endif
     puts_("CHIA FW DONE\n");
     for (;;)
         ;

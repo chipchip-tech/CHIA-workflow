@@ -186,6 +186,138 @@ SD_MODEL = """
 """
 
 
+# ---- soc.blocks (18/12/2026): model của các khối có chân (kit soc/litex_blocks.py). @N@ thay bằng tên khối. ----
+BLK_GPIO = """
+    // soc.blocks gpio @N@: nối <n>_o -> <n>_i (firmware ghi mẫu rồi đọc lại).
+    wire [@W@-1:0] @N@_o;
+    wire [@W@-1:0] @N@_i = @N@_o;
+"""
+BLK_UART = """
+    // soc.blocks uart @N@: nối <n>_tx -> <n>_rx (firmware gửi 2 byte rồi đọc lại).
+    wire @N@_tx;
+    wire @N@_rx = @N@_tx;
+"""
+BLK_SPI = """
+    // soc.blocks spi @N@: slave SPI mode 0 (lấy mẫu MOSI cạnh lên SCK, đổi MISO cạnh xuống). Lần truyền đầu trả @FIRST@,
+    // mỗi byte sau trả đảo bit của byte nhận ngay trước.
+    wire @N@_clk, @N@_cs_n, @N@_mosi;
+    reg  @N@_miso = 1'b1;
+    reg [7:0] @N@_tx = 8'h@FIRSTHEX@, @N@_rx = 8'h00;
+    integer @N@_n = 0;
+    always @(negedge @N@_cs_n) begin @N@_n = 0; @N@_miso = @N@_tx[7]; end
+    always @(posedge @N@_clk) if (@N@_cs_n === 1'b0) begin
+        @N@_rx = {@N@_rx[6:0], @N@_mosi};
+        @N@_n = @N@_n + 1;
+        if (@N@_n == 8) begin @N@_tx = ~@N@_rx; @N@_n = 0; end
+    end
+    always @(negedge @N@_clk) if (@N@_cs_n === 1'b0) @N@_miso = @N@_tx[7 - @N@_n];
+"""
+BLK_I2C = """
+    // soc.blocks i2c @N@: SDA kéo lên, nối AND giữa master (<n>_sda_o, 0 = kéo thấp) và model; SCL chỉ master lái.
+    // Model EEPROM 256 byte ở địa chỉ 7 bit @ADDR@: ghi <địa chỉ ô><dữ liệu...>, đọc tiếp từ con trỏ (cả sau Sr).
+    wire @N@_scl, @N@_sda_o;
+    reg  @N@_slv = 1'b1;
+    wire @N@_sda = @N@_sda_o & @N@_slv;
+    wire @N@_sda_i = @N@_sda;
+    reg [7:0] @N@_mem [0:255];
+    reg [7:0] @N@_sh = 8'h00, @N@_ptr = 8'h00, @N@_rd = 8'h00;
+    reg [2:0] @N@_st = 3'd0;      // 0 rảnh, 1 địa chỉ, 2 ô nhớ, 3 ghi, 4 đọc, 5 chờ STOP
+    reg @N@_rw = 1'b0, @N@_mack = 1'b0;
+    integer @N@_c = 0;
+    always @(negedge @N@_sda) if (@N@_scl === 1'b1) begin @N@_st = 3'd1; @N@_c = 0; @N@_slv = 1'b1; end   // START, Sr
+    always @(posedge @N@_sda) if (@N@_scl === 1'b1) begin @N@_st = 3'd0; @N@_c = 0; @N@_slv = 1'b1; end   // STOP
+    always @(posedge @N@_scl) if (@N@_st != 3'd0 && @N@_st != 3'd5) begin
+        @N@_c = @N@_c + 1;
+        if (@N@_st != 3'd4 && @N@_c <= 8) @N@_sh = {@N@_sh[6:0], @N@_sda};
+        if (@N@_st == 3'd4 && @N@_c == 9) @N@_mack = (@N@_sda === 1'b0);
+    end
+    always @(negedge @N@_scl) if (@N@_st != 3'd0 && @N@_st != 3'd5) begin
+        if (@N@_st != 3'd4 && @N@_c == 8) begin               // 8 bit đã nhận: ACK hoặc NACK ở xung thứ 9
+            if (@N@_st == 3'd1) begin
+                @N@_rw = @N@_sh[0];
+                @N@_slv = (@N@_sh[7:1] == 7'h@ADDRHEX@) ? 1'b0 : 1'b1;
+            end else begin
+                if (@N@_st == 3'd2) @N@_ptr = @N@_sh;
+                else begin @N@_mem[@N@_ptr] = @N@_sh; @N@_ptr = @N@_ptr + 8'd1; end
+                @N@_slv = 1'b0;
+            end
+        end else if (@N@_c == 9) begin                        // hết xung ACK: chuyển trạng thái
+            @N@_c = 0;
+            @N@_slv = 1'b1;
+            if (@N@_st == 3'd1) @N@_st = (@N@_sh[7:1] != 7'h@ADDRHEX@) ? 3'd5 : (@N@_rw ? 3'd4 : 3'd2);
+            else if (@N@_st == 3'd2) @N@_st = 3'd3;
+            else if (@N@_st == 3'd4 && !@N@_mack) @N@_st = 3'd5;
+            if (@N@_st == 3'd4) begin
+                @N@_rd = @N@_mem[@N@_ptr];
+                @N@_ptr = @N@_ptr + 8'd1;
+                @N@_slv = @N@_rd[7];
+            end
+        end else if (@N@_st == 3'd4) begin
+            @N@_slv = (@N@_c <= 7) ? @N@_rd[7 - @N@_c] : 1'b1;   // c = 8: thả SDA cho master ACK
+        end
+    end
+"""
+BLK_PWM = """
+    // soc.blocks pwm @N@: từ cạnh lên đầu tiên đếm @WIN@ chu kỳ clock, đếm số chu kỳ mức cao; firmware đặt
+    // @WIDTH@/@PERIOD@ nên phải được @HIGH@ (sai lệch tối đa 2). Kết quả in khi thấy soc.done.
+    wire @N@;
+    reg @N@_d = 1'b0, @N@_on = 1'b0;
+    integer @N@_cyc = 0, @N@_high = 0;
+    always @(posedge clk) begin
+        @N@_d <= @N@;
+        if (!rst && !@N@_on && @N@ === 1'b1 && @N@_d === 1'b0) @N@_on <= 1'b1;
+        if (@N@_on && @N@_cyc < @WIN@) begin
+            @N@_cyc <= @N@_cyc + 1;
+            if (@N@ === 1'b1) @N@_high <= @N@_high + 1;
+        end
+    end
+"""
+BLK_PWM_DONE = """                        if (@N@_cyc < @WIN@ || @N@_high < @HIGH@ - 2 || @N@_high > @HIGH@ + 2) begin
+                            $display("");
+                            $display("RESULT: FAIL @N@ duty %0d/%0d (cần @HIGH@/@WIN@)", @N@_high, @N@_cyc);
+                            blk_fail = 1'b1;
+                        end else begin
+                            $display("");
+                            $display("TB: @N@ duty %0d/%0d ok", @N@_high, @N@_cyc);
+                        end
+"""
+
+
+def _blocks_tb(cfg: dict) -> tuple[str, str, str]:
+    """(khai báo + model, cổng nối vào DUT, kiểm khi thấy soc.done) cho các khối soc.blocks có chân."""
+    from flow.project import _BLK
+    models, ports, done = [], [], []
+    for b in _BLK.norm((cfg.get("soc") or {}).get("blocks")):
+        t, n = b["type"], b["name"]
+        r = lambda text, **kw: _sub(text, N=n, **kw)
+        if t == "gpio":
+            models.append(r(BLK_GPIO, W=str(int(b["width"]))))
+            ports += [f".{n}_o({n}_o)", f".{n}_i({n}_i)"]
+        elif t == "uart":
+            models.append(r(BLK_UART))
+            ports += [f".{n}_tx({n}_tx)", f".{n}_rx({n}_rx)"]
+        elif t == "spi":
+            models.append(r(BLK_SPI, FIRST=f"0x{_BLK.SPI_FIRST:02x}", FIRSTHEX=f"{_BLK.SPI_FIRST:02x}"))
+            ports += [f".{n}_{x}({n}_{x})" for x in ("clk", "cs_n", "mosi", "miso")]
+        elif t == "i2c":
+            models.append(r(BLK_I2C, ADDR=f"0x{_BLK.I2C_ADDR:02x}", ADDRHEX=f"{_BLK.I2C_ADDR:02x}"))
+            ports += [f".{n}_scl({n}_scl)", f".{n}_sda_o({n}_sda_o)", f".{n}_sda_i({n}_sda_i)"]
+        elif t == "pwm":
+            win = 10 * _BLK.PWM_PERIOD
+            kw = dict(WIN=str(win), WIDTH=str(_BLK.PWM_WIDTH), PERIOD=str(_BLK.PWM_PERIOD),
+                      HIGH=str(10 * _BLK.PWM_WIDTH))
+            models.append(r(BLK_PWM, **kw))
+            ports.append(f".{n}({n})")
+            done.append(r(BLK_PWM_DONE, **kw))
+    return "".join(models), "".join(", " + x for x in ports), "".join(done)
+
+
+def _sub(text: str, **kw) -> str:
+    for k, v in kw.items():
+        text = text.replace(f"@{k}@", v)
+    return text
+
+
 def soc_tb(cfg: dict, board: bool = False) -> str:
     """Testbench cho SoC có cổng clk, rst, serial_tx, serial_rx (litex_gen.py của kit): giải mã UART 8N1 trên serial_tx.
     board=True: module tb_board, DUT là vỏ board fpga_top (kit soc/board/arty_a7_100t: nút reset mức thấp, SCK lấy ở
@@ -200,6 +332,7 @@ def soc_tb(cfg: dict, board: bool = False) -> str:
     spi_ports = (", .spiflash_clk(sck), .spiflash_cs_n(cs_n), .spiflash_mosi(mosi), .spiflash_miso(miso)" if spi else
                  ", .spisdcard_clk(sck), .spisdcard_cs_n(cs_n), .spisdcard_mosi(mosi), .spisdcard_miso(miso)" if sd else "")
     tb_top = "tb_board" if board else cfg["sim"]["tb_top"]
+    blk_models, blk_ports, blk_done = ("", "", "") if board else _blocks_tb(cfg)
     if board and sd:
         dut_inst = ("fpga_top dut (.CLK100MHZ(clk), .ck_rst(~rst), .uart_txd_in(rx), .uart_rxd_out(tx), .sd_cs_n(cs_n), "
                     ".sd_mosi(mosi), .sd_miso(miso), .sd_sck(sck), .led());")
@@ -210,7 +343,7 @@ def soc_tb(cfg: dict, board: bool = False) -> str:
                     "    assign sck = `TB_CCLK;")
     else:
         dut_inst = (f"{cfg['dut']} {cfg['sim']['dut_instance']} (.{clk['port']}(clk), .rst(rst), .serial_rx(rx), "
-                    f".serial_tx(tx){spi_ports});")
+                    f".serial_tx(tx){spi_ports}{blk_ports});")
     ignore = IGN_BOARD if board else IGN_SIM
     spi_model = f"""
     // Model SPI flash (soc.boot = spiflash): chế độ SPI 0, lệnh READ 0x03 và FAST READ 0x0B (8 chu kỳ dummy), địa chỉ
@@ -266,6 +399,7 @@ module {tb_top};
     reg [8*{n}-1:0] last = 0;
     reg [7:0] ch;
     reg esc = 1'b0;
+    reg blk_fail = 1'b0;     // soc.blocks: testbench tự kiểm (PWM) hỏng thì không in PASS
     integer cyc = 0, nchar = 0, max_cycles = {int(soc['max_cycles'])}, i;
     always @(posedge clk) cyc <= cyc + 1;
 
@@ -302,7 +436,7 @@ module {tb_top};
         end
         rx_go = 1'b0;
     end
-{spi_model}
+{spi_model}{blk_models}
     // DUT đặt sau mọi khai báo tín hiệu nó nối tới (xvlog -sv không cho dùng tên trước khi khai báo).
     {dut_inst}
 
@@ -336,8 +470,10 @@ module {tb_top};
                     if (last_p == RX_PROMPT) rx_go = 1'b1;
                     last = {"ch" if n == 1 else f"{{last[8*{n}-9:0], ch}}"};
                     if (last == DONE) begin
-                        $display("");
-                        $display("RESULT: PASS chars=%0d cycles=%0d", nchar, cyc);
+{blk_done}                        if (!blk_fail) begin   // $finish của Verilator không dừng ngay: chỉ in một kết quả
+                            $display("");
+                            $display("RESULT: PASS chars=%0d cycles=%0d", nchar, cyc);
+                        end
                         $finish;
                     end
                 end
@@ -398,7 +534,23 @@ set_output_delay [expr $clk_period * $clk_io_pct] -clock $clk_name [all_outputs]
 # tạo SCK bằng flop chạy clock sys và lấy mẫu MISO bằng clock sys, nên ràng buộc theo clock sys là đúng mô hình.
 set_false_path -from [get_ports -quiet {rst serial_rx}]
 set_false_path -to   [get_ports -quiet {serial_tx}]
-""" if (cfg.get("soc") or {}).get("framework") == "litex" else "")
+""" + _blocks_sdc(cfg) if (cfg.get("soc") or {}).get("framework") == "litex" else "")
+
+
+def _blocks_sdc(cfg: dict) -> str:
+    """soc.blocks: chân bất đồng bộ với clock (GPIO, UART phụ, I2C; vào có bộ đồng bộ 2 flop) không kiểm timing. SPI giữ
+    độ trễ I/O như SPI flash (SCK do flop clock sys tạo, MISO lấy mẫu bằng clock sys)."""
+    from flow.project import _BLK
+    ins, outs = [], []
+    for b in _BLK.norm(cfg["soc"].get("blocks")):
+        n = b["name"]
+        ins += {"gpio": [f"{n}_i*"], "uart": [f"{n}_rx"], "i2c": [f"{n}_sda_i"]}.get(b["type"], [])
+        outs += {"gpio": [f"{n}_o*"], "uart": [f"{n}_tx"], "i2c": [f"{n}_scl", f"{n}_sda_o"], "pwm": [n]}.get(b["type"], [])
+    if not ins and not outs:
+        return ""
+    return ("# soc.blocks: chân GPIO/UART phụ/I2C/PWM bất đồng bộ với clock (vào qua bộ đồng bộ 2 flop), không kiểm timing.\n"
+            + (f"set_false_path -from [get_ports -quiet {{{' '.join(ins)}}}]\n" if ins else "")
+            + (f"set_false_path -to   [get_ports -quiet {{{' '.join(outs)}}}]\n" if outs else ""))
 
 
 def fpga_ooc(cfg: dict) -> dict[str, str]:

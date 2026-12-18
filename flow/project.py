@@ -24,9 +24,27 @@ DECL = "project.yaml"
 KIT = Path(__file__).resolve().parent / "kit"
 STEPS = ("gen", "sim", "fpga", "asic")
 SOC_FRAMEWORKS = ("litex", "chipyard")
+
+
+def _load_blocks_kit():
+    """Bảng loại khối của kit soc/litex_blocks.py (file chỉ import LiteX bên trong hàm, đọc được không cần LiteX)."""
+    spec = importlib.util.spec_from_file_location("chia_litex_blocks", KIT / "soc" / "litex_blocks.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_BLK = _load_blocks_kit()
+BLOCK_TYPES, blocks_norm = _BLK.TYPES, _BLK.norm
+BLOCK_FW_TESTS = ("gpio", "spi", "i2c", "timer", "uart")     # khối firmware tự kiểm và in "<name> test: ok"
+BLOCK_PINS = ("gpio", "spi", "i2c", "pwm", "uart")           # khối có chân ra top (lệnh board chưa hỗ trợ)
+# Tên đã dùng trong SoC LiteX của kit (CSR, vùng nhớ, cổng): khối thêm không được đặt trùng.
+BLOCK_RESERVED = {"cpu", "ctrl", "identifier", "uart", "uart_phy", "timer0", "rom", "sram", "main_ram", "spiflash",
+                  "spisdcard", "crg", "bus", "csr", "irq", "serial", "clk", "rst", "sdram", "leds"}
+
 # Khoá soc agent không được đổi: testbench UART và firmware phụ thuộc vào chúng.
 SOC_FIXED_KEYS = ("framework", "firmware", "done", "max_cycles", "uart_baud", "boot", "spiflash_mhz", "flash_offset",
-                  "sdcard_mhz", "sd_sector", "ext")
+                  "sdcard_mhz", "sd_sector", "ext", "blocks")
 # soc.boot có bộ nhớ ngoài chứa firmware (boot ROM của kit chép vào SRAM): hậu tố ảnh rtl/<dut><hậu tố>.init.
 EXT_BOOT = {"spiflash": "_flash", "sdcard": "_sdcard"}
 # agent.priority: các nhóm chỉ số judge FPGA/ASIC chấm.
@@ -73,6 +91,10 @@ DEFAULTS = {
         "ext": None,                    # file Python trong soc/ (ví dụ "ascon_ext.py") có hàm extend(soc): gắn thêm khối
                                         # (IP RTL qua platform.add_source, wrapper CSR) vào SoC LiteX trước khi build.
                                         # Header .svh/.vh thêm bằng add_source cũng được chép sang rtl/ và vào include path
+        "blocks": [],                   # (18/12/2026) khối thêm: [{type: gpio|spi|i2c|pwm|timer|uart|ext, name, ...}];
+                                        # kit soc/litex_blocks.py (bảng loại, cổng, model testbench). Mỗi khối có kiểm
+                                        # thì flow thêm "^<name> test: ok" vào sim.pass_patterns; firmware gọi
+                                        # chia_blocks_check(report) (kit soc/fw/main.c đã gọi). Agent không đổi được.
     },
     "sim": {
         "kind": "verilator",            # "verilator": testbench Verilog/SV tự kiểm; "chipyard": chưa làm
@@ -193,6 +215,7 @@ KIT_FILES = {
     "asic/render_gds.py": "asic/render_gds.py",
     "asic/gls/cells_extra.v": "platforms/{platform}/cells_extra.v",
     "soc/litex_gen.py": "soc/litex_gen.py",
+    "soc/litex_blocks.py": "soc/litex_blocks.py",
     "soc/fw/main.c": "soc/fw/main.c",
     "soc/fw/Makefile": "soc/fw/Makefile",
     "soc/fw/linker.ld": "soc/fw/linker.ld",
@@ -308,6 +331,11 @@ class Project:
             if "^RESULT: FAIL" not in s["fail_patterns"]:
                 s["fail_patterns"] = list(s["fail_patterns"]) + ["^RESULT: FAIL"]
             s["plusargs"] = {"max_cycles": c["soc"]["max_cycles"], **s["plusargs"]}
+            blk = c["soc"]["blocks"] if isinstance(c["soc"]["blocks"], list) else []
+            for b in blocks_norm([x for x in blk if isinstance(x, dict) and x.get("type") in BLOCK_TYPES]):
+                # dòng kiểm của từng khối thêm (PWM: testbench tự kiểm); khai báo sai: _check_blocks báo lỗi
+                if b["type"] in BLOCK_FW_TESTS and f"^{b['name']} test: ok" not in s["pass_patterns"]:
+                    s["pass_patterns"] = list(s["pass_patterns"]) + [f"^{b['name']} test: ok"]
         if s["coverage_toggle"] is None:
             s["coverage_toggle"] = not soc
         if c["rtl"] is None:
@@ -371,6 +399,7 @@ class Project:
                 err.append(f"soc.boot phải là rom, {', '.join(EXT_BOOT)} (đang là {c['soc']['boot']!r})")
             elif c["soc"]["boot"] in EXT_BOOT and not fw:
                 err.append(f"soc.boot: {c['soc']['boot']} cần soc.firmware (BIOS LiteX không chạy từ SRAM)")
+            err += self._check_blocks(c)
             ext = c["soc"]["ext"]
             if ext is not None and (not isinstance(ext, str) or not re.fullmatch(r"[\w.-]+\.py", ext)
                                     or not (self.dir / "soc" / ext).is_file()):
@@ -390,6 +419,8 @@ class Project:
                 err.append("agent.fw_keep: danh sách tên hàm C")
         elif "gen" in c["steps"]:
             err.append("bước gen cần soc.framework (litex)")
+        if not soc and c["soc"]["blocks"]:
+            err.append("soc.blocks chỉ dành cho project SoC (soc.framework: litex)")
         if not soc and (c["agent"]["soc_knobs"] or c["agent"]["fw_keep"]):
             err.append("agent.soc_knobs / agent.fw_keep chỉ dành cho project SoC (soc.framework)")
         err += self._check_agent_ext(c)
@@ -495,6 +526,43 @@ class Project:
             shutil.copytree(dst / "soc" / fw, dst / "soc" / "power_fw", ignore=shutil.ignore_patterns(*ignore))
         from flow import generate
         generate.fill(self, dst)
+
+    def _check_blocks(self, c: dict) -> list[str]:
+        """soc.blocks: loại, khoá, tên (không trùng nhau, không trùng khối có sẵn của LiteX/flow), tham số hợp lệ."""
+        blocks, err = c["soc"]["blocks"], []
+        if not isinstance(blocks, list) or not all(isinstance(b, dict) and b.get("type") in BLOCK_TYPES for b in blocks):
+            return [f"soc.blocks: danh sách bảng có type thuộc {sorted(BLOCK_TYPES)} (đang là {blocks!r})"]
+        clk_hz = 1e9 / float(c["clocks"][0]["period_ns"])
+        names = set()
+        for b in blocks:
+            t = b["type"]
+            extra = BLOCK_TYPES[t][1]
+            bad = set(b) - {"type", "name"} - set(extra) if t != "ext" else set(b) - {"type", "file"}
+            if bad:
+                err.append(f"soc.blocks {t}: khoá lạ {sorted(bad)} (được: name, {', '.join(extra) or '-'})")
+                continue
+            b = blocks_norm([b])[0]
+            n = b["name"]
+            if t == "ext":
+                f = b.get("file")
+                if not isinstance(f, str) or not re.fullmatch(r"[\w-]+\.py", f) or not (self.dir / "soc" / f).is_file():
+                    err.append(f"soc.blocks ext: file phải là tên file .py có trong soc/ (đang là {f!r})")
+                continue
+            if not isinstance(n, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,15}", n) or n in BLOCK_RESERVED:
+                err.append(f"soc.blocks {t}: name {n!r} phải khớp [a-z][a-z0-9_]{{0,15}} và không trùng "
+                           f"{', '.join(sorted(BLOCK_RESERVED))}")
+            elif n in names:
+                err.append(f"soc.blocks: tên {n!r} trùng")
+            names.add(n)
+            num = lambda k: not isinstance(b[k], bool) and isinstance(b[k], (int, float))
+            if t == "gpio" and not (isinstance(b["width"], int) and num("width") and 1 <= b["width"] <= 32):
+                err.append(f"soc.blocks {n}: width là số nguyên 1..32 (đang là {b['width']!r})")
+            if t == "spi" and not (num("freq_mhz") and b["freq_mhz"] > 0 and 2 <= -(-clk_hz // (b["freq_mhz"] * 1e6))
+                                   <= 65535):
+                err.append(f"soc.blocks {n}: freq_mhz cần clock chính / freq_mhz trong 2..65535 (đang là {b['freq_mhz']!r})")
+            if t == "uart" and not (isinstance(b["baud"], int) and num("baud") and 0 < b["baud"] <= clk_hz / 16):
+                err.append(f"soc.blocks {n}: baud là số nguyên dương, tối đa clock chính / 16 (đang là {b['baud']!r})")
+        return err
 
     def _check_agent_ext(self, c: dict) -> list[str]:
         """agent.priority, agent.perf, agent.integrate (15/12/2026)."""

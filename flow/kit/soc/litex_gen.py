@@ -24,6 +24,8 @@ một byte hex: magic "CHIA", số byte, fw.bin) cho model flash của testbench
 định, flow chép lúc baseline): thêm ảnh rtl/<dut>_flash_power.init, SAIF của FPGA chạy ảnh này.
 Chép vào <rtl>: Verilog top (<dut>.v), Verilog của CPU (từ pythondata-cpu-* trong LITEX_DIR) và file .init của bộ nhớ,
 để các khối khác không cần LiteX. In một dòng `GEN_JSON {...}` tóm tắt kết quả.
+`blocks` (18/12/2026): ngoại vi và IP thêm theo soc.blocks (litex_blocks.py cùng thư mục): cổng top mới, khối gắn sau
+soc.ext, và generated/chia_blocks.h (hàm kiểm từng khối) ghi trước khi build firmware.
 """
 import argparse
 import json
@@ -38,6 +40,9 @@ from litex.build.generic_platform import GenericPlatform, Pins, Subsignal
 from litex.soc.integration.builder import Builder
 from litex.soc.integration.common import get_mem_data
 from litex.soc.integration.soc_core import SoCCore
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import litex_blocks  # noqa: E402  (cùng thư mục soc/ của thư mục chạy)
 
 IOS = [
     ("clk", 0, Pins(1)),
@@ -107,7 +112,9 @@ class SoC(SoCCore):
         self.chia_boot = boot = p.get("boot", "rom")
         spi = boot in ("spiflash", "sdcard")    # có bộ nhớ ngoài chứa firmware, boot ROM chép vào SRAM
         self.img_suffix = {"spiflash": "_flash", "sdcard": "_sdcard"}.get(boot, "")
-        platform = Platform(device="", io=IOS + {"spiflash": SPIFLASH_IOS, "sdcard": SPISDCARD_IOS}.get(boot, []))
+        self.chia_blocks = p.get("blocks") or []
+        platform = Platform(device="", io=IOS + {"spiflash": SPIFLASH_IOS, "sdcard": SPISDCARD_IOS}.get(boot, [])
+                            + litex_blocks.ios(self.chia_blocks))
         platform.name = p["dut"]
         self.fw_src, self.fw_out, self.fw_bytes = fw_src, out, 0
         self.boot_src, self.boot_bytes, self.rtl, self.dut = (boot_src if spi else None), 0, rtl, p["dut"]
@@ -143,6 +150,13 @@ class SoC(SoCCore):
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             mod.extend(self)
+        litex_blocks.add(self, self.chia_blocks, ".")
+
+    def _blocks_header(self):
+        inc = os.path.join(self.fw_out, "software", "include", "generated")
+        os.makedirs(inc, exist_ok=True)
+        with open(os.path.join(inc, "chia_blocks.h"), "w") as f:
+            f.write(litex_blocks.c_header(self.chia_blocks, self.sys_clk_freq))
 
     def _make(self, name, src, *args, binname=None):
         b = os.path.join(self.fw_out, name)
@@ -200,6 +214,7 @@ class SoC(SoCCore):
         boot = spiflash), nạp vào ROM hoặc ghi ảnh flash."""
         if not self.fw_src:
             return
+        self._blocks_header()
         ld = ["LDSCRIPT=linker_sram.ld"] if self.boot_src else []
         binf = self._make("fw", self.fw_src, f"FW_SRC={self.fw_src}", *ld)
         self.fw_bytes = os.path.getsize(binf)
@@ -264,7 +279,8 @@ def main() -> None:
         "rtl": files, "init": inits, "cpu": p["cpu"], "cpu_variant": soc.cpu.variant if hasattr(soc.cpu, "variant") else None,
         "clk_hz": int(p["clk_hz"]), "uart_baud": int(p["uart_baud"]), "regions": mem,
         "bios_bytes": os.path.getsize(bios) if os.path.isfile(bios) and not fw_src else 0,
-        "firmware": fw, "fw_bytes": soc.fw_bytes, "ext": soc.chia_ext, "boot": p.get("boot", "rom"), "boot_bytes": soc.boot_bytes,
+        "firmware": fw, "fw_bytes": soc.fw_bytes, "ext": soc.chia_ext,
+        "blocks": [b["name"] or b["file"] for b in litex_blocks.norm(soc.chia_blocks)], "boot": p.get("boot", "rom"), "boot_bytes": soc.boot_bytes,
         "flash_bytes": getattr(soc, "flash_bytes", 0), "flash_offset": int(p.get("flash_offset", 0)),
         "sd_sector": int(p.get("sd_sector", 64)) if p.get("boot") == "sdcard" else None,
         "sd_spi_hz": getattr(soc, "sd_spi_hz", None),
