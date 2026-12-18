@@ -207,3 +207,10 @@ Chi tiết: `flow/README.md`, mục Bước 3, phần "Gắn IP có sẵn vào S
   SAIF 26,178 → 26,018 mW, ASIC sau place 1 359 258 µm², 37,4 mW, setup 0,395 ns, `ascon cycles` 10 242 → 9 864.
   Wrapper này giống integrate-r1 của lần 4 (bản đó làm ASIC sau finish tăng 2,5 % cell): sau place chưa thấy tăng, nên
   cần một lần chạy tới finish để biết số sau place có báo trước được không.
+- 18/12/2026, cluster: `agent-20261218-152309` (`--steps integrate,asic --rounds 1`, 90 phút, `KẾT QUẢ: OK`).
+  `integrate-r1` LOẠI nhờ ASIC nhanh: wrapper 2 CSR (`bdo_ready` nối 1, plaintext ghi đè vào thanh ghi data) cho FPGA
+  LUT+FF -1,1 % nhưng ASIC sau place diện tích +2,1 % (1 359 410 → 1 388 040 µm²), công suất +1,9 % (37,6 → 38,3 mW).
+  Bước integrate không có bản mới nên không có `asic-r0`; `asic-r1` chạy trên bản baseline: `CORE_UTILIZATION` 40 → 55,
+  NHẬN theo luật đổi chác (die 3 308 360 → 2 407 000 µm², -27,2 %; cell -0,8 %; công suất 51,88 → 53,36 mW, +2,9 %;
+  buffer clock 754 → 853; setup OCV 0,867 → 1,133 ns; LVS 1 800 s). Câu hỏi số sau place có báo trước số sau finish
+  không vẫn chưa trả lời được (chưa có bản wrapper nào vừa qua integrate vừa chạy tới finish trong cùng lần).
