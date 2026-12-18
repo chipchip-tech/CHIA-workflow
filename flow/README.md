@@ -382,13 +382,16 @@ python flow/run.py <project> sweep asic --values 0.5,0.4 [--var PLACE_DENSITY] [
 python flow/run.py <project> board
 ```
 ```bash
+python flow/run.py <project> measure --from agent-<thời điểm>/<vòng>
+```
+```bash
 python flow/run.py show <run_dir>
 ```
 ```bash
 python flow/clean_runs.py [--yes] [--only <group>/<project>]
 ```
 
-`run.py` submit job từ gốc repo (`chia job submit --working-dir . -- python -m flow.<pha> --project <project>`), phục vụ
+`measure` (`flow/measure.py`, 18/12/2026) đo lại một vòng agent đã có, không có Claude: ASIC nhanh (sau place) rồi ASIC đầy đủ tới finish + sign-off, ghi `results/measure.md` (sau place, sau finish, baseline) để đối chiếu số ASIC nhanh với số thật; không có trang status, số in ra log. `run.py` submit job từ gốc repo (`chia job submit --working-dir . -- python -m flow.<pha> --project <project>`), phục vụ
 `WORK_DIR` qua `http://127.0.0.1:8765` và mở trang status. `clean_runs.py` mặc định chỉ liệt kê; nó dọn cả các lần `examples/litex_smoke.py`
 (giữ lần mới nhất, `--keep-smoke`), thư mục khác trong `WORK_DIR` chỉ in dung lượng. Kết quả: `<WORK_DIR>/<group>/<project>/<run_id>/`
 (`projects/<tên>/` không có nhóm: `<WORK_DIR>/<tên>/<run_id>/`).
