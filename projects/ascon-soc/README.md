@@ -200,3 +200,10 @@ Chi tiết: `flow/README.md`, mục Bước 3, phần "Gắn IP có sẵn vào S
     `CORE_UTILIZATION`), cell +1,6 %, công suất +2,5 %. Giả thuyết về đường đọc `bdo` chưa kiểm bằng báo cáo timing.
   - Agent tưởng `soc/power_fw` cố định nên giữ nguyên tên CSR và không dám đổi giao diện (r2 dừng vì lý do này). Thực ra
     flow chép firmware của vòng vào `power_fw` trước khi đo; prompt integrate đã ghi rõ từ 17/12/2026.
+- 18/12/2026, cluster: thử ASIC nhanh trong bước integrate. Lần đầu `integrate-r0` hỏng vì regex đọc `u^2` (OpenROAD in
+  `um^2`), đã sửa. Chạy lại `agent-20261218-143559` (`--steps integrate --rounds 1`, 44 phút, `KẾT QUẢ: OK`):
+  `integrate-r0` đo baseline sau place 1 359 410 µm², 37,6 mW, setup 0,565 ns (77 s); `integrate-r1` NHẬN: wrapper 4 CSR
+  (data chung cho key/bdi, ctrl ghi-only có bit start, đọc `bdo` làm `bdo_ready`), LUT 3 059 → 2 946, FF 1 988 → 1 915,
+  SAIF 26,178 → 26,018 mW, ASIC sau place 1 359 258 µm², 37,4 mW, setup 0,395 ns, `ascon cycles` 10 242 → 9 864.
+  Wrapper này giống integrate-r1 của lần 4 (bản đó làm ASIC sau finish tăng 2,5 % cell): sau place chưa thấy tăng, nên
+  cần một lần chạy tới finish để biết số sau place có báo trước được không.
