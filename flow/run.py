@@ -5,6 +5,7 @@ Chạy trên host, trong env chia_env (cần lệnh `chia`), từ bất kỳ th�
   python flow/run.py projects/demo-alu/NoCG baseline --fpga-period 5.3   # pha 1; tham số sau tên pha chuyển cho script
   python flow/run.py projects/demo-alu/CG agent --rounds 2               # pha 2
   python flow/run.py projects/demo-alu/CG sweep fmax                     # quét FPGA (flow/sweep.py)
+  python flow/run.py projects/ascon-soc measure --from agent-<t>/integrate-r1   # đo lại ASIC đầy đủ một vòng (flow/measure.py)
   python flow/run.py show <run_dir>                                      # xem lại một lần chạy đã xong
 Đường dẫn project tính từ thư mục hiện tại hoặc từ gốc repo.
 
@@ -112,7 +113,7 @@ def project_dir(arg: str) -> Path:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("project", help="thư mục project (có project.yaml), hoặc show")
-    ap.add_argument("what", help="baseline, agent, sweep, board (với show: thư mục lần chạy)")
+    ap.add_argument("what", help="baseline, agent, sweep, board, measure (với show: thư mục lần chạy)")
     ap.add_argument("--work-dir", default=os.environ.get("WORK_DIR", os.path.expanduser("~/chia_demo")))
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--browser", help='lệnh mở trình duyệt, ví dụ "firefox" (mặc định tự dò)')
@@ -134,8 +135,9 @@ def main() -> None:
         wait_forever(url)
         return
 
-    if args.what not in ("baseline", "agent", "sweep", "board"):
-        raise SystemExit("dùng: run.py <project> {baseline|agent|sweep|board} [tham số của script] | run.py show <run_dir>")
+    if args.what not in ("baseline", "agent", "sweep", "board", "measure"):
+        raise SystemExit("dùng: run.py <project> {baseline|agent|sweep|board|measure} [tham số của script] | "
+                         "run.py show <run_dir>")
     from flow.project import Project
     prj = Project(project_dir(args.project))
     if not shutil.which("chia"):
