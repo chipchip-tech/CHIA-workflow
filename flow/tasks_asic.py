@@ -127,7 +127,7 @@ def asic_quick(run_dir: str, cfg: dict, timeout_s: int = 3600) -> dict:
     f = lambda x: None if x in (None, "NA") else float(x)
     res.update(rc=rc, stage="quick", qa_parasitics=m.group(1) if m else None,
                qa_instances=_int_or_none(m.group(2)) if m else None, qa_setup_ws_ns=f(m.group(3)) if m else None,
-               qa_area_um2=num(r"^Design area\s+([\d.]+)\s+u\^2", text),
+               qa_area_um2=num(r"^Design area\s+([\d.]+)\s+um?\^2", text),
                qa_power_w=num(r"^Total\s+\S+\s+\S+\s+\S+\s+([\d.eE+-]+)", text))
     res["ok"] = rc == 0 and res["qa_area_um2"] is not None and res["qa_power_w"] is not None
     res["log_tail"] = "" if res["ok"] else (tail if rc else "quick.tcl: không đọc được diện tích/công suất\n" + text)[-2000:]
@@ -161,8 +161,8 @@ def _metrics(P: dict, cfg: dict) -> dict:
         "setup_ws_ns": m(["finish__timing__setup__ws"], r"^worst slack max\s+(-?[\d.]+)"),
         "hold_ws_ns": m(["finish__timing__hold__ws"], r"^worst slack min\s+(-?[\d.]+)"),
         "setup_tns_ns": m(["finish__timing__setup__tns"], r"^tns(?: max)?\s+(-?[\d.]+)"),
-        "area_um2": m(["finish__design__instance__area"], r"^Design area\s+([\d.]+)\s+u\^2"),
-        "util_pct": m(["finish__design__instance__utilization"], r"^Design area\s+[\d.]+\s+u\^2\s+([\d.]+)%"),
+        "area_um2": m(["finish__design__instance__area"], r"^Design area\s+([\d.]+)\s+um?\^2"),
+        "util_pct": m(["finish__design__instance__utilization"], r"^Design area\s+[\d.]+\s+um?\^2\s+([\d.]+)%"),
         "core_area_um2": m(["finish__design__core__area", "floorplan__design__core__area"]),
         "die_area_um2": m(["finish__design__die__area", "floorplan__design__die__area"]),
         "stdcells": m(["finish__design__instance__count__stdcell"]),
