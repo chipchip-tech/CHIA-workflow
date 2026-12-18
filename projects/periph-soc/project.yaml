@@ -1,0 +1,52 @@
+# project.yaml - SoC LiteX mẫu cho khoá soc.blocks (18/12/2026): VexRiscv minimal như litex-soc-mini, boot thẻ SD, gắn
+# đủ 6 loại ngoại vi của kit (flow/kit/soc/litex_blocks.py): GPIO 8 bit, SPI master, I2C, PWM, timer phụ, UART phụ.
+# Testbench do flow sinh có model cho từng khối có chân (GPIO và UART nối vòng, slave SPI, EEPROM I2C ở 0x50, đo duty
+# PWM). Firmware kit (soc/fw của flow) gọi chia_blocks_check(): mỗi khối in "<tên> test: ok"; flow tự thêm các dòng này
+# vào sim.pass_patterns, PWM do testbench kiểm (in "TB: pwm0 duty ... ok", sai thì RESULT: FAIL).
+title: LiteX SoC with peripherals (VexRiscv minimal, GPIO, SPI, I2C, PWM, timer, UART)
+steps: [gen, sim, fpga, asic]
+clocks: [{port: clk, period_ns: 10}]
+soc:
+  framework: litex
+  cpu: vexriscv
+  cpu_variant: minimal
+  rom_kib: 1
+  sram_kib: 8                    # ASIC: 4 macro 2 KiB; firmware kit + hàm kiểm 6 khối khoảng 4 KiB
+  boot: sdcard
+  sd_sector: 64
+  sdcard_mhz: 12.5
+  uart_baud: 1000000
+  identifier: false
+  firmware: fw
+  done: "CHIA FW DONE"
+  max_cycles: 6000000            # mỗi byte firmware tốn khoảng 434 chu kỳ đọc thẻ, boot 2 lần (reset giữa chừng)
+  blocks:
+    - {type: gpio, width: 8}     # cổng gpio_o[7:0], gpio_i[7:0]
+    - {type: spi, freq_mhz: 10}  # spi0_clk, spi0_cs_n, spi0_mosi, spi0_miso
+    - {type: i2c}                # i2c0_scl, i2c0_sda_o, i2c0_sda_i
+    - {type: pwm}                # pwm0
+    - {type: timer}              # timer1 (không có chân)
+    - {type: uart, baud: 1000000}  # uart1_tx, uart1_rx
+sim:
+  pass_patterns: ["TB: mid-run reset done", "cpu test: ok", "sram test: ok", "timer test: ok", "uart_rx test: ok",
+                  "TB: pwm0 duty", "^RESULT: PASS"]
+  fail_patterns: ["test: FAIL", "BOOT FA"]
+  gls_timeout_s: 3600
+fpga:
+  part: xc7a100tcsg324-1
+  board: Arty A7-100T (out-of-context)
+asic:
+  config_extra: ["export SYNTH_MEMORY_MAX_BITS = 65536", "export MAX_REPAIR_ANTENNAS_ITER_DRT = 12",
+                 "export SETUP_SLACK_MARGIN = 2.0"]
+  stage_timeout_s: 28800
+  place_density: 0.5
+  sram_macro: sky130_sram_2kbyte_1rw1r_32x512_8
+agent:
+  description: >-
+    a LiteX SoC: VexRiscv CPU (minimal variant), 1 KiB boot ROM that copies the firmware image from a microSD card in
+    SPI mode into the 8 KiB SRAM and jumps there (no BIOS), UART at 1 Mbaud, timer0 and the ctrl CSRs, plus peripherals
+    added with soc.blocks: an 8-bit GPIO (separate in/out pins), an 8-bit SPI master, a bit-banged I2C master, a PWM,
+    a second timer and a second UART at 1 Mbaud, all on a 32-bit Wishbone bus, clock 100 MHz.
+  fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test]
+  soc_knobs:
+    cpu_variant: [minimal, lite, standard]

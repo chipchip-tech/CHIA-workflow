@@ -269,6 +269,30 @@ soc:
   `projects/ascon-soc/soc/ascon_ext.py` (lõi Ascon-AEAD128 SV qua CSR thăm dò). Thử: `ascon-soc` gen + Sim PASS (firmware
   kiểm 11 vector KAT); `litex-soc-mini` (không có `ext`) trùng số cũ 1 368 294 chu kỳ. Yosys 0.33 trong sandbox không đọc
   được cổng mảng packed của lõi (Yosys 0.68 của ORFS đọc được, baseline `ascon-core`), nên FPGA/ASIC chưa kiểm.
+- **Khối thêm theo danh sách** (`soc.blocks`, 18/12/2026; thử trong sandbox với `projects/periph-soc`, chưa chạy trên
+  cluster): mỗi mục là một bảng có `type`, `name` tuỳ chọn và khoá riêng của loại; code ở `kit/soc/litex_blocks.py`
+  (chép sang `soc/` của lần chạy). Chân ra ngoài tách vào/ra, không tristate (flow ASIC sky130 không có pad tristate):
+
+  | type | Khoá (mặc định) | Cổng top | Model trong testbench sinh | Kiểm |
+  |---|---|---|---|---|
+  | `gpio` | `name` (gpio), `width` (8, tối đa 32) | `<n>_o`, `<n>_i` | nối `<n>_o` → `<n>_i` | firmware ghi 3 mẫu, đọc lại |
+  | `spi` | `name` (spi0), `freq_mhz` (10) | `<n>_clk`, `<n>_cs_n`, `<n>_mosi`, `<n>_miso` | slave mode 0: trả 0xa5, rồi đảo bit byte trước | firmware truyền 2 byte |
+  | `i2c` | `name` (i2c0) | `<n>_scl`, `<n>_sda_o` (0 = kéo thấp), `<n>_sda_i` | EEPROM 256 byte ở 0x50, SDA nối AND | firmware ghi 2 byte, đọc lại, địa chỉ 0x51 phải NACK |
+  | `pwm` | `name` (pwm0) | `<n>` | đo duty 1 000 chu kỳ từ cạnh lên đầu | testbench: firmware đặt 25/100, phải được 250 ± 2 |
+  | `timer` | `name` (timer1) | không | không | firmware như `timer_test` |
+  | `uart` | `name` (uart1), `baud` (115200) | `<n>_tx`, `<n>_rx` | nối `<n>_tx` → `<n>_rx` | firmware gửi 2 byte, đọc lại |
+  | `ext` | `file` (bắt buộc) | do file tự thêm | không | không |
+
+  `ext` như `soc.ext` nhưng được nhiều file (IP RTL tự viết + wrapper CSR); file đó không nên thêm cổng top, vì
+  testbench sinh không nối chúng. `litex_gen.py` ghi `generated/chia_blocks.h` (mỗi khối một hàm kiểm) trước khi build
+  firmware; `main.c` của kit gọi `chia_blocks_check(report)` sau `uart_rx_test`, mỗi khối in `<n> test: ok`, flow tự
+  thêm `^<n> test: ok` vào `sim.pass_patterns`. PWM do testbench kiểm: thấy `soc.done` thì in `TB: <n> duty .. ok`,
+  sai thì in `RESULT: FAIL <n> duty ...` thay cho PASS. Firmware riêng của project muốn dùng thì
+  `#include <generated/chia_blocks.h>` và gọi `chia_blocks_check(report)` trước `soc.done`. SDC ASIC thêm false path cho
+  chân GPIO, UART phụ, I2C, PWM (vào đi qua bộ đồng bộ 2 flop); SPI giữ độ trễ I/O như SPI flash. Agent không đổi được
+  khoá này. Lệnh `board` báo lỗi khi có khối có chân (vỏ `fpga_top` của kit chưa gán chân cho chúng). Khai sai (loại lạ,
+  khoá lạ, tên trùng hoặc trùng khối có sẵn, `width`/`freq_mhz`/`baud` ngoài giới hạn, file `ext` không có) báo lỗi
+  ngay khi đọc project.
 - **Testbench SoC (từ 05/12/2026)**: thấy `RX?` trên `serial_tx` thì gửi `CHIA` vào `serial_rx` (8N1, cùng baud);
   firmware kit có `uart_rx_test` đọc lại qua FIFO RX. Sau ký tự UART thứ 8, testbench giữ `rst` 16 chu kỳ rồi nhả
   (in `TB: mid-run reset done`), SoC phải boot lại từ đầu; `+no_midrst` bỏ. SDC ASIC của SoC LiteX thêm
@@ -407,7 +431,7 @@ python flow/clean_runs.py [--yes] [--only <group>/<project>]
 | `sweep.py` | quét FPGA: Fmax từng biến thể, công suất SAIF theo một opt của project; quét ASIC: một biến ORFS trên bản baseline (02/12/2026, thử trong sandbox với `run_asic` giả, chưa chạy trên cluster): mỗi điểm chép baseline, chỉ đổi dòng `export <VAR>` của `asic/config.mk`, chạy đủ ASIC và gate, các điểm chạy lần lượt để thời gian route so được; bảng có dòng baseline, số vi phạm DRT mỗi vòng |
 | `run.py`, `clean_runs.py` | submit + mở trang; dọn `WORK_DIR` |
 | `macro.py` | macro SRAM ở nhánh ASIC: tách SRAM LiteX, chép file macro, wrapper/tapcell/PDN/CDL hộp đen, lọc DRC trong macro, deck LVS hộp đen |
-| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py` (ảnh `layout.png` toàn chip, với sky130 chỉ vẽ kim loại + via), `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC), `soc/fw/` (`soc.firmware: fw`), `soc/boot/` (`soc.boot: spiflash`: `boot.S`; `sdcard`: `boot_sd.S`), `soc/board/<board>/` (vỏ board của lệnh `board`) |
+| `kit/` | file cố định chép vào thư mục chạy nếu project không có bản riêng: `sim/sim_main.cpp`, `fpga/power_saif.tcl`, `asic/signoff.tcl`, `asic/render_gds.py` (ảnh `layout.png` toàn chip, với sky130 chỉ vẽ kim loại + via), `platforms/<platform>/cells_extra.v` → `asic/gls/cells_extra.v`, `soc/litex_gen.py` (project SoC), `soc/litex_blocks.py` (`soc.blocks`), `soc/fw/` (`soc.firmware: fw`), `soc/boot/` (`soc.boot: spiflash`: `boot.S`; `sdcard`: `boot_sd.S`), `soc/board/<board>/` (vỏ board của lệnh `board`) |
 
 ## Đồ thị task
 
