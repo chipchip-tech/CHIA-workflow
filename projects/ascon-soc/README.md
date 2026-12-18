@@ -214,3 +214,26 @@ Chi tiết: `flow/README.md`, mục Bước 3, phần "Gắn IP có sẵn vào S
   NHẬN theo luật đổi chác (die 3 308 360 → 2 407 000 µm², -27,2 %; cell -0,8 %; công suất 51,88 → 53,36 mW, +2,9 %;
   buffer clock 754 → 853; setup OCV 0,867 → 1,133 ns; LVS 1 800 s). Câu hỏi số sau place có báo trước số sau finish
   không vẫn chưa trả lời được (chưa có bản wrapper nào vừa qua integrate vừa chạy tới finish trong cùng lần).
+- 18/12/2026, cluster: **lần 4 chạy lại, bản cuối** (`agent-20261218-171446`, `--steps integrate,sim,fpga,asic
+  --rounds 2`, `KẾT QUẢ: OK`, 234,8 phút, 40 task CHIA, tối đa 5 task song song). Có ASIC nhanh trong bước integrate.
+  Nhận `sim-r2`, `fpga-r1`, `fpga-r2`, `asic-r1`:
+
+| Vòng | Agent đổi gì | Kết quả |
+|---|---|---|
+| integrate-r0 | Đo baseline sau place làm mốc | 1 359 410 µm², 37,6 mW, setup 0,565 ns (79 s) |
+| integrate-r1 | Wrapper 4 CSR: key/bdi chung 1 thanh ghi, bỏ chốt `bdo`, đọc `bdo` làm `bdo_ready`, `start` là bit của ctrl | LOẠI: LUT+FF -3,7 % (5 047 → 4 859) nhưng ASIC sau place công suất +4,0 % (37,6 → 39,1 mW), SAIF +0,4 % |
+| integrate-r2 | Như r1, thêm CSR `ack` ghi sau khi đọc `bdo`, `status` ở địa chỉ 0, `start` thành CSR riêng | LOẠI: LUT+FF -2,6 %, ASIC sau place diện tích +0,5 %, công suất +3,2 %, SAIF +1,0 % |
+| sim-r1 | Firmware thêm kiểm `alu`, `csr`, `except`, `irq`, `periph` | LOẠI: `irq test: FAIL 0x00000001` (ngắt phần mềm), hết 4 triệu chu kỳ |
+| sim-r2 | Giữ phần r1 đã qua, bỏ ngắt phần mềm, gộp báo cáo | NHẬN: line 879 → 907, branch 747 → 846 |
+| fpga-r1 | `build.tcl`: synth `AreaOptimized_medium`, `opt_design ExploreArea`, `power_opt_design` chỉ BRAM, place/route `Explore` | NHẬN: LUT+FF 5 047 → 4 877, SAIF 26,178 → 23,806 mW |
+| fpga-r2 | `AreaOptimized_high`, `ExploreSequentialArea`, `phys_opt` chỉ khi WNS âm | NHẬN: LUT 2 830, FF 2 021, SAIF 23,657 mW (-9,6 %), vector-less 79 → 69 mW, WNS 0,533 ns |
+| asic-r1 | `CORE_UTILIZATION` 40 → 50 | NHẬN: die 3 308 360 → 2 647 370 µm² (-20,0 %), cell 1 378 350 → 1 367 870 (-0,8 %), công suất 51,882 → 52,208 mW (+0,6 %, trong ngưỡng 1 %), setup OCV 0,867 → 1,052 ns, DRC 0, LVS match (2 212 s), GLS 7/7 |
+| asic-r2 | `CORE_UTILIZATION` 50 → 58 | LOẠI ở floorplan (`MPL-0003`, như lần 17/12), mất 38 s |
+
+  Nhận xét:
+  - So với lần 4 ngày 17/12: lần đó wrapper chỉ chấm trên FPGA nên được nhận, rồi ASIC cuối cell +1,6 %, công suất
+    +2,5 %. Lần này ASIC nhanh loại cả hai wrapper ngay trong bước integrate (mỗi lần đo khoảng 80 s), nên ASIC cuối
+    giữ wrapper tay: cell -0,8 %, công suất +0,6 %, die -20,0 %.
+  - Bước integrate không nhận vòng nào, nên số FPGA và ASIC cuối đều tính trên wrapper tay của baseline.
+  - asic-r2 lặp lại đúng lỗi `CORE_UTILIZATION` 58 của lần 17/12: agent không nhớ giữa các lần chạy.
+  - Không có lỗi runtime của `flow/`; `flow/` vẫn đóng băng.
