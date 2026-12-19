@@ -66,4 +66,9 @@ python flow/run.py projects/cnn-core baseline
   không bắt được, đúng như mong đợi (`start` không chốt kênh cùng chu kỳ: cửa sổ chỉ đủ từ hàng 3, lúc đó kênh đã chốt).
   Lúc viết bộ test, model ban đầu coi ảnh bỏ dở là không có kết quả; RTL streaming vẫn ra kết quả cho các cửa sổ đã đủ,
   model đã sửa theo hành vi này. Yosys 0.33 (generic): khoảng 16 500 ô, 3 041 flip-flop (line buffer 2 × 128 × 8 bit,
-  trọng số 8 kênh). Chưa chạy FPGA, ASIC trên cluster.
+  trọng số 8 kênh).
+- 19/12/2026, cluster `baseline-20261219-182608`: DỪNG ở fpga. Sim PASS, coverage line 16/16, branch 15/16, toggle
+  564/666. FPGA out-of-context 100 MHz: 1 027 LUT, 235 FF, 4 DSP48E1, 1 RAMB18, 63 macro LUTRAM (line buffer, trọng
+  số); WNS -1,556 ns (Fmax ước lượng 86,5 MHz, timing không đạt, flow chỉ ghi lại). Dừng vì SAIF chỉ khớp 35 % net:
+  tên escaped của các net tổ hợp (`prod[0][11]_i_17_n_0`) không ghép được. Thử tay trên Vivado với SAIF đã đổi tên:
+  2 076/2 171 net khớp, động 21,7 mW. Kit `power_saif*.tcl` đã sửa (`flow/CLAUDE.md`); chưa chạy lại baseline.

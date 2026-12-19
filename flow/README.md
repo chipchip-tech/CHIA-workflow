@@ -419,6 +419,7 @@ soc:
 | GLS FPGA treo hoặc FAIL | tb đọc tín hiệu bên trong, hoặc reset dưới 100 ns | quy ước 2 và 4 ở bước 0 |
 | ASIC dừng ở synth | Yosys không đọc được cú pháp SV đó | viết lại đoạn đó |
 | Timing âm | 10 ns quá nhanh cho khối | tăng `period_ns` trong `clocks` |
+| FPGA dừng: `SAIF khớp x % net (cần >= 50 %)` | tên net escaped (`\a[0][1]_i_2_n_0`) không ghép được; từ 19/12/2026 `power_saif*.tcl` tự đổi tên (`xsim_pw/act_fix.saif`) | còn dưới 50 % thì xem `report_switching_activity` (net `(D)` là chưa khớp), `docs/troubleshooting.md` mục 3 |
 
 Project có vỏ board riêng (`fpga/build.tcl`, `fpga_top.v`, tb riêng) thì chạy chế độ `board` như demo ALU (mục "Quy ước
 nguồn khi project tự viết file"). SoC chỉ sinh bằng LiteX (repo bỏ Chipyard từ 19/12/2026).

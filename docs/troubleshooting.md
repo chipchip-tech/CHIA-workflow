@@ -48,6 +48,7 @@ Tra theo giai đoạn. Mọi dòng ở đây đã gặp thật trên máy (trừ
 | Đọc cache ra lỗi import dataclass | Actor cache lưu bằng pickle: luôn `chia job submit --working-dir .` từ đúng thư mục project |
 | Lệnh hỏng giữa chuỗi `a && b && c` trong `worker_setup_commands` mà không dừng | Script worker chạy `set -e` nhưng `&&` che lỗi: dùng `;` hoặc kiểm bằng probe |
 | Công cụ tự dò số lõi chỉ chạy 1 luồng | Ray đặt `OMP_NUM_THREADS=1`, GNU `nproc` tôn trọng biến này. Truyền số luồng rõ ràng (`flow/` đã làm cho ORFS) |
+| FPGA dừng `SAIF khớp 35.0 % net (cần >= 50 %)`; `report_switching_activity` cho nhiều net `(D)` tên có ngoặc giữa (`acc_reg[11]_i_12_n_6`) | xsim ghi tên escaped thành `\\acc_reg\[11\]_i_12_n_6\ `, `read_saif` không ghép. Kit `power_saif*.tcl` tự đổi tên từ 19/12/2026 (`xsim_pw/act_fix.saif`; `cnn-core`: 752 → 2 076/2 171). Kiểm tay: mở `out/post_route.dcp`, `read_saif`, `report_switching_activity -file x.rpt [get_nets -hier -top_net_of_hierarchical_group]`, đếm `(S)`/`(D)` |
 | Build bị kill giữa chừng, máy đơ | Hết RAM: giảm số job `make`, giới hạn RAM container (`ASIC_MEM`) |
 
 ## 4. Cluster nhiều máy (chưa kiểm chứng)

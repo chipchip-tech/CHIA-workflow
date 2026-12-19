@@ -49,3 +49,10 @@ bỏ giá trị `chipyard` của `soc.framework`/`sim.kind`; `blocks_smoke.py` c
 `pull_timeout` và biến timeout của sbt). Ghi chép lịch sử nhắc Chipyard giữ nguyên (người dùng chốt). Chạy thật 19/12/2026: cluster bật bằng script mới,
 `blocks_smoke.py` `KẾT QUẢ: OK` (sim Verilator 5.020, vivado v2025.1, asic Yosys 0.68 + `flow_writable`).
 
+**Sửa tên net trong SAIF (19/12/2026, lỗi chạy thật baseline `cnn-core`):** xsim ghi tên escaped identifier của netlist
+funcsim (`\prod[0][11]_i_17_n_0`) thành `\\prod\[0\]\[11\]_i_17_n_0\ `, `read_saif` không ghép được và gán toggle mặc định
+(0,5 / 12,5 %). `cnn-core` (nhiều mảng 2 chiều, LUTRAM) chỉ khớp 752/2 171 net, flow dừng ở ngưỡng 50 %. Hai `power_saif*.tcl`
+của kit bỏ `\\` đầu và `\ ` cuối trước khi đọc (`xsim_pw/act_fix.saif`, bản gốc giữ). Người dùng thử tay trên Vivado
+2025.1 với `sed` cùng biểu thức: 2 076/2 171 net khớp, động 22,50 → 21,74 mW; `regsub` của kit trùng output `sed` (tclsh).
+Hệ quả: số SAIF của project khác có thể đổi (Ascon trước đây khớp 66 %); agent lấy kit mới cho vòng đầu nên baseline chạy
+trước 19/12/2026 phải chạy lại trước khi so công suất.

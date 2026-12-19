@@ -65,7 +65,12 @@ if {!$saif_ok} {
     puts "SAIF_MISSING: xsim không ghi được hoạt động vào xsim_pw/act.saif. Cuối xsim.log:\n[string range $log end-3000 end]"
     exit 1
 }
-read_saif -strip_path $tb_top/$dut_inst xsim_pw/act.saif
+# xsim ghi tên escaped identifier của netlist (ví dụ \prod[0][11]_i_17_n_0 trong funcsim.v) thành
+# "\\prod\[0\]\[11\]_i_17_n_0\ " mà read_saif không ghép được, net bị gán toggle mặc định. Bỏ "\\" đầu và "\ " cuối
+# trước khi đọc (19/12/2026, cnn-core chạy thật: 752 -> 2076 trên 2171 net khớp); bản gốc giữ ở xsim_pw/act.saif.
+regsub -all {\\\\([^ ()]*)\\ } $saif {\1 } saif_fix
+set fh [open xsim_pw/act_fix.saif w]; puts -nonewline $fh $saif_fix; close $fh
+read_saif -strip_path $tb_top/$dut_inst xsim_pw/act_fix.saif
 set_units -power mW
 report_power -hierarchical_depth 3 -file reports/power_saif.rpt
 puts "POWER_DONE"
