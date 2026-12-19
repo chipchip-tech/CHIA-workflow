@@ -9,6 +9,8 @@
 Mô hình viết thẳng từ công thức (không theo cấu trúc line buffer của RTL), để làm chuẩn độc lập.
 
   python3 projects/cnn-core/model/cnn_model.py --svh projects/cnn-core/sim/cnn_vectors.svh
+  python3 projects/cnn-core/model/cnn_model.py --soc-h projects/cnn-soc/soc/integrate/fw/cnn_vectors.h
+  (--soc-h: phép kiểm cố định trong SoC, lần 2-4: ảnh 32x32, 2 kênh; header chép sang cnn-soc-int)
 """
 from __future__ import annotations
 
@@ -130,10 +132,88 @@ def write_svh(path: str, t: dict) -> None:
     open(path, "w").write("\n".join(lines) + "\n")
 
 
+# ---- Phép kiểm trong SoC (cnn-soc, cnn-soc-int; harness soc/integrate/fw/cnn_check.c) ----
+SOC_W = SOC_H = 32
+SOC_SEEDS = (0x1234abcd, 0x0badf00d)
+SOC_RUNS = ((0, 0), (0, 1), (1, 0))        # (ảnh, kênh): ảnh A kênh 0, ảnh A kênh 1, ảnh B kênh 0
+
+
+def xorshift_img(seed: int) -> list[list[int]]:
+    """Ảnh SOC_H x SOC_W sinh bằng xorshift32 (CPU không cần MUL): pixel = byte thấp, có dấu. Trùng cnn_check.c."""
+    x, img = seed, []
+    for _ in range(SOC_H):
+        row = []
+        for _ in range(SOC_W):
+            x ^= (x << 13) & 0xffffffff
+            x ^= x >> 17
+            x ^= (x << 5) & 0xffffffff
+            b = x & 0xff
+            row.append(b - 256 if b > 127 else b)
+        img.append(row)
+    return img
+
+
+def checksum(out: list[int]) -> int:
+    """h = rotl(h, 5) ^ b qua từng byte kết quả, rồi XOR số byte. Trùng cnn_check.c."""
+    h = 0x811c9dc5
+    for b in out:
+        h = (((h << 5) | (h >> 27)) & 0xffffffff) ^ b
+    return h ^ len(out)
+
+
+def soc_tests(seed: int = 20261220) -> dict:
+    rng = random.Random(seed)
+    chans = [channel_params(rng) for _ in range(2)]
+    imgs = [xorshift_img(s) for s in SOC_SEEDS]
+    runs = []
+    for im, ch in SOC_RUNS:
+        out = conv(imgs[im], *chans[ch])
+        runs.append({"img": im, "ch": ch, "sum": checksum(out), "out": out})
+    return {"chans": chans, "runs": runs}
+
+
+def write_soc_h(path: str, t: dict) -> None:
+    L = ["/* cnn_vectors.h - SINH BỞI projects/cnn-core/model/cnn_model.py --soc-h, không sửa tay.",
+         " * Phép kiểm cố định cnn_check.c của lõi CNN trong SoC: ảnh 32x32 sinh bằng xorshift32, 2 kênh, so checksum. */",
+         "#ifndef CNN_VECTORS_H", "#define CNN_VECTORS_H", "#include <stdint.h>", "",
+         f"#define CNN_W {SOC_W}", f"#define CNN_H {SOC_H}", "#define CNN_OUT ((CNN_W - 2) * (CNN_H - 2))", "",
+         "/* Một kênh ra: 9 trọng số INT8 (hàng trên trước, trái sang phải), scale 16 bit, shift 0..31.",
+         " * out(y, x) = min((relu(sum w[i*3+j] * img(y+i, x+j)) * scale) >> shift, 127). */",
+         "struct cnn_chan {", "    int8_t w[9];", "    uint16_t scale;", "    uint8_t shift;", "};", "",
+         "/* Driver của SoC hiện thực (harness cnn_check.c gọi):",
+         " *   cnn_ip_load: nạp trọng số của kênh ch (0 hoặc 1) vào IP; trả 1 khi xong.",
+         " *   cnn_ip_run: chạy ảnh img (CNN_H x CNN_W pixel INT8 có dấu, quét hàng) qua IP với kênh ch đã nạp, ghi CNN_OUT",
+         " *   kết quả (0..127, quét hàng) vào out; trả 1 khi đủ kết quả, 0 khi treo hoặc thiếu/thừa kết quả.",
+         " * Hai kênh được nạp một lần ở đầu; các lần chạy liền nhau, không reset giữa chừng. */",
+         "int cnn_ip_load(uint32_t ch, const struct cnn_chan *c);",
+         "int cnn_ip_run(uint32_t ch, const int8_t *img, uint8_t *out);", "",
+         "/* Dữ liệu: chỉ file định nghĩa CNN_VECTORS_DATA (harness cnn_check.c) mới có. */",
+         "#ifdef CNN_VECTORS_DATA", "static const struct cnn_chan cnn_chans[2] = {"]
+    for w, sc, sh in t["chans"]:
+        L.append("    {{" + ", ".join(str(v) for v in w) + f"}}, {sc}, {sh}}},")
+    L += ["};", "static const uint32_t cnn_seeds[2] = {" + ", ".join(f"0x{s:08x}u" for s in SOC_SEEDS) + "};",
+          "struct cnn_run {", "    uint8_t img, ch;", "    uint32_t sum;", "};",
+          f"#define CNN_N_RUNS {len(t['runs'])}", "static const struct cnn_run cnn_runs[CNN_N_RUNS] = {"]
+    for r in t["runs"]:
+        L.append(f"    {{{r['img']}, {r['ch']}, 0x{r['sum']:08x}u}},")
+    L += ["};", "#endif", "", "#endif", ""]
+    open(path, "w").write("\n".join(L))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--svh", required=True)
+    ap.add_argument("--svh")
+    ap.add_argument("--soc-h")
     a = ap.parse_args()
+    if a.soc_h:
+        t = soc_tests()
+        write_soc_h(a.soc_h, t)
+        for r in t["runs"]:
+            o = r["out"]
+            print(f"SoC ảnh {r['img']} kênh {r['ch']}: {len(o)} kết quả, 0: {o.count(0)}, 127: {o.count(127)}, "
+                  f"checksum 0x{r['sum']:08x}")
+        if not a.svh:
+            return
     t = make_tests()
     write_svh(a.svh, t)
     exp = [v for f in t["frames"] for v in f["exp"]]

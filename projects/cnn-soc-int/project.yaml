@@ -1,0 +1,71 @@
+# project.yaml - lần 2 + lần 3 của kế hoạch gắn lõi CNN (projects/cnn-core/README.md, 19/12/2026): SoC LiteX VexRiscv
+# minimal, ROM 1 KiB (boot ROM thẻ SD), SRAM 8 KiB, boot thẻ microSD, CHƯA gắn lõi CNN (không có soc.ext).
+#   baseline (lần 2): SoC trần, mốc để tính chi phí gắn IP;
+#   agent --agent antigravity --steps integrate[,asic] (lần 3): agent viết wrapper soc/cnn_ext.py + driver, gắn IP trong
+#   soc/integrate/ip/; file cố định ở soc/integrate/ (chép từ projects/cnn-soc/soc/integrate/, phải giống nhau).
+# Cấu hình như cnn-soc trừ soc.ext, mẫu pass của CNN (bước integrate tự thêm) và mô tả agent.
+title: LiteX SoC for CNN core integration (VexRiscv minimal, boot from SD card, 8 KiB SRAM, no IP yet)
+steps: [gen, sim, fpga, asic]
+clocks: [{port: clk, period_ns: 10}]
+soc:
+  framework: litex
+  cpu: vexriscv
+  cpu_variant: minimal           # biến thể nhỏ nhất (RV32I, không cache, không MUL/DIV)
+  rom_kib: 1                     # boot ROM thẻ SD 848 byte
+  sram_kib: 8                    # ASIC: 4 macro 2 KiB
+  boot: sdcard
+  sd_sector: 64
+  sdcard_mhz: 12.5
+  uart_baud: 1000000
+  identifier: false
+  firmware: fw
+  done: "CHIA FW DONE"
+  max_cycles: 4000000
+sim:
+  pass_patterns: ["TB: mid-run reset done", "cpu test: ok", "sram test: ok", "timer test: ok", "uart_rx test: ok",
+                  "^RESULT: PASS"]
+  # Chu kỳ một lần chạy ảnh 32x32, in bởi harness sau khi gắn IP (baseline chưa có số này: mốc của agent.perf là vòng
+  # integrate đầu tiên được nhận).
+  metrics:
+    - {key: cnn_cycles, label: "CNN 32x32 image (cycles)", regex: 'cnn cycles: (\d+)', better: -1}
+  fail_patterns: ["test: FAIL", "BOOT FA"]
+  gls_timeout_s: 1800
+fpga:
+  part: xc7a100tcsg324-1
+  board: Arty A7-100T (out-of-context)
+asic:
+  config_extra: ["export SYNTH_MEMORY_MAX_BITS = 65536", "export MAX_REPAIR_ANTENNAS_ITER_DRT = 12",
+                 "export SETUP_SLACK_MARGIN = 2.0"]
+  stage_timeout_s: 28800
+  place_density: 0.5
+  sram_macro: sky130_sram_2kbyte_1rw1r_32x512_8
+agent:
+  description: >-
+    a small LiteX SoC generated from this configuration: VexRiscv CPU (minimal variant), 1 KiB boot ROM that copies the
+    firmware image from a microSD card in SPI mode (LiteX SPIMaster, raw sectors read with CMD17) into the 8 KiB SRAM and
+    jumps there (no BIOS), UART at 1 Mbaud, timer0 and the ctrl CSRs on a 32-bit Wishbone bus, clock 100 MHz. A 3x3 INT8 convolution core has to be attached to it (agent step integrate).
+  fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test]
+  # Lần 3 của kế hoạch: agent gắn IP, ưu tiên diện tích và công suất.
+  integrate:
+    ext: cnn_ext.py
+    call: cnn_check
+    pass_patterns: ["cnn test: ok"]
+    ip_rtl: [cnn_core.v]
+    ip_min_line_pct: 100            # driver chỉ nạp trọng số, không đưa pixel vẫn được 17/18 dòng (thử 19/12/2026)
+    spec: >-
+      soc/ip/cnn_core.v is a streaming 3x3 convolution core (parameters IMG_WIDTH, default 128, and OUT_CHANNELS, default
+      8: set IMG_WIDTH to 32 for the 32x32 images of the check; OUT_CHANNELS may be 2..8, the check uses channels 0 and 1).
+      Synchronous ACTIVE-HIGH reset `rst`. Ports: w_we/w_addr/w_data load weights (w_addr = {channel, k}, k 0..8 signed
+      INT8 weights in w_data[7:0], top row first, k 9 the 16-bit unsigned scale, k 10 the 5-bit shift), ch_sel/start (a
+      start pulse begins a new image and latches ch_sel), input_valid/input_data (one signed INT8 pixel per clock when
+      valid, rows of exactly IMG_WIDTH pixels, raster order), output_valid/output_data (out = min((relu(sum w*pixel) *
+      scale) >> shift, 127), valid convolution, (W-2) x (H-2) outputs in raster order, output_valid is a one-cycle pulse
+      on the fourth clock edge after the pixel that completes a window; there is NO backpressure, an output that is not
+      captured is lost). The fixed check soc/fw/cnn_check.c loads 2 channels through cnn_ip_load(), runs 3 images
+      through cnn_ip_run() (declared in soc/fw/cnn_vectors.h), compares a checksum of the 900 outputs of each run with the
+      model and prints the cycles of the first run ("cnn cycles"). Goal of the project: smallest area and power.
+  priority: [area, power]
+  # Một lần chạy ảnh 32x32 được chậm tối đa 2 lần so với mốc (cnn cycles).
+  perf: {metric: cnn_cycles, max_ratio: 2.0}
+  soc_knobs:
+    cpu_variant: [minimal, lite, standard]

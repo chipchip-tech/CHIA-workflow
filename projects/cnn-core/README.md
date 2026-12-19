@@ -6,12 +6,12 @@ phỏng vấn 19/12/2026):
 | Lần | Project | Việc |
 |---|---|---|
 | 1 | `cnn-core` | Baseline lõi đứng riêng: Sim → FPGA → ASIC |
-| 2 | `cnn-soc-int` (chưa tạo) | Baseline SoC VexRiscv chưa gắn lõi; lõi + harness firmware làm file cố định |
+| 2 | `cnn-soc-int` | Baseline SoC VexRiscv chưa gắn lõi; lõi + harness firmware làm file cố định |
 | 3 | `cnn-soc-int` | Agent Gemini bước `integrate`: tự viết wrapper CSR + driver để gắn lõi |
-| 4 | `cnn-soc` (chưa tạo) | Agent tối ưu Sim/FPGA/ASIC trên SoC đã gắn (mốc: bản gắn tay) |
+| 4 | `cnn-soc` | Agent tối ưu Sim/FPGA/ASIC trên SoC đã gắn (mốc: bản gắn tay) |
 
 Ưu tiên khi chấm: diện tích rồi công suất, kèm gate tốc độ (số chu kỳ xử lý một ảnh không quá 2 × mốc). Trong SoC dùng
-ảnh 32×32, 2 kênh ra (firmware sinh ảnh bằng LFSR, so kết quả bằng checksum). Người dùng chọn làm `cnn-core` trước,
+ảnh 32×32, 2 kênh ra (firmware sinh ảnh bằng xorshift32, so kết quả bằng checksum; `model/cnn_model.py --soc-h` sinh `cnn_vectors.h`). Người dùng chọn làm `cnn-core` trước,
 chạy baseline trên cluster xong mới tạo hai project SoC.
 
 ## Nguồn
