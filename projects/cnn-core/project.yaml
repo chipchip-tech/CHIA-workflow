@@ -1,0 +1,35 @@
+# project.yaml - khai báo cho flow/ (xem flow/README.md): lõi tích chập 3x3 INT8 dạng streaming (lần 1 của kế hoạch gắn
+# lõi CNN vào SoC VexRiscv, 19/12/2026). RTL viết lại theo README của github.com/Senthil7271/CNN_Accelarator (repo không
+# có RTL). Project chỉ có rtl/, sim/ (testbench + vector sinh bằng model/cnn_model.py) và model/; mọi file khác do flow sinh.
+dut: cnn_core
+title: Streaming 3x3 INT8 convolution core (128-pixel rows, 8 output channels, 9 parallel MACs)
+steps: [sim, fpga, asic]
+include_dirs: [rtl, sim]                # sim/cnn_vectors.svh được testbench `include
+clocks:
+  - {port: clk, period_ns: 10.0}        # reset `rst` đồng bộ, tích cực mức cao
+
+sim:
+  # 13 ảnh rộng 128 pixel (1 ảnh bỏ dở giữa hàng), kết quả so từng pixel với model; "ALL FRAMES PASSED" chỉ in khi đủ.
+  pass_patterns: ['\[PASS\] frame 12 ', 'ALL FRAMES PASSED', 'SIMULATION COMPLETED']
+  fail_patterns: ['\[FAIL\]']
+  lint: errors
+  metrics:
+    - {key: pass_lines, label: "[PASS] lines", regex: '\[PASS\]', count: true, better: 1}
+
+fpga: {part: xc7a100tcsg324-1, board: "Artix-7 100T, out-of-context"}
+asic: {platform: sky130hd}
+
+agent:
+  description: >-
+    a streaming 3x3 convolution core: signed INT8 pixels arrive one per clock (input_valid/input_data, rows of exactly
+    128 pixels, any number of rows), a 2-row line buffer and 3x3 window feed 9 parallel INT8 multipliers, the 32-bit sum
+    goes through ReLU and out = min((acc * scale) >> shift, 127). One output channel per pass over the image: 8 sets of
+    9 signed weights, a 16-bit unsigned scale and a 5-bit shift are written through w_we/w_addr/w_data
+    (w_addr = {channel, k}, k 0..8 weights, 9 scale, 10 shift); a start pulse begins a new image and latches ch_sel.
+    Valid convolution without padding: a W x H image gives (W-2) x (H-2) outputs in raster order, output_valid rises
+    on the third clock edge after the pixel that completes the window. No backpressure. Synchronous active-high reset.
+  sim_hints: >-
+    images of exactly 3 rows, many rows, gaps in input_valid, start in the same cycle as the first pixel right after
+    the last pixel of the previous image, rewriting weights between images, extreme pixel and weight values (-128,
+    127), scale 0 and 65535, shift 0 and 31, all-negative sums (ReLU gives 0); expected values must come from the
+    formula (a reference model in the testbench), not from the RTL

@@ -1,0 +1,69 @@
+# cnn-core: lõi tích chập 3×3 INT8 dạng streaming (lần 1 của kế hoạch CNN)
+
+Lần 1 trong kế hoạch 4 lần gắn lõi CNN vào SoC LiteX VexRiscv, agent là Gemini qua Antigravity (người dùng chốt qua
+phỏng vấn 19/12/2026):
+
+| Lần | Project | Việc |
+|---|---|---|
+| 1 | `cnn-core` | Baseline lõi đứng riêng: Sim → FPGA → ASIC |
+| 2 | `cnn-soc-int` (chưa tạo) | Baseline SoC VexRiscv chưa gắn lõi; lõi + harness firmware làm file cố định |
+| 3 | `cnn-soc-int` | Agent Gemini bước `integrate`: tự viết wrapper CSR + driver để gắn lõi |
+| 4 | `cnn-soc` (chưa tạo) | Agent tối ưu Sim/FPGA/ASIC trên SoC đã gắn (mốc: bản gắn tay) |
+
+Ưu tiên khi chấm: diện tích rồi công suất, kèm gate tốc độ (số chu kỳ xử lý một ảnh không quá 2 × mốc). Trong SoC dùng
+ảnh 32×32, 2 kênh ra (firmware sinh ảnh bằng LFSR, so kết quả bằng checksum). Người dùng chọn làm `cnn-core` trước,
+chạy baseline trên cluster xong mới tạo hai project SoC.
+
+## Nguồn
+
+Repo [`Senthil7271/CNN_Accelarator`](https://github.com/Senthil7271/CNN_Accelarator) (commit `73556a2`, 02/03/2026)
+**không có RTL**: cả 20 commit chỉ sửa `README.md` và `assets/banner.svg`. `rtl/cnn_core.v` viết lại theo README đó:
+streaming 1 pixel/chu kỳ, line buffer, cửa sổ 3×3, 9 MAC INT8 song song, cộng dồn 32 bit, ReLU, lượng tử hoá
+`(acc × scale) >> shift`, tham số `DATA_WIDTH`, `WEIGHT_WIDTH`, `ACC_WIDTH`, `IMG_WIDTH` (128), `KERNEL_SIZE` (3),
+`OUT_CHANNELS` (8), giao diện `input_valid/input_data` → `output_valid/output_data`.
+
+README bỏ trống mấy chỗ sau; người dùng duyệt cách làm 19/12/2026:
+
+- Mỗi lượt quét ảnh ra **một kênh** (khớp con số "~163 µs mỗi kênh" của README và 9 MAC).
+- Nạp trọng số qua cổng riêng `w_we/w_addr/w_data`: `w_addr = {kênh, k}`, k = 0..8 trọng số INT8 có dấu (hàng trước,
+  trái sang phải), 9 = scale 16 bit không dấu, 10 = shift 5 bit. Xung `start` bắt đầu ảnh mới và chốt `ch_sel`.
+- Tích chập "valid", không đệm viền: ảnh W × H ra (W − 2) × (H − 2) kết quả theo thứ tự quét hàng.
+- Bias = 0; `out = min((relu(acc) × scale) >> shift, 127)`.
+
+Thêm (không có trong README): reset `rst` đồng bộ mức cao (nối thẳng reset của LiteX); không backpressure, kết quả ra
+ở cạnh clock thứ 3 sau pixel làm đủ cửa sổ; pipeline chạy liên tục nên kết quả cuối ra hết sau khi ngừng đưa pixel;
+`start` giữa hàng bỏ dở ảnh đang chạy (cửa sổ đã đủ vẫn ra kết quả).
+
+## File
+
+| File | Nội dung |
+|---|---|
+| `rtl/cnn_core.v` | Lõi (Verilog-2001, một clock) |
+| `model/cnn_model.py` | Mô hình chuẩn viết thẳng từ công thức (không theo cấu trúc line buffer của RTL) + bộ sinh vector |
+| `sim/cnn_vectors.svh` | Vector sinh từ model (đừng sửa tay) |
+| `sim/tb_cnn_core.sv` | Testbench tự kiểm: nạp trọng số, đưa 13 ảnh, so từng kết quả theo thứ tự ra |
+
+Bộ test (13 ảnh rộng 128, 4 090 kết quả): ảnh đúng 3 hàng, ảnh 16 hàng, luồng vào có khoảng trống, `start` cùng chu kỳ
+với pixel đầu ngay sau pixel cuối của ảnh trước, ảnh bỏ dở giữa hàng 3 rồi ảnh mới sát ngay sau, nạp lại trọng số kênh
+0 và 3 giữa chừng, pixel/trọng số cực trị, scale 65 535 với shift 0 (bão hoà), shift 31 (về 0). Sinh lại vector:
+
+```bash
+python3 projects/cnn-core/model/cnn_model.py --svh projects/cnn-core/sim/cnn_vectors.svh
+```
+
+## Chạy
+
+```bash
+python flow/run.py projects/cnn-core baseline
+```
+
+## Trạng thái
+
+- 19/12/2026, sandbox (Verilator 5.020): Sim PASS, cả 13 ảnh, 4 090 kết quả khớp model (0: 2 063, 127: 306, ở giữa:
+  1 721). Lint `-Wall`: 0 lỗi, 3 cảnh báo (2 `WIDTHEXPAND`, 1 `UNUSEDPARAM` cho `KERNEL_SIZE`). Thử ngược bằng cách cài
+  lỗi vào RTL: lật kernel trái/phải, lật trên/dưới, bỏ ReLU, bão hoà ở 255, valid sớm 1 cột, `start` không xoá bộ đếm
+  cột, không xoá bộ đếm hàng, ghi trọng số sai kênh, bỏ qua shift: cả 9 đều FAIL. Một lỗi cài vào không đổi kết quả nên
+  không bắt được, đúng như mong đợi (`start` không chốt kênh cùng chu kỳ: cửa sổ chỉ đủ từ hàng 3, lúc đó kênh đã chốt).
+  Lúc viết bộ test, model ban đầu coi ảnh bỏ dở là không có kết quả; RTL streaming vẫn ra kết quả cho các cửa sổ đã đủ,
+  model đã sửa theo hành vi này. Yosys 0.33 (generic): khoảng 16 500 ô, 3 041 flip-flop (line buffer 2 × 128 × 8 bit,
+  trọng số 8 kênh). Chưa chạy FPGA, ASIC trên cluster.
