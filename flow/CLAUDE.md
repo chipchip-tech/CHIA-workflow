@@ -46,5 +46,6 @@ chạy lại baseline (agent không so mục `agent` với baseline).
 `chia-up-blocks.py` không còn `--no-chipyard`, `CHIPYARD_FORK`, `JVM_CACHE` (khối `sim` luôn chạy `chia-litex`); `project.py`
 bỏ giá trị `chipyard` của `soc.framework`/`sim.kind`; `blocks_smoke.py` chỉ kiểm Verilator. Code chạy (`tasks_*`, agent) không
 đổi vì `flow/` đã chỉ dùng resource `sim` từ 08/12/2026. Dry-run: cấu hình sinh ra trùng bản `--no-chipyard` cũ (chỉ khác
-`pull_timeout` và biến timeout của sbt). Ghi chép lịch sử nhắc Chipyard giữ nguyên (người dùng chốt).
+`pull_timeout` và biến timeout của sbt). Ghi chép lịch sử nhắc Chipyard giữ nguyên (người dùng chốt). Chạy thật 19/12/2026: cluster bật bằng script mới,
+`blocks_smoke.py` `KẾT QUẢ: OK` (sim Verilator 5.020, vivado v2025.1, asic Yosys 0.68 + `flow_writable`).
 
