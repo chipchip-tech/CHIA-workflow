@@ -31,7 +31,7 @@ README bỏ trống mấy chỗ sau; người dùng duyệt cách làm 19/12/202
 - Bias = 0; `out = min((relu(acc) × scale) >> shift, 127)`.
 
 Thêm (không có trong README): reset `rst` đồng bộ mức cao (nối thẳng reset của LiteX); không backpressure, kết quả ra
-ở cạnh clock thứ 3 sau pixel làm đủ cửa sổ; pipeline chạy liên tục nên kết quả cuối ra hết sau khi ngừng đưa pixel;
+ở cạnh clock thứ 4 sau pixel làm đủ cửa sổ; pipeline chạy liên tục nên kết quả cuối ra hết sau khi ngừng đưa pixel;
 `start` giữa hàng bỏ dở ảnh đang chạy (cửa sổ đã đủ vẫn ra kết quả).
 
 ## File
@@ -71,4 +71,11 @@ python flow/run.py projects/cnn-core baseline
   564/666. FPGA out-of-context 100 MHz: 1 027 LUT, 235 FF, 4 DSP48E1, 1 RAMB18, 63 macro LUTRAM (line buffer, trọng
   số); WNS -1,556 ns (Fmax ước lượng 86,5 MHz, timing không đạt, flow chỉ ghi lại). Dừng vì SAIF chỉ khớp 35 % net:
   tên escaped của các net tổ hợp (`prod[0][11]_i_17_n_0`) không ghép được. Thử tay trên Vivado với SAIF đã đổi tên:
-  2 076/2 171 net khớp, động 21,7 mW. Kit `power_saif*.tcl` đã sửa (`flow/CLAUDE.md`); chưa chạy lại baseline.
+  2 076/2 171 net khớp, động 21,7 mW. Kit `power_saif*.tcl` đã sửa (`flow/CLAUDE.md`).
+- 19/12/2026, cluster `baseline-20261219-184204` (kit SAIF mới): DỪNG ở `asic_sta_tt_ocv10`. FPGA qua mọi gate trừ
+  timing: SAIF khớp 96 %, động 21,735 mW, GLS PASS. ASIC sky130hd 10 ns: cell 186 659 µm², die 418 978 µm²
+  (util 45,1 %), 11 385 cell, 3 062 flop, 32 mW, DRC/LVS sạch, GLS PASS, route 517 s; STA tt setup +0,268 ns nhưng
+  tt + OCV ±10 % -0,712 ns. Yosys: đường dài nhất đi từ thanh ghi `scale` qua nhân 32×16, dịch, bão hoà trong một chu kỳ.
+  Người dùng chọn thêm 1 tầng pipeline (giữ 10 ns vì các SoC VexRiscv chạy 100 MHz): chốt tích `qprod` rồi mới dịch và
+  bão hoà, kết quả ra ở cạnh thứ 4 thay vì thứ 3. Sandbox: Sim PASS 4 090 kết quả, lint 0 lỗi; Yosys generic độ sâu
+  logic 104 → 94 (phép nhân vẫn là đường dài nhất). Chưa chạy lại trên cluster.

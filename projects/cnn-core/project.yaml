@@ -27,7 +27,7 @@ agent:
     9 signed weights, a 16-bit unsigned scale and a 5-bit shift are written through w_we/w_addr/w_data
     (w_addr = {channel, k}, k 0..8 weights, 9 scale, 10 shift); a start pulse begins a new image and latches ch_sel.
     Valid convolution without padding: a W x H image gives (W-2) x (H-2) outputs in raster order, output_valid rises
-    on the third clock edge after the pixel that completes the window. No backpressure. Synchronous active-high reset.
+    on the fourth clock edge after the pixel that completes the window. No backpressure. Synchronous active-high reset.
   sim_hints: >-
     images of exactly 3 rows, many rows, gaps in input_valid, start in the same cycle as the first pixel right after
     the last pixel of the previous image, rewriting weights between images, extreme pixel and weight values (-128,

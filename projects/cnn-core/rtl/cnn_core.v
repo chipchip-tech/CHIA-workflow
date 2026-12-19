@@ -8,7 +8,7 @@
 //     out(y, x) = sum_{i,j in 0..2} weight[i*3+j] * in(y+i, x+j); bias = 0.
 // Ảnh rộng đúng IMG_WIDTH pixel; số hàng tuỳ ý (>= 3), không cần khai báo. Start giữa hàng bỏ dở ảnh đang chạy: các
 // cửa sổ đã đủ pixel trước đó vẫn ra kết quả, ảnh mới bắt đầu lại từ cột 0, hàng 0.
-// Không có backpressure (như README): output_valid lên ở cạnh clock thứ 3 sau cạnh nhận pixel làm đủ cửa sổ, giữ 1 chu kỳ.
+// Không có backpressure (như README): output_valid lên ở cạnh clock thứ 4 sau cạnh nhận pixel làm đủ cửa sổ, giữ 1 chu kỳ.
 // Pipeline chạy liên tục nên kết quả cuối vẫn ra khi đã ngừng đưa pixel; start ngay sau pixel cuối của ảnh trước không
 // làm hỏng các kết quả đang trên đường ra (mỗi kết quả dùng kênh đã chốt lúc cửa sổ của nó đủ).
 // Bản đồ cổng nạp (w_we = 1 trong 1 chu kỳ): w_addr = {kênh, k[3:0]}; k = 0..8 trọng số (w_data[7:0], hàng trước,
@@ -143,14 +143,25 @@ module cnn_core #(
     end
     always @(posedge clk) a_ok <= rst ? 1'b0 : p_ok;
 
-    // ---- Tầng 3: ReLU, nhân scale, dịch, bão hoà ----
-    wire [ACC_WIDTH-1:0] relu  = acc[ACC_WIDTH-1] ? {ACC_WIDTH{1'b0}} : acc;
-    wire [QPROD_W-1:0]   qprod = relu * scale[a_ch];
-    wire [QPROD_W-1:0]   qsh   = qprod >> shamt[a_ch];
-    wire                 big   = |qsh[QPROD_W-1:DATA_WIDTH-1];
+    // ---- Tầng 3: ReLU, nhân scale (chốt tích) ----
+    // Tách khỏi phép dịch/bão hoà từ 19/12/2026: baseline trên cluster thiếu setup ở 10 ns (ASIC tt + OCV -0,712 ns,
+    // FPGA -1,556 ns) vì nhân 32x16, dịch và bão hoà nằm chung một chu kỳ.
+    wire [ACC_WIDTH-1:0] relu = acc[ACC_WIDTH-1] ? {ACC_WIDTH{1'b0}} : acc;
+    reg  [QPROD_W-1:0]     qprod;
+    reg  [SHIFT_WIDTH-1:0] q_sh;
+    reg q_ok;
     always @(posedge clk) begin
-        if (a_ok)
+        qprod <= relu * scale[a_ch];
+        q_sh  <= shamt[a_ch];
+    end
+    always @(posedge clk) q_ok <= rst ? 1'b0 : a_ok;
+
+    // ---- Tầng 4: dịch, bão hoà ----
+    wire [QPROD_W-1:0] qsh = qprod >> q_sh;
+    wire               big = |qsh[QPROD_W-1:DATA_WIDTH-1];
+    always @(posedge clk) begin
+        if (q_ok)
             output_data <= big ? OUT_MAX : qsh[DATA_WIDTH-1:0];
     end
-    always @(posedge clk) output_valid <= rst ? 1'b0 : a_ok;
+    always @(posedge clk) output_valid <= rst ? 1'b0 : q_ok;
 endmodule
