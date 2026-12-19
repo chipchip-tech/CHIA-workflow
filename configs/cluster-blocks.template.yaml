@@ -101,6 +101,24 @@ available_node_types:
                 - cp /home/ray/.claude/.claude.json /home/ray/.claude.json
                 - python3 -c "import json,os; p=os.path.expanduser('~/.claude/settings.json'); d=json.load(open(p)) if os.path.exists(p) else {}; d['skipDangerousModePermissionPrompt']=True; json.dump(d,open(p,'w'))"
 
+    # --- Khối antigravity (tuỳ chọn, 19/12/2026): agent Gemini qua CLI `agy` của Google (flow: --agent antigravity). ---
+    # Image tự build: docker build -t chia-antigravity:latest -f docker/antigravity-ray.Dockerfile docker
+    # Đăng nhập Google OAuth một lần, token lưu trong ~/.gemini của host (flow/README.md mục "Agent Gemini").
+    antigravity:
+        resources: {"antigravity_creds": 1}
+        num_workers: 0
+        compatible_ips: ["${THIS_MACHINE}"]
+        docker:
+            image: "chia-antigravity:latest"
+            container_name: "chia-antigravity-${USER}"
+            pull_before_run: false
+            run_options:
+                - "--user $(id -u):$(id -g)"
+                - "-v ~/.gemini:/home/ray/.gemini:z"
+                - "-v ${WORK_DIR}:${WORK_DIR}:z"
+            run_setup_commands:
+                - echo "user:x:$(id -u):$(id -g)::/home/ray:/bin/bash" >> /etc/passwd
+
     # --- Khối vivado (FPGA, tuỳ chọn): flow fpga/ của Chipyard + Vivado trên host (chỉ đọc). ---
     # Image chia-chisel-build có sẵn /usr/local/bin/vivado (v2024.2, kiểm chứng 08/11/2026): đặt bin của
     # Vivado trên host lên ĐẦU PATH. settings64.sh ghi cứng đường dẫn thật lúc cài (/var/home/...),

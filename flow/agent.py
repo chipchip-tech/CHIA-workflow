@@ -1,8 +1,10 @@
-"""agent.py - Pha 2 (agent Claude tối ưu từng bước) của một project, do CHIA điều phối.
+"""agent.py - Pha 2 (agent AI tối ưu từng bước: Claude Code, hoặc Gemini qua Antigravity với --agent antigravity) của
+một project, do CHIA điều phối.
 
 Chạy từ GỐC repo, cluster bật đủ khối (`chia-up-blocks.py --fpga --asic`):
   chia job submit --working-dir . -- python -m flow.agent --project projects/demo-alu/NoCG [--baseline <run_dir>]
-      [--steps sim,fpga,asic] [--rounds 2] [--model opus] [--effort high] [--agent-timeout 1200]
+      [--steps sim,fpga,asic] [--rounds 2] [--agent claude|antigravity] [--model opus] [--effort high]
+      [--agent-timeout 1200]
 Lệnh tiện hơn: python flow/run.py <project> agent [tham số như trên].
 --baseline mặc định là lần baseline mới nhất có KẾT QUẢ OK và chạy đủ các bước của project.
 
@@ -185,6 +187,55 @@ def agent_session(cand: str, prompt: str, model: str, effort: str, max_turns: in
     except Exception as e:      # noqa: BLE001
         out["error"] = f"{type(e).__name__}: {e}"
     Path(cand, "agent", "stream.log").write_text(llm.stream_text or "")
+    out["seconds"] = round(time.time() - t0, 1)
+    out["ok"] = not out["error"]
+    profile_info(step="agent", cand=os.path.basename(cand), seconds=out["seconds"], error=out["error"])
+    return out
+
+
+# Agent Gemini qua Google Antigravity (19/12/2026): CLI `agy` (lớp AntigravityLLM của CHIA 2.0.1) trên khối antigravity.
+# Cùng prompt, phạm vi sửa và luật chấm như Claude; agy sửa file thẳng trong thư mục vòng (--dangerously-skip-permissions).
+AGENTS = {   # --agent -> resource của cluster, khối, nhãn trên trang status, model mặc định
+    "claude": {"res": "claude_creds", "block": "claude", "label": "Claude", "model": "opus"},
+    "antigravity": {"res": "antigravity_creds", "block": "antigravity", "label": "Gemini (Antigravity)", "model": None},
+}
+AGY_ARGV_MAX = 100_000   # prompt truyền qua --print (một tham số argv, Linux giới hạn 128 KiB): dài hơn thì trỏ TASK.md
+
+
+@ChiaFunction(resources={"antigravity_creds": 1}, max_retries=0)
+@timed
+def agent_session_agy(cand: str, prompt: str, model: str | None, timeout_s: int, name: str = "agent") -> dict:
+    """Một phiên Antigravity (agy) trong thư mục vòng (WORK_DIR mount cùng đường dẫn vào khối antigravity). Không raise.
+    Đăng nhập Google OAuth nằm trong ~/.gemini mount vào khối (scripts/chia-up-blocks.py --antigravity)."""
+    from chia.models.antigravity import AntigravityLLM, AuthenticationError, BillingError, RateLimitError
+    t0 = time.time()
+    out = {"summary": "", "error": ""}
+    if not os.path.isdir(cand):
+        out.update(error=f"setup: khối antigravity không thấy {cand}: thiếu mount WORK_DIR (dựng lại cluster)", ok=False)
+        return out
+    if shutil.which("agy") is None:
+        out.update(error="setup: khối antigravity không có lệnh agy (image chia-antigravity, docker/antigravity-ray."
+                         "Dockerfile)", ok=False)
+        return out
+    msg = prompt if len(prompt.encode()) <= AGY_ARGV_MAX else (
+        "Your full task is in agent/TASK.md in the current directory. Read it completely and follow it exactly.")
+    llm = AntigravityLLM(model=model or None, work_dir=cand, timeout_seconds=timeout_s, retries=1,
+                         dangerously_skip_permissions=True, logging_name=f"flow_{name}_agy")
+    stream = ""
+    try:
+        res = llm.prompt(msg, [])
+        stream = res.stream_result or ""
+        if not res.success:
+            # AntigravityLLM nuốt TimeoutExpired và trả success=False: phân biệt hết giờ bằng thời gian đã chạy.
+            out["error"] = "hết giờ" if time.time() - t0 >= timeout_s else "agy lỗi (xem stream.log)"
+        out["summary"] = (res.result or "").strip()[-4000:]
+    except RateLimitError as e:
+        out["error"] = f"rate_limit: {e}"
+    except (AuthenticationError, BillingError) as e:
+        out["error"] = f"auth: {e} (đăng nhập lại agy, xem flow/README.md mục Agent Gemini)"
+    except Exception as e:      # noqa: BLE001
+        out["error"] = f"{type(e).__name__}: {e}"
+    Path(cand, "agent", "stream.log").write_text(stream)
     out["seconds"] = round(time.time() - t0, 1)
     out["ok"] = not out["error"]
     profile_info(step="agent", cand=os.path.basename(cand), seconds=out["seconds"], error=out["error"])
@@ -1192,11 +1243,17 @@ def main() -> None:
     ap.add_argument("--run-id", default=time.strftime("agent-%Y%m%d-%H%M%S"))
     ap.add_argument("--steps", help="mặc định: steps của project")
     ap.add_argument("--rounds", type=int, default=2, help="số vòng tối đa mỗi bước (mặc định 2)")
-    ap.add_argument("--model", default="opus")
-    ap.add_argument("--effort", default="", help="--effort của Claude Code (để trống: mặc định)")
+    ap.add_argument("--agent", choices=sorted(AGENTS), default="claude",
+                    help="AI agent: claude (Claude Code, khối claude) hoặc antigravity (Gemini qua CLI agy, khối antigravity)")
+    ap.add_argument("--model", default=None, help="model của agent (claude: mặc định opus; antigravity: mặc định của agy)")
+    ap.add_argument("--effort", default="", help="--effort của Claude Code (để trống: mặc định; antigravity bỏ qua)")
     ap.add_argument("--max-turns", type=int, default=40)
     ap.add_argument("--agent-timeout", type=int, default=1200, help="giây mỗi phiên agent (mặc định 1200)")
     args = ap.parse_args()
+    ag = AGENTS[args.agent]
+    args.model = args.model or ag["model"]
+    from flow import orchestrate as _orc               # timeline, nhãn task "agent" theo agent đã chọn
+    _orc.BLOCK["agent"], _orc.LABEL["agent"] = ag["block"], ag["label"]
 
     prj = Project(args.project)
     soc = bool(prj.cfg["soc"]["framework"])
@@ -1256,7 +1313,7 @@ def main() -> None:
     ray.init(address="auto", ignore_reinit_error=True)
     check_cluster([x for x in steps if x != "integrate"] + (["gen"] if soc else [])
                   + (["sim", "fpga"] if "integrate" in steps else [])
-                  + (["asic"] if quick and "integrate" in steps else []), [("claude_creds", "claude")])
+                  + (["asic"] if quick and "integrate" in steps else []), [(ag["res"], ag["block"])])
     start_collector(log_dir=str(run_dir / "profile"))
 
     base_m = base_metrics(base_rep)
@@ -1272,6 +1329,7 @@ def main() -> None:
                                "ip": bool((base_rep["cfg"].get("soc") or {}).get("ext"))}
     report = {"project": prj.name, "group": prj.group, "demo": prj.name, "dut": prj.dut, "phase": "agent",
               "run_id": args.run_id, "run_dir": str(run_dir), "cfg": cfg, "baseline": str(base_dir), "steps": steps,
+              "agent": args.agent, "agent_label": ag["label"], "agent_block": ag["block"],
               "model": args.model, "effort": args.effort, "priority": priority, "perf": pf, "rounds": [], "result": {},
               "base_metrics": base_m,
               "stopped": None, "t0": time.time()}
@@ -1373,8 +1431,12 @@ def main() -> None:
             rnd = {"step": step, "round": name, "dir": str(cand), "state": "agent", "accepted": False}
             report["rounds"].append(rnd)
             print(f"{tag} {name}: agent đang đánh giá ...", flush=True)
-            s = R.run("agent", agent_session.chia_remote(str(cand), prompt, args.model, args.effort, args.max_turns,
-                                                         args.agent_timeout, prj.name), name)
+            if args.agent == "antigravity":
+                ref = agent_session_agy.chia_remote(str(cand), prompt, args.model, args.agent_timeout, prj.name)
+            else:
+                ref = agent_session.chia_remote(str(cand), prompt, args.model, args.effort, args.max_turns,
+                                                args.agent_timeout, prj.name)
+            s = R.run("agent", ref, name)
             (cand / "agent" / "summary.md").write_text(s.get("summary", ""))
             kept, dropped = scope.enforce(step, cand, before)
             rnd.update({"agent_seconds": s.get("seconds"), "agent_error": s.get("error"),

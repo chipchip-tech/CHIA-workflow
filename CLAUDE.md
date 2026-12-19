@@ -24,6 +24,7 @@ trên ổ USB, không dùng Chipyard với `CHIA_NO_CHIPYARD=1`, không `git pus
 | Cluster theo khối (6 khối) | Chạy thật: `blocks_smoke.py` và `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`; `chia-up-blocks.py --down` gỡ sạch (`docs/cluster-blocks.md`) |
 | `flow/` + `projects/demo-alu` | Chạy thật baseline, agent, board (chi tiết `flow/CLAUDE.md`, `projects/demo-alu/CLAUDE.md`) |
 | `soc.blocks` (ngoại vi gắn từ YAML, 18/12/2026) | Thử trong sandbox: gen + Sim PASS với `projects/periph-soc`, thử ngược từng model; chưa chạy FPGA/ASIC trên cluster |
+| Agent Gemini (`--agent antigravity`, khối `antigravity`, 19/12/2026) | Thử trong sandbox với `agy` giả (thành công, lỗi đăng nhập, hết giờ); chưa build image, chưa chạy `agy` thật |
 | Chế độ `--no-chipyard` (khối `sim` chạy `chia-litex`) + `~/tools` trên ổ USB | Chạy thật 08/12/2026: `blocks_smoke.py` OK, baseline `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS `KẾT QUẢ: OK`, số trùng bản Chipyard (`docs/head-bazzite.md`) |
 | `litex-soc-mini` trên board Arty A7-100T (Rev E) | Chạy thật 09/12/2026: lệnh `board`, nạp flash từ host, `board_uart.py` PASS (`projects/litex-soc-mini/README.md`, nhánh `demo`; máy cắm board: `docs/head-bazzite.md`) |
 | Boot từ thẻ SD (`soc.boot: sdcard`, Pmod MicroSD ở JD, `scripts/sdcard_write.sh`) | Chạy thật 10/12/2026: baseline, `board` `KẾT QUẢ: OK`, board thật boot từ thẻ PASS, agent `--rounds 2` OK (`projects/litex-soc-mini/README.md`, `REPORT.md` mục 4–6) |
