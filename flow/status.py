@@ -21,9 +21,10 @@ from pathlib import Path
 STEPS = ("gen", "sim", "fpga", "asic")
 TITLE = {"gen": "SoC generation", "integrate": "IP integration", "sim": "Simulation", "fpga": "FPGA", "asic": "ASIC"}
 AGENT_STEPS = ("gen", "integrate", "sim", "fpga", "asic")      # bước integrate chỉ có ở agent (agent.integrate)
-BLOCKS = ["litex", "sim", "verilator", "vivado", "asic", "claude"]
+BLOCKS = ["litex", "sim", "verilator", "vivado", "asic", "claude", "antigravity"]
 BLOCK_NOTE = {"litex": "LiteX SoC builder", "sim": "Verilator build · GLS", "chipyard": "Verilator build · GLS (old runs)", "verilator": "simulation runs", "vivado": "synth · P&R · xsim",
-              "asic": "Yosys + OpenROAD + KLayout", "claude": "Claude Code agent"}
+              "asic": "Yosys + OpenROAD + KLayout", "claude": "Claude Code agent",
+              "antigravity": "Gemini agent (Antigravity CLI)"}
 
 e = lambda s: html.escape(str(s))
 
@@ -593,7 +594,7 @@ def round_card(r: dict, report: dict, final: bool = False) -> str:
     if r.get("state") in ("agent", "measure") and (run or not final):
         # Giữa hai task (Claude vừa xong, task đo chưa bắt đầu) không có task nào chạy: vẫn là vòng đang chạy, không
         # được rơi xuống nhánh REJECTED.
-        what = "Claude is reading the reports and editing" if "agent" in run else \
+        what = f"{report.get('agent_label', 'Claude')} is reading the reports and editing" if "agent" in run else \
             "CHIA is re-measuring on the real tools" if run else "CHIA is checking the agent's edits"
         return (f'<div class="card round step s-run"><h5>{e(r["round"])} {chip("run", what)}</h5>'
                 + (f'<div class="meta">changed <code>{e(", ".join(r["changed"]))}</code></div>' if r.get("changed") else "")
@@ -662,7 +663,7 @@ def render_agent(report: dict, final: bool) -> str:
         gs = []
         for r in rs:
             if r is live:
-                gs.append((r["round"], "run", "Claude" if r["state"] == "agent" else "measuring"))
+                gs.append((r["round"], "run", report.get("agent_label", "Claude") if r["state"] == "agent" else "measuring"))
             else:
                 acc, noc = r.get("accepted"), r.get("verdict") == "no change by the agent"
                 if r.get("reference"):
@@ -680,7 +681,7 @@ def render_agent(report: dict, final: bool) -> str:
             state = "wait"
         txt_state = state
         head = headline_agent(step, base, best) if (best and n_acc) else ("baseline kept" if state == "warn" else "")
-        card = step_card(step, cfg, txt_state, gs, STEP_BLOCKS[step] + ["claude"], head)
+        card = step_card(step, cfg, txt_state, gs, STEP_BLOCKS[step] + [report.get("agent_block", "claude")], head)
         cards.append(card.replace("passed, not signed off", "baseline kept") if state == "warn" else card)
         if not rs:
             continue
@@ -700,7 +701,7 @@ def render_agent(report: dict, final: bool) -> str:
             if r.get("gate_fail_tail"):
                 fails.append((f'{r["round"]} gate', r["gate_fail_tail"]))
     title = f'{e(report.get("project", ""))} <small>· agent</small>'
-    sub = (f'{e(cfg.get("title", ""))} · phase 2: Claude ({e(report.get("model", ""))}) proposes edits, CHIA re-measures '
+    sub = (f'{e(cfg.get("title", ""))} · phase 2: {e(report.get("agent_label", "Claude"))} ({e(report.get("model") or "default model")}) proposes edits, CHIA re-measures '
            f'on the real tools and accepts or rejects · baseline <code>{e(os.path.basename(report.get("baseline", "")))}'
            f'</code> · <code>{e(report.get("run_id", ""))}</code><br>{info_line(cfg)}')
     body = flow_html(cards) + timeline_html(report, final)

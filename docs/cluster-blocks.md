@@ -17,6 +17,7 @@ Mọi công cụ nằm trong `~/tools` trên host và được mount vào contai
 | `sim` | `sim` (flow: lint, build sim, GLS ASIC), `chipyard` (build Chisel) | `chia-chisel-build` + mount Chipyard; `--no-chipyard`: `chia-litex`, chỉ `sim` | bật | ✅ 1.15.0: `blocks_smoke.py --clean` build `RocketConfig` `SUCCESS=True` (14/11/2026) |
 | `verilator` | `verilator_run` | `chia-verilator-run` | bật | ✅ |
 | `claude` | `claude_creds` | `chia-claude-code` + mount Chipyard **chỉ đọc** | bật (`--no-claude` để tắt) | ✅ (project rocket-fmax); mount Chipyard thêm 15/11/2026, chưa chạy thật |
+| `antigravity` | `antigravity_creds` | `chia-antigravity` (tự build, `docker/antigravity-ray.Dockerfile`) + mount `~/.gemini` | tắt (`--antigravity` để bật) | Chưa chạy thật (19/12/2026; agent Gemini, `flow/README.md` mục "Agent Gemini") |
 | `vivado` | `vivado` | `chia-chisel-build` + mount Chipyard + `~/tools/Xilinx` | tắt (`--fpga`) | ✅ 1.15.0: `vivado v2025.1` trong worker; flow `fpga/` Arty A7-100T ra bitstream trong cùng image (mục 4, 14/11/2026) |
 | `asic` | `asic` | `chia-orfs` tự build + mount `~/tools/OpenROAD-flow-scripts` | tắt (`--asic`) | ✅ `blocks_smoke.py` thấy openroad/yosys, `flow_writable` (08/11/2026) |
 | `litex` | `litex` | `chia-litex` tự build (`chia-chisel-build` + Verilator, GCC RISC-V) + mount `~/tools/litex` | tắt (`--litex`) | ✅ chạy thật 01/12/2026: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK` (mục 6) |

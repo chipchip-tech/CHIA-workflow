@@ -179,6 +179,43 @@ IP, lần 2 baseline SoC chưa có IP, lần 3 agent gắn IP, lần 4 agent t�
   thêm `soc.ext`, mẫu pass vào `project.yaml`, chạy baseline: đó là mốc của lần 4 (`projects/ascon-soc` làm theo cách
   này, bản ghép tay).
 
+### Agent Gemini (Antigravity)
+
+Từ 19/12/2026, `--agent antigravity` thay Claude Code bằng Gemini qua CLI `agy` của Google Antigravity (lớp
+`AntigravityLLM` của CHIA 2.0.1). Prompt, phạm vi sửa, luật chấm giữ nguyên; phiên agent chạy trên khối `antigravity`
+(resource `antigravity_creds`). Đăng nhập bằng tài khoản Google (OAuth, `agy` không có đường dùng API key). Thử trong
+sandbox với `agy` giả: thành công có sửa file, chưa đăng nhập (dừng flow với lỗi `auth:`), hết giờ, prompt dài hơn
+100 KB (trỏ `agent/TASK.md`); trang trạng thái đổi nhãn theo agent. **Chưa chạy với `agy` thật**: build image, đăng
+nhập trong container, chất lượng sửa của Gemini với prompt viết cho Claude đều chưa kiểm.
+
+1. Build image (FROM `chia-claude-code`, thêm `agy` cài bằng script chính thức của Google):
+
+   ```bash
+   docker build -t chia-antigravity:latest -f docker/antigravity-ray.Dockerfile docker
+   ```
+
+2. Đăng nhập một lần, token lưu trong `~/.gemini` của host (mount vào khối `antigravity`):
+
+   ```bash
+   mkdir -p ~/.gemini && docker run --rm -it --user $(id -u):$(id -g) -e HOME=/home/ray -v ~/.gemini:/home/ray/.gemini:z chia-antigravity:latest agy
+   ```
+
+   Làm theo đường dẫn đăng nhập `agy` in ra, xong thoát. Phải thấy thư mục `~/.gemini/antigravity-cli`.
+
+3. Bật cluster có khối `antigravity` (thêm `--fpga --asic --litex` như thường lệ):
+
+   ```bash
+   python scripts/chia-up-blocks.py --fpga --asic --litex --antigravity
+   ```
+
+4. Chạy agent; `--model` để trống thì dùng model mặc định của `agy`. `--effort`, `--max-turns` chỉ có nghĩa với Claude:
+
+   ```bash
+   python flow/run.py projects/<tên> agent --agent antigravity --rounds 2
+   ```
+
+So kết quả Gemini với Claude thì chạy cùng project, cùng baseline (`--baseline <run_dir>`).
+
 ### Bước 4: dọn đĩa
 
 ```bash

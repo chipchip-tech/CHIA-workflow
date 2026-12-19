@@ -7,6 +7,8 @@ Mặc định bật sim + verilator + claude. Tuỳ chọn:
   --litex       bật khối litex (cần image chia-litex:latest và ~/tools/litex từ scripts/setup-litex.sh); cùng --fpga
                 thì khối vivado mount thêm ~/tools/litex chỉ đọc (tcl do LiteX sinh trỏ vào Verilog CPU trong đó)
   --no-claude   tắt khối claude
+  --antigravity bật khối antigravity (agent Gemini qua CLI agy; cần image chia-antigravity:latest và đăng nhập agy
+                trong ~/.gemini, xem flow/README.md mục "Agent Gemini"); flow dùng nó với `agent --agent antigravity`
   --no-chipyard máy không có Chipyard: khối `sim` (flow dùng cho lint, build sim, GLS ASIC) chạy image chia-litex
                 (chỉ cần Verilator của image, bản 5.020) thay cho chia-chisel-build + Chipyard, bỏ resource `chipyard`;
                 bỏ env.sh và mount Chipyard ở mọi khối. Bật mặc định khi CHIA_NO_CHIPYARD=1 (đặt trong ~/.bashrc
@@ -85,6 +87,7 @@ def main() -> None:
     ap.add_argument("--asic", action="store_true", help="bật khối asic")
     ap.add_argument("--litex", action="store_true", help="bật khối litex (SoC builder LiteX)")
     ap.add_argument("--no-claude", action="store_true", help="tắt khối claude")
+    ap.add_argument("--antigravity", action="store_true", help="bật khối antigravity (agent Gemini qua agy)")
     ap.add_argument("--no-chipyard", action="store_true", default=os.environ.get("CHIA_NO_CHIPYARD") == "1",
                     help="không dùng Chipyard: khối sim chạy image chia-litex (mặc định theo CHIA_NO_CHIPYARD=1)")
     ap.add_argument("--verilator-slots", type=int, default=1, help="số slot verilator_run (mặc định 1)")
@@ -131,7 +134,7 @@ def main() -> None:
         fail(f"{fork}/env.sh không có: Chipyard chưa dựng xong (scripts/setup-chipyard.sh), "
              "hoặc máy không dùng Chipyard thì thêm --no-chipyard")
 
-    enabled = {"sim": True, "verilator": True, "claude": not args.no_claude,
+    enabled = {"sim": True, "verilator": True, "claude": not args.no_claude, "antigravity": args.antigravity,
                "vivado": args.fpga, "asic": args.asic, "litex": args.litex}
 
     if args.fpga:
@@ -149,6 +152,16 @@ def main() -> None:
         fail(f"{os.environ['LITEX_DIR']} chưa dựng xong (thiếu LITEX_TAG): chạy scripts/setup-litex.sh --verify")
     if enabled["claude"] and not (Path.home() / ".claude/.claude.json").is_file():
         fail("thiếu ~/.claude/.claude.json: chạy `claude` rồi `cp ~/.claude.json ~/.claude/.claude.json`, hoặc dùng --no-claude")
+
+    if args.antigravity:
+        if not args.dry_run and not image_exists("chia-antigravity:latest"):
+            fail("chưa có image chia-antigravity:latest: "
+                 "docker build -t chia-antigravity:latest -f docker/antigravity-ray.Dockerfile docker")
+        gem = Path.home() / ".gemini"
+        gem.mkdir(exist_ok=True)       # docker tự tạo thì chủ là root, container không ghi được
+        if not (gem / "antigravity-cli").is_dir():
+            print("CẢNH BÁO: ~/.gemini/antigravity-cli chưa có: agy chưa đăng nhập, phiên agent sẽ báo lỗi auth "
+                  "(flow/README.md mục \"Agent Gemini\")", flush=True)
 
     cfg = yaml.safe_load(TEMPLATE.read_text())
     for name, node in cfg["available_node_types"].items():
