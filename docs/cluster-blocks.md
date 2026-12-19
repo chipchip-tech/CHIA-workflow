@@ -15,7 +15,7 @@ Mọi công cụ nằm trong `~/tools` trên host và được mount vào contai
 
 | Khối | Resource | Image | Mặc định | Trạng thái |
 |---|---|---|---|---|
-| `sim` | `sim` (flow: lint, build sim, GLS ASIC) | `chia-litex` tự build, chỉ mount `WORK_DIR` | bật | ✅ chạy thật 08/12/2026 (lúc đó qua cờ `--no-chipyard`, nay là mặc định): `blocks_smoke.py` OK, baseline `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS |
+| `sim` | `sim` (flow: lint, build sim, GLS ASIC) | `chia-litex` tự build, chỉ mount `WORK_DIR` | bật | ✅ chạy thật 08/12/2026 (lúc đó qua cờ `--no-chipyard`): `blocks_smoke.py` OK, baseline `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS; 19/12/2026 với script đã bỏ Chipyard: `blocks_smoke.py` `KẾT QUẢ: OK` |
 | `verilator` | `verilator_run` | `chia-verilator-run` | bật | ✅ |
 | `claude` | `claude_creds` | `chia-claude-code` + mount `~/.claude` | bật (`--no-claude` để tắt) | ✅ |
 | `antigravity` | `antigravity_creds` | `chia-antigravity` (tự build, `docker/antigravity-ray.Dockerfile`) + mount `~/.gemini` | tắt (`--antigravity` để bật) | Chưa chạy thật (19/12/2026; agent Gemini, `flow/README.md` mục "Agent Gemini") |
