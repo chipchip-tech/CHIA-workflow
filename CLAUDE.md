@@ -87,7 +87,7 @@ mục "Khi bị chặn".
   `ascon-soc-int` (lần 2 + 3: SoC chưa gắn Ascon, agent bước `integrate` gắn IP; chạy thật: baseline 15/12/2026 OK, agent `--steps integrate --rounds 3` 16/12/2026 OK, 3/3 vòng nhận, bản cuối 2 947 LUT, 1 848 FF, 26,1 mW, 7 079 chu kỳ),
   `periph-soc` (mẫu cho khoá `soc.blocks` mở 18/12/2026: VexRiscv minimal + GPIO, SPI, I2C, PWM, timer, UART phụ; sandbox gen + Sim PASS, chưa chạy trên cluster),
   `my-soc` (khung SoC để người dùng tự điền, 19/12/2026: GPIO + khối RTL mẫu qua `ext`; sandbox gen + Sim PASS),
-  `cnn-core` (lần 1 kế hoạch gắn lõi CNN vào SoC VexRiscv, agent Gemini, 19/12/2026: lõi tích chập 3×3 INT8 viết lại theo README của `Senthil7271/CNN_Accelarator` vì repo không có RTL; sandbox Sim PASS 4 090 kết quả, chưa chạy trên cluster; `cnn-soc-int`, `cnn-soc` tạo sau khi baseline lõi xong),
+  `cnn-core` (lần 1 kế hoạch gắn lõi CNN vào SoC VexRiscv, agent Gemini, 19/12/2026: lõi tích chập 3×3 INT8 viết lại theo README của `Senthil7271/CNN_Accelarator` vì repo không có RTL; baseline cluster 19/12/2026 lộ lỗi SAIF của kit (đã sửa) rồi dừng ở STA tt + OCV (-0,712 ns, 10 ns): thêm 1 tầng pipeline, chưa chạy lại; `cnn-soc-int`, `cnn-soc` tạo sau khi baseline lõi xong),
   `report` (slide). **Đồng bộ sang `setup` (06/12/2026, người dùng chốt):** mọi thứ ngoài `projects/` cộng
   `projects/demo-alu/`, mỗi lần đưa lên `main`; các project khác chỉ ở `demo`. Lịch sử chạy, số liệu, bẫy và quyết định
   của người dùng nằm trong `CLAUDE.md` của từng thư mục (`flow/CLAUDE.md` có các luật chung đã chốt): đọc trước khi sửa.
