@@ -78,4 +78,10 @@ python flow/run.py projects/cnn-core baseline
   tt + OCV ±10 % -0,712 ns. Yosys: đường dài nhất đi từ thanh ghi `scale` qua nhân 32×16, dịch, bão hoà trong một chu kỳ.
   Người dùng chọn thêm 1 tầng pipeline (giữ 10 ns vì các SoC VexRiscv chạy 100 MHz): chốt tích `qprod` rồi mới dịch và
   bão hoà, kết quả ra ở cạnh thứ 4 thay vì thứ 3. Sandbox: Sim PASS 4 090 kết quả, lint 0 lỗi; Yosys generic độ sâu
-  logic 104 → 94 (phép nhân vẫn là đường dài nhất). Chưa chạy lại trên cluster.
+  logic 104 → 94 (phép nhân vẫn là đường dài nhất).
+- 19/12/2026, cluster `baseline-20261219-190128` (bản có tầng pipeline): **KẾT QUẢ: OK**, 12,5 phút. Sim PASS, coverage
+  line 18/18, branch 15/16, toggle 570/672. FPGA 100 MHz: 1 025 LUT, 258 FF, WNS 0,285 / WHS 0,166 ns (Fmax ước lượng
+  102,9 MHz), methodology 0 critical, SAIF khớp 96 %, động 23,193 mW (tổng 107,163), GLS PASS. ASIC sky130hd 10 ns:
+  cell 188 043 µm², die 424 387 µm² (util 44,75 %), 11 468 cell, 3 110 flop, 557 buffer clock, 32,5 mW; STA tt setup
+  1,435 / hold 0,327 ns, tt + OCV ±10 % setup 0,443 / hold 0,261 ns; DRC/antenna 0, LVS khớp, GLS PASS; route 449 s.
+  Đây là mốc của lần 1.
