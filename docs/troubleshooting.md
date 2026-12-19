@@ -1,7 +1,7 @@
 # Lỗi đã gặp và cách sửa
 
-Tra theo giai đoạn. Mọi dòng ở đây đã gặp thật trên máy (trừ mục 5, cluster nhiều máy, chưa kiểm chứng, và dòng ghi
-"chưa gặp"). Lỗi khi chạy `flow/` (Sim FAIL, lint, GLS, timing): [flow/README.md](../flow/README.md) mục "Khi bị chặn".
+Tra theo giai đoạn. Mọi dòng ở đây đã gặp thật trên máy (trừ mục 4, cluster nhiều máy, chưa kiểm chứng, và dòng ghi
+"chưa gặp"). Lỗi khi dựng Chipyard (repo bỏ Chipyard từ 19/12/2026) nằm trong lịch sử git của file này. Lỗi khi chạy `flow/` (Sim FAIL, lint, GLS, timing): [flow/README.md](../flow/README.md) mục "Khi bị chặn".
 
 ## 1. Cài máy (Docker, SSH, conda)
 
@@ -15,50 +15,7 @@ Tra theo giai đoạn. Mọi dòng ở đây đã gặp thật trên máy (trừ
 | `Permission denied` trong file mount (`-v`) | SELinux: thêm `:z` vào mount |
 | Pull image timeout | Tăng `pull_timeout`, hoặc `docker pull` trước ([install.md](install.md) bước 5) |
 
-## 2. Dựng Chipyard (`scripts/setup-chipyard.sh`)
-
-Script dừng ở bước hỏng và in lệnh chạy tiếp; hỏng ở bước 1 thì phải xoá `.conda-lock-env`, `.conda-env` trước (script in
-sẵn lệnh). Hỏng ở bước 6–9 (FireSim/FireMarshal) xem [install.md](install.md) bước 6.
-
-| Triệu chứng | Nguyên nhân / cách sửa |
-|---|---|
-| Bước 1: `CondaHTTPError: HTTP 000 CONNECTION FAILED` | Mạng, không phải Chipyard. Script đã cho conda thử lại 10 lần; kiểm `curl -sI https://conda.anaconda.org/conda-forge/ \| head -1`, rồi chạy đúng hai lệnh script in ra. Cache gói conda nằm trong container tạm nên lần chạy lại tải lại từ đầu |
-| Bước 1 *(chưa gặp, có thể gặp)*: `import sre_parse` | `build-setup.sh` 1.15.0 tạo env conda-lock không ghim Python; conda-forge có thể kéo Python ≥ 3.13. Thêm `"python<3.13"` vào dòng `conda create -y -p "$CONDA_LOCK_ENV_PATH" ...` trong `scripts/build-setup.sh` của Chipyard, xoá `.conda-lock-env`, `.conda-env` rồi chạy lại |
-| Bước 2: `could not read Username for 'https://github.com'` khi clone `ibm/rocc-software` | Repo IBM đã bị xoá, Gemmini vẫn trỏ tới. Script tự trỏ sang bản sao `ucb-bar/rocc-software`; chạy lại đúng lệnh script in ra. Dòng `submodule_name: unbound variable` sau đó là lỗi phụ, bỏ qua |
-| Script từ chối chạy, in ID container | Đang có container khác dựng cùng thư mục. `docker stop <ID>`; container của script trước 14/11/2026 không có nhãn, tìm bằng `docker ps --filter ancestor=ghcr.io/ucb-bar/chia-chisel-build:latest` |
-| Sau khi dừng giữa bước 6: `fatal: Unable to find current revision in submodule path '<p>'` | Submodule FireSim tải dở. Xoá `.git/modules/sims/firesim/modules/<p>` và thư mục `sims/firesim/<p>`, rồi chạy lại |
-| Sau khi dừng giữa bước 6: bước 7 lỗi `object cde is not a member of package org.chipsalliance` | Submodule đã clone nhưng chưa checkout (thư mục chỉ có `.git`). Dò và gỡ, xem lệnh dưới bảng |
-| Bước 9: `sudo mount -o loop .../br-base.img ...` returned non-zero | FireMarshal cần root và thiết bị loop. Chạy riêng bước 8–9 với `--privileged` ([install.md](install.md) bước 6) |
-| Bước 9 với `--privileged` vẫn `failed to setup loop device` | Host chưa từng dùng loop nên `/dev/loop0` tạo sau khi container khởi động. Script nay tự `mknod` loop0–7 |
-| `CondaError: Run 'conda init'` | `env.sh` gọi `conda activate` khi conda chưa nạp: `source /home/ray/anaconda3/etc/profile.d/conda.sh` trước |
-| `Not a conda environment: /var/home/.../.conda-env` | Bazzite: `/home` là symlink tới `/var/home`; Chipyard dựng theo đường dẫn thật. Mount bằng `$(realpath ~/tools/chipyard)` (`chia-up-blocks.py` đã làm) |
-| Build đứng ở `make` hàng chục phút, `java` gần 0 % CPU, file `.part` trong `~/.cache/coursier` không lớn thêm | Coursier không có read timeout, một kết nối TCP tới Maven Central chết giữa chừng. Xem mục dưới bảng |
-
-Submodule FireSim chưa checkout, dò rồi gỡ từng đường dẫn in ra (thay `sim/cde`):
-
-```bash
-cd ~/tools/chipyard/sims/firesim && git submodule foreach --recursive --quiet '[ -n "$(ls -A | grep -vx .git)" ] || echo "RỖNG: $displaypath"'
-```
-
-```bash
-cd ~/tools/chipyard/sims/firesim && p=sim/cde && git -C "$p" reset -q --hard HEAD && git -C "$p" submodule update --init --recursive
-```
-
-Coursier treo: template cluster đã mount `JVM_CACHE` (mặc định `~/chia_cache/jvm`) vào cache coursier/sbt/ivy và đặt
-`JAVA_TOOL_OPTIONS` timeout (connect 30 s, read 120 s); kiểm chứng 13/11/2026 không còn treo. Nếu vẫn gặp, cắt socket
-của java từ host (container chạy `--net=host`), coursier sẽ thử lại:
-
-```bash
-sudo ss -tnp state established '( dport = :443 )' | grep java
-```
-
-```bash
-sudo ss -K state established dst '[::ffff:104.18.19.12]' dport = :443
-```
-
-(thay IP bằng IP thấy ở lệnh đầu).
-
-## 3. Bật và tắt cluster
+## 2. Bật và tắt cluster
 
 | Triệu chứng | Nguyên nhân / cách sửa |
 |---|---|
@@ -77,7 +34,7 @@ sudo ss -K state established dst '[::ffff:104.18.19.12]' dport = :443
 | Container không có mount mới sau khi đổi config | `chia up` dùng lại container cũ đang chạy: `--down` rồi bật lại |
 | `docker: command not found` | Đang ở trong container: `exit` ra host |
 
-## 4. Job, loop CHIA và agent
+## 3. Job, loop CHIA và agent
 
 | Triệu chứng | Nguyên nhân / cách sửa |
 |---|---|
@@ -93,7 +50,7 @@ sudo ss -K state established dst '[::ffff:104.18.19.12]' dport = :443
 | Công cụ tự dò số lõi chỉ chạy 1 luồng | Ray đặt `OMP_NUM_THREADS=1`, GNU `nproc` tôn trọng biến này. Truyền số luồng rõ ràng (`flow/` đã làm cho ORFS) |
 | Build bị kill giữa chừng, máy đơ | Hết RAM: giảm số job `make`, giới hạn RAM container (`ASIC_MEM`) |
 
-## 5. Cluster nhiều máy (chưa kiểm chứng)
+## 4. Cluster nhiều máy (chưa kiểm chứng)
 
 Viết từ docs và mã nguồn CHIA, chưa có máy thứ hai để thử. Xem [multi-machine.md](multi-machine.md).
 
@@ -103,5 +60,5 @@ Viết từ docs và mã nguồn CHIA, chưa có máy thứ hai để thử. Xem
 | Worker remote báo `Failed to connect to GCS at <HEAD_IP>:6379` | Firewall head chặn remote, hoặc `HEAD_IP` là IP remote không tới được (ví dụ IP Docker bridge) |
 | Node remote lúc có lúc không, task treo khi lấy kết quả | Thiếu chiều head → remote: mở firewall trên remote cho IP head |
 | Agent không kết nối được `http://<ip>:8000/...` | Firewall chặn cổng tool server giữa hai máy |
-| LLM sửa RTL nhưng bản build không đổi | Tool và build chạy ở hai container chipyard khác nhau: ghim bằng resource riêng |
+| LLM sửa RTL nhưng bản build không đổi | Tool và build chạy ở hai container khác nhau: ghim bằng resource riêng theo máy, hoặc dùng thư mục chung |
 | Dữ liệu chuyển chậm qua Tailscale | Ghim build và simulate trên cùng máy |

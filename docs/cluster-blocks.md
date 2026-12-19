@@ -1,12 +1,13 @@
-# Cluster theo khối: Chipyard + Verilator + Vivado + ASIC + LiteX
+# Cluster theo khối: Verilator + Vivado + ASIC + LiteX + agent
 
-Cluster CHIA một máy gồm các khối bật/tắt được. Dùng chung cho mọi project từ nay về sau. Cài công cụ cho từng khối:
-[install.md](install.md) bước 6–11.
+Cluster CHIA một máy gồm các khối bật/tắt được. Dùng chung cho mọi project. Cài công cụ cho từng khối:
+[install.md](install.md) bước 5–10. Từ 19/12/2026 repo bỏ Chipyard (người dùng chốt): khối `sim` chạy Verilator của
+image `chia-litex`, không còn mount Chipyard, cache JVM hay cờ `--no-chipyard`. Bản cũ của tài liệu (dựng Chipyard,
+flow `fpga/` của Chipyard ra bitstream Arty, chế độ `--no-chipyard`) nằm trong lịch sử git.
 Mọi công cụ nằm trong `~/tools` trên host và được mount vào container, nên sửa tay bằng editor được:
 
 ```
 ~/tools/
-├── chipyard/                 Chipyard gốc, tag 1.15.0 (khối sim, vivado; không cần khi --no-chipyard); toolchain + build nằm trong đây
 ├── OpenROAD-flow-scripts/    ORFS chép từ image chia-orfs (khối asic)
 ├── Xilinx/2025.1/            Vivado (khối vivado, mount chỉ đọc)
 └── litex/                    LiteX: các repo của litex_setup.py + venv .venv (khối litex; khối vivado chỉ đọc)
@@ -14,32 +15,30 @@ Mọi công cụ nằm trong `~/tools` trên host và được mount vào contai
 
 | Khối | Resource | Image | Mặc định | Trạng thái |
 |---|---|---|---|---|
-| `sim` | `sim` (flow: lint, build sim, GLS ASIC), `chipyard` (build Chisel) | `chia-chisel-build` + mount Chipyard; `--no-chipyard`: `chia-litex`, chỉ `sim` | bật | ✅ 1.15.0: `blocks_smoke.py --clean` build `RocketConfig` `SUCCESS=True` (14/11/2026) |
+| `sim` | `sim` (flow: lint, build sim, GLS ASIC) | `chia-litex` tự build, chỉ mount `WORK_DIR` | bật | ✅ chạy thật 08/12/2026 (lúc đó qua cờ `--no-chipyard`, nay là mặc định): `blocks_smoke.py` OK, baseline `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS |
 | `verilator` | `verilator_run` | `chia-verilator-run` | bật | ✅ |
-| `claude` | `claude_creds` | `chia-claude-code` + mount Chipyard **chỉ đọc** | bật (`--no-claude` để tắt) | ✅ (project rocket-fmax); mount Chipyard thêm 15/11/2026, chưa chạy thật |
+| `claude` | `claude_creds` | `chia-claude-code` + mount `~/.claude` | bật (`--no-claude` để tắt) | ✅ |
 | `antigravity` | `antigravity_creds` | `chia-antigravity` (tự build, `docker/antigravity-ray.Dockerfile`) + mount `~/.gemini` | tắt (`--antigravity` để bật) | Chưa chạy thật (19/12/2026; agent Gemini, `flow/README.md` mục "Agent Gemini") |
-| `vivado` | `vivado` | `chia-chisel-build` + mount Chipyard + `~/tools/Xilinx` | tắt (`--fpga`) | ✅ 1.15.0: `vivado v2025.1` trong worker; flow `fpga/` Arty A7-100T ra bitstream trong cùng image (mục 4, 14/11/2026) |
+| `vivado` | `vivado` | `chia-chisel-build` + mount `~/tools/Xilinx` | tắt (`--fpga`) | ✅ `vivado v2025.1` trong worker; `litex_smoke.py --fpga` ra bitstream Arty (mục 5) |
 | `asic` | `asic` | `chia-orfs` tự build + mount `~/tools/OpenROAD-flow-scripts` | tắt (`--asic`) | ✅ `blocks_smoke.py` thấy openroad/yosys, `flow_writable` (08/11/2026) |
-| `litex` | `litex` | `chia-litex` tự build (`chia-chisel-build` + Verilator, GCC RISC-V) + mount `~/tools/litex` | tắt (`--litex`) | ✅ chạy thật 01/12/2026: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK` (mục 6) |
+| `litex` | `litex` | `chia-litex` tự build (`chia-chisel-build` + Verilator, GCC RISC-V) + mount `~/tools/litex` | tắt (`--litex`) | ✅ chạy thật 01/12/2026: `litex_smoke.py --fpga` ra `KẾT QUẢ: OK` (mục 5) |
+
+Image `chia-chisel-build` của CHIA chỉ còn làm nền: khối `vivado` chạy trực tiếp trên nó, `chia-litex` dựng FROM nó
+(Ray và Python khớp head). Verilator của khối `sim` là 5.020 (image `chia-litex`); số lint/coverage của các baseline
+chạy bằng Verilator 5.022 của Chipyard (trước 08/12/2026) có thể lệch, nên chạy lại baseline trước khi so.
 
 File liên quan:
 
 - `configs/cluster-blocks.template.yaml`: template, không `chia up` thẳng.
-- `scripts/setup-chipyard.sh`: clone Chipyard gốc (ghim tag) và dựng trong container.
 - `docs/install.md`: cài từ đầu theo từng bước (kể cả cài lại).
 - `scripts/chia-up-blocks.py`: sinh `cluster.gen.yaml` theo khối và `chia up`.
-- `docker/orfs-ray.Dockerfile`: image cho khối asic.
-- `scripts/setup-orfs.sh`: chép ORFS từ image ra `~/tools` để sửa tay.
+- `docker/orfs-ray.Dockerfile`, `scripts/setup-orfs.sh`: image khối asic, chép ORFS ra `~/tools` để sửa tay.
+- `docker/litex-ray.Dockerfile`, `scripts/setup-litex.sh`, `examples/litex_smoke.py`: image (khối sim và litex), dựng
+  `~/tools/litex` và smoke test của khối litex (mục 5).
+- `docker/antigravity-ray.Dockerfile`: image khối antigravity.
 - `examples/blocks_smoke.py`: kiểm tra các khối đang bật.
-- `docker/litex-ray.Dockerfile`, `scripts/setup-litex.sh`, `examples/litex_smoke.py`: image, dựng `~/tools/litex` và smoke
-  test của khối litex (mục 6).
 
-## 1. Dựng Chipyard
-
-Dựng bằng `scripts/setup-chipyard.sh` theo [install.md](install.md) bước 6 (kể cả cách làm việc tay trong container
-`chipyard-dev`). Đồng bộ lên bản Chipyard mới hơn 1.15.0 là việc riêng, chưa làm.
-
-## 2. Bật cluster
+## 1. Bật cluster
 
 ```bash
 conda activate chia_env && cd ~/CHIA-workflow
@@ -49,16 +48,17 @@ conda activate chia_env && cd ~/CHIA-workflow
 python scripts/chia-up-blocks.py
 ```
 
-Thêm `--fpga`, `--asic`, `--no-claude` tuỳ nhu cầu; `--dry-run` để chỉ xem config. `--verilator-slots N` cho N sim
-chạy song song trong container verilator (mặc định 1). `ASIC_MEM=20g` đổi giới hạn RAM của container asic (mặc định
-`12g`; flow quá giới hạn thì container bị OOM-kill, không ảnh hưởng máy). Chipyard khác chỗ
-mặc định (`~/tools/chipyard`) thì đặt `CHIPYARD_FORK=/đường/dẫn/tuyệt/đối`; ORFS khác chỗ thì `ORFS_DIR`.
+Thêm `--fpga`, `--asic`, `--litex`, `--antigravity`, `--no-claude` tuỳ nhu cầu; `--dry-run` để chỉ xem config.
+`--verilator-slots N` cho N sim chạy song song trong container verilator (mặc định 1). `ASIC_MEM=20g` đổi giới hạn RAM
+của container asic (mặc định `12g`; flow quá giới hạn thì container bị OOM-kill, không ảnh hưởng máy). ORFS khác chỗ
+mặc định thì `ORFS_DIR`, Vivado thì `XILINX_DIR`, `VIVADO_VERSION`, LiteX thì `LITEX_DIR`.
 
-**Thư mục làm việc chung `WORK_DIR`** (mặc định `~/chia_demo`, thêm và kiểm chứng 20/11/2026: khối sim (lúc đó tên chipyard), verilator, claude ghi được, job `demo-alu` build ở khối sim rồi chạy ở verilator qua thư mục này): script tạo thư mục
-nếu chưa có và mount nó **cùng đường dẫn thật** (`/var/home/...`) vào cả 5 khối, ghi được (khối `claude` cũng ghi được
-ở đây, khác với Chipyard chỉ đọc). Lưu ý: tạo lại container (`--down` rồi bật lại) mới có mount mới; `chia up` gặp container cũ đang chạy thì dùng lại nó. Loop ghi file lớn (VCD, bitstream, GDS, báo cáo) và file agent sửa vào đây, vì
-`--working-dir` chỉ chép code vào mỗi container dưới dạng bản tạm. Đổi chỗ bằng `WORK_DIR=/đường/dẫn`. Script kiểm
-trước: Chipyard có `env.sh`, Vivado có `settings64.sh`, image `chia-orfs` đã build, Claude đã đăng nhập.
+**Thư mục làm việc chung `WORK_DIR`** (mặc định `~/chia_demo`, kiểm chứng 20/11/2026): script tạo thư mục nếu chưa có và
+mount nó **cùng đường dẫn thật** (`/var/home/...`) vào mọi khối, ghi được. Lưu ý: tạo lại container (`--down` rồi bật
+lại) mới có mount mới; `chia up` gặp container cũ đang chạy thì dùng lại nó. Loop ghi file lớn (VCD, bitstream, GDS, báo
+cáo) và file agent sửa vào đây, vì `--working-dir` chỉ chép code vào mỗi container dưới dạng bản tạm. Đổi chỗ bằng
+`WORK_DIR=/đường/dẫn`. Script kiểm trước: image `chia-litex` (khối sim) đã build, Vivado có `settings64.sh`, image
+`chia-orfs` đã build, Claude đã đăng nhập.
 
 Tắt cluster (từ `~/CHIA-workflow`):
 
@@ -73,82 +73,40 @@ container nào bị gỡ (gặp 15/11/2026).
 `cluster_name` là `default` như các config khác: mỗi lúc chỉ chạy một cluster.
 Tên container thực tế có hậu tố `-0` (ví dụ `chia-sim-dingus-0`; trước 08/12/2026 khối sim tên `chipyard`, container `chia-chipyard-*`).
 
-## 3. Kiểm tra
+## 2. Kiểm tra
 
 ```bash
 cd ~/CHIA-workflow/examples && chia job submit --working-dir . -- python blocks_smoke.py
 ```
 
-Cần thấy `[chipyard] env` có `RISCV=<chipyard>/.conda-env/riscv-tools`, `SUCCESS=True`, và
-`KẾT QUẢ: OK`. Thêm `--clean` để build lại từ đầu (xoá cả `chipyard.jar`).
+Cần thấy `[sim]` có đường dẫn `verilator` và `Verilator 5.020`, khối bật thêm in phiên bản công cụ, rồi `KẾT QUẢ: OK`.
 
-## 4. Khối vivado (FPGA)
+## 3. Khối vivado (FPGA)
 
-Vivado cài trên host ở `~/tools/Xilinx/<phiên bản>/Vivado` (bố cục từ 2025.1), mount chỉ đọc
-đúng cùng đường dẫn thật (`settings64.sh` ghi cứng đường dẫn lúc cài). Thư mục khác thì đặt `XILINX_DIR`. Phiên bản lấy từ `VIVADO_VERSION` (mặc định `2025.1`). Khối dùng chung Chipyard
-với khối sim để chạy flow `fpga/` của Chipyard.
+Vivado cài trên host ở `~/tools/Xilinx/<phiên bản>/Vivado` (bố cục từ 2025.1), mount chỉ đọc đúng cùng đường dẫn thật
+(`settings64.sh` ghi cứng đường dẫn lúc cài). Thư mục khác thì đặt `XILINX_DIR`. Phiên bản lấy từ `VIVADO_VERSION` (mặc
+định `2025.1`). `flow/` chạy Vivado out-of-context theo part, lệnh `board` dùng vỏ board của kit; không cần board file
+Digilent.
 
-### Flow `fpga/` ra bitstream (Arty A7-100T)
+Chạy Vivado tay ngoài CHIA thì container phải có `--net=host`: thiếu nó Vivado sập ngay sau `Routing Is Done`
+(`realloc(): invalid old size`, bước kiểm license lấy thông tin máy qua `libudev`; gặp 14/11/2026). Container của CHIA
+luôn có `--net=host`.
 
-Đã chạy thật 14/11/2026 với `RocketArty100TConfig` có sẵn của Chipyard 1.15.0, trong container cùng image và
-cùng mount với khối vivado: bitstream `Arty100THarness.bit` (3,8 MB), WNS +0,129 ns ở 50 MHz. Hold còn âm
-nhẹ ở 4 endpoint (WHS −0,063 ns) với config gốc của upstream; flow vẫn ra bitstream (fpga-shells chỉ dừng khi
-setup slack âm). Cần hai thứ:
+## 4. Khối asic (OpenROAD-flow-scripts)
 
-1. **Board file Digilent** (fpga-shells gán board part `digilentinc.com:arty-a7-100:part0:1.1`; thiếu thì
-   Vivado không mở được project): cài theo [install.md](install.md) bước 9. Kiểm tra (cần thấy
-   `digilentinc.com:arty-a7-100:part0:1.1`):
-
-   ```bash
-   source ~/tools/Xilinx/2025.1/Vivado/settings64.sh && echo 'puts "BOARDS: [get_board_parts digilentinc.com:arty-a7-100:*]"' > /tmp/b.tcl && vivado -mode batch -nojournal -nolog -source /tmp/b.tcl | grep BOARDS
-   ```
-
-2. **Container phải có `--net=host`.** Thiếu nó thì Vivado sập ngay sau `Routing Is Done`
-   (`realloc(): invalid old size`, `Abnormal program termination (6)`; stack trong `hs_err_pid*.log` đi qua
-   `libXil_lmgr11` → `GetHostInfo` → `libudev udev_enumerate_scan_devices`: bước kiểm license lấy thông tin
-   máy). Lỗi lặp lại y hệt khi chạy lại; thêm `--net=host` thì qua. Container của CHIA luôn có `--net=host`,
-   nên chỉ cần nhớ khi chạy tay.
-
-Chạy tay (sbt elaborate khoảng 10–20 phút, Vivado khoảng 30–60 phút; dùng chung cache JVM với khối sim):
-
-```bash
-CY=$(realpath ~/tools/chipyard); XD=$(realpath ~/tools/Xilinx); J=$(realpath ~/chia_cache/jvm); docker run --rm --net=host --shm-size=10.24gb --security-opt label=disable -v $CY:$CY -v $XD:$XD:ro -v $J/coursier:/home/ray/.cache/coursier -v $J/sbt:/home/ray/.sbt -v $J/ivy2:/home/ray/.ivy2 -e "JAVA_TOOL_OPTIONS=-Dsun.net.client.defaultConnectTimeout=30000 -Dsun.net.client.defaultReadTimeout=120000" -w $CY ghcr.io/ucb-bar/chia-chisel-build:latest bash -c "source /home/ray/anaconda3/etc/profile.d/conda.sh && source env.sh && source $XD/2025.1/Vivado/settings64.sh && export PATH=$XD/2025.1/Vivado/bin:\$PATH && cd fpga && make SUB_PROJECT=arty100t bitstream 2>&1 | tee build-arty100t.log | tail -40"
-```
-
-Kết quả nằm ở `fpga/generated-src/chipyard.fpga.arty100t.Arty100THarness.RocketArty100TConfig/obj/`
-(`Arty100THarness.bit`, `report/timing.txt`, checkpoint `post_synth/post_opt/post_place/post_route.dcp`).
-Trên 1.15.0 jar của `fpga/` là `.classpath_cache/chipyard_fpga.jar`, tách khỏi `chipyard.jar` của
-`sims/verilator`, nên không còn lỗi `--top-module` như fork 1.10.0. Hàng chục `CRITICAL WARNING` ở
-`arty-master.xdc` là chân của file constraint mẫu không được dùng, bỏ qua được.
-
-Qua job CHIA: `examples/fpga_smoke.py` (đã xoá khỏi `setup` 06/12/2026, còn trong lịch sử git) chạy `make SUB_PROJECT=arty100t bitstream` trên worker
-`vivado`. Kiểm khối vivado nay dùng `examples/litex_smoke.py --fpga` (mục 6, bitstream Arty 1,9 phút).
-
-**Đã chạy thật 14/11/2026** (cluster `chia-up-blocks.py --fpga`, `fpga_smoke.py --clean`): `rc: 0`, 11,1 phút, ra
-`Arty100THarness.bit` 3 825 916 byte, WNS 0,129 ns, WHS −0,063 ns (4 endpoint, như lần chạy tay), `KẾT QUẢ: OK`;
-`chia down` gỡ sạch 4 container và head.
-
-Nếu Vivado hỏng sau place, chạy tiếp từ checkpoint thay vì làm lại từ đầu (route, bitstream, report):
-
-```bash
-CY=$(realpath ~/tools/chipyard); XD=$(realpath ~/tools/Xilinx); B=$CY/fpga/generated-src/chipyard.fpga.arty100t.Arty100THarness.RocketArty100TConfig; S=$CY/fpga/fpga-shells/xilinx/common/tcl; printf 'set top Arty100THarness\nset wrkdir [file join [pwd] obj]\nopen_checkpoint [file join $wrkdir post_place.dcp]\nsource %s/route.tcl\nsource %s/bitstream.tcl\nsource %s/report.tcl\n' $S $S $S > $B/resume-route.tcl; docker run --rm --net=host --shm-size=10.24gb --security-opt label=disable -v $CY:$CY -v $XD:$XD:ro -w $B ghcr.io/ucb-bar/chia-chisel-build:latest bash -c "source $XD/2025.1/Vivado/settings64.sh && export PATH=$XD/2025.1/Vivado/bin:\$PATH && vivado -nojournal -mode batch -source resume-route.tcl 2>&1 | tee resume-route.log | tail -30"
-```
-
-## 5. Khối asic (OpenROAD-flow-scripts)
-
-Image `chia-orfs` và `~/tools/OpenROAD-flow-scripts`: [install.md](install.md) bước 7. Khối asic mount thư mục này đè lên
+Image `chia-orfs` và `~/tools/OpenROAD-flow-scripts`: [install.md](install.md) bước 6. Khối asic mount thư mục này đè lên
 `/OpenROAD-flow-scripts`, chạy bằng UID của host nên kết quả trong `flow/results` sửa/xoá được trên host. Giới hạn RAM
-của container: `ASIC_MEM` (mục 2).
+của container: `ASIC_MEM` (mục 1).
 
-## 6. Khối litex (LiteX, tuỳ chọn)
+## 5. Khối litex (LiteX, tuỳ chọn)
 
 [LiteX](https://github.com/enjoy-digital/litex) dựng SoC bằng Python (Migen): CPU (VexRiscv, PicoRV32, Rocket...),
-bus, UART, DRAM, rồi xuất Verilog, BIOS và project Vivado cho board có trong `litex-boards` (có Arty A7). Khối này là
-lựa chọn thứ hai bên cạnh Chipyard để sinh SoC; hai khối độc lập (khối litex không cần Chipyard).
+bus, UART, DRAM, rồi xuất Verilog, BIOS và project Vivado cho board có trong `litex-boards` (có Arty A7). Đây là cách
+duy nhất repo dùng để sinh SoC (từ 19/12/2026 repo bỏ Chipyard).
 
 Bố cục giống ORFS: image chỉ chứa công cụ hệ thống, LiteX nằm trên host ở `~/tools/litex` và được mount vào.
 
-Image `chia-litex` và `~/tools/litex`: [install.md](install.md) bước 8.
+Image `chia-litex` và `~/tools/litex`: [install.md](install.md) bước 7.
 
 **Bật cluster và smoke test:**
 
@@ -191,32 +149,6 @@ Trước đó, trong sandbox (Ubuntu 24.04, Python 3.13, Verilator
 giả ra `KẾT QUẢ: OK` (sim 19 s, ROM 7 067 từ BIOS, tcl trỏ vào `LITEX_DIR`). Trên máy người dùng image là Ubuntu 22.04
 (GCC RISC-V 10.2 của apt): khác sandbox ở bản GCC.
 
-## 7. Máy không có Chipyard (`--no-chipyard`, tuỳ chọn)
-
-Mặc định vẫn như các mục trên. Máy nào không muốn dựng Chipyard (bỏ [install.md](install.md) bước 6, tiết kiệm 3–6 giờ và
-vài chục GB) thì bật cluster với `--no-chipyard`, hoặc đặt `export CHIA_NO_CHIPYARD=1` trong `~/.bashrc` của máy đó để
-script tự bật cờ này. Cần image `chia-litex:latest` (bước 8).
-
-Flow `flow/` chỉ dùng Chipyard để lấy Verilator ở khối `sim` (`sim_build`: lint + build sim; `asic_gls`). Ở chế độ này:
-
-| Khối | Thay đổi |
-|---|---|
-| `sim` | Chạy image `chia-litex` (Verilator 5.020 trong `/usr/local/bin`, cùng Python/Ray với `chia-chisel-build`), chỉ mount `WORK_DIR`, chỉ có resource `sim` (bỏ `chipyard`). Code `flow/` không đổi |
-| `vivado` | Bỏ `source env.sh` của Chipyard, mount Chipyard và cache JVM (`JVM_CACHE` không dùng, không tạo `~/chia_cache/jvm`); chỉ còn Vivado |
-| `claude`, `asic` | Bỏ mount Chipyard |
-| `verilator`, `litex` | Không đổi |
-
-Mất: flow `fpga/` của Chipyard (mục 4), SoC Chisel, phần build `RocketConfig` của `blocks_smoke.py` (script tự nhận ra và
-chỉ kiểm Verilator). Verilator đổi từ 5.022 (Chipyard) sang 5.020 (image `chia-litex`): số lint/coverage của baseline cũ
-có thể lệch, nên chạy lại baseline trước khi so.
-
-Trạng thái: chạy thật 08/12/2026 trên máy Bazzite ([head-bazzite.md](head-bazzite.md)): `blocks_smoke.py` OK, baseline
-`demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS ra `KẾT QUẢ: OK`; binary build ở khối `sim` chạy được ở `chia-verilator-run`;
-coverage Sim và diện tích ASIC trùng bản Verilator 5.022 của Chipyard. `demo-alu/CG` và `litex-soc-mini` cũng
-ra `KẾT QUẢ: OK`, FPGA/ASIC trùng số; riêng coverage line/branch của `litex-soc-mini` cao hơn lần chạy bằng 5.022 (cùng số chu kỳ,
-cùng kết quả: do cách hai bản Verilator đếm coverage, xem [head-bazzite.md](head-bazzite.md)). Coverage chỉ so được giữa
-các lần chạy cùng bản Verilator.
-
 ## Lỗi đã gặp
 
-Xem [troubleshooting.md](troubleshooting.md) mục 2 (dựng Chipyard, coursier treo) và mục 3 (bật/tắt cluster, từng khối).
+Xem [troubleshooting.md](troubleshooting.md) mục bật/tắt cluster và từng khối.

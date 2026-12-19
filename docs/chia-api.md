@@ -5,8 +5,10 @@ cả worker container. Nếu chưa cài đặt, làm theo [install.md](install.m
 trước. Khi muốn thêm máy khác làm worker, xem [multi-machine.md](multi-machine.md).
 
 Nội dung tổng hợp từ docs chính thức (`~/work/chia/docs/`), mã nguồn `chia/` (bản 2.0.1)
-và những gì đã chạy thật trên Bazzite. Cluster `configs/cluster-local.yaml` đã chạy
-hết 4 bước Hello World.
+và những gì đã chạy thật trên Bazzite. Ví dụ dùng resource của cluster theo khối
+([cluster-blocks.md](cluster-blocks.md)): `sim`, `verilator_run`, `claude_creds`... Từ 19/12/2026 repo bỏ Chipyard
+(người dùng chốt): các node `chia.chipyard.*` và tutorial Hello World (cần Chipyard) vẫn có trong gói CHIA nhưng repo
+không dùng; bản cũ của tài liệu này trong lịch sử git.
 
 Mục lục:
 1. [Kiến trúc một máy](#1-kiến-trúc-một-máy)
@@ -28,15 +30,14 @@ Mục lục:
 ```
 Máy Bazzite (THIS_MACHINE, ví dụ 192.168.1.3)
 │
-├─ ~/chia-hello-world/ (hoặc thư mục dự án của bạn)  ← loop .py, file C, ...
+├─ ~/CHIA-workflow/ (hoặc thư mục dự án của bạn)     ← loop .py, file C, ...
 ├─ conda chia_env: chia CLI + Ray 2.54 (Python 3.10.19)
 ├─ Ray HEAD (GCS :6379, dashboard :8265)            ← chạy trong systemd-run --user --scope
 ├─ DRIVER: python my_loop.py                         ← chạy trên host, trong chia_env
 │
-├─ container chia-sim-<user>-0        resources {"sim": 1, "chipyard": 1}
-│     /home/ray/chipyard: Chipyard + RISC-V gcc + Verilator + sbt/Java
+├─ container chia-sim-<user>-0        resources {"sim": 1}            (image chia-litex: Verilator, GCC RISC-V)
 ├─ container chia-verilator-<user>-0  resources {"verilator_run": 1}
-└─ container chia-opencode-<user>-0   resources {"opencode_creds": 1}
+└─ container chia-claude-<user>-0     resources {"claude_creds": 1}   (Claude Code)
 ```
 
 Một dự án CHIA gồm hai phần:
@@ -44,7 +45,7 @@ Một dự án CHIA gồm hai phần:
 | Phần | Là gì | Ở đâu |
 |---|---|---|
 | **Loop** | Script Python mô tả *làm gì*: các tác vụ (node) và dữ liệu chảy giữa chúng | `my_loop.py`, chạy làm driver |
-| **Cluster** | *Chạy ở đâu*: các logical worker (container) cùng resource của chúng | `configs/cluster-local.yaml` |
+| **Cluster** | *Chạy ở đâu*: các logical worker (container) cùng resource của chúng | `cluster.gen.yaml` (sinh bởi `scripts/chia-up-blocks.py`) |
 
 Từ vựng (mượn của Ray):
 
@@ -54,8 +55,8 @@ Từ vựng (mượn của Ray):
 - **Actor**: worker có trạng thái. CHIA dùng actor cho tool server MCP, cache và profiler.
 - **ObjectRef**: "future" mà `chia_remote` trả về ngay. Lấy giá trị bằng `get(ref)`, hoặc
   truyền thẳng ref vào node khác.
-- **Resources**: nhãn kèm số lượng. Task yêu cầu `{"chipyard": 1}` chỉ chạy ở container có
-  `chipyard` còn trống. **Đây là cách chọn task chạy ở container nào.**
+- **Resources**: nhãn kèm số lượng. Task yêu cầu `{"sim": 1}` chỉ chạy ở container có
+  `sim` còn trống. **Đây là cách chọn task chạy ở container nào.**
 
 Có hai loại cạnh (edge) trong đồ thị:
 - **Lập trình (programmatic):** bạn tự gọi `node.chia_remote(...)` theo thứ tự trong code.
@@ -68,8 +69,8 @@ conda activate chia_env
 export THIS_MACHINE=$(ip route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
 CL=~/CHIA-workflow/configs/cluster-local.yaml
 
-chia up $CL -y              # bật head + 3 worker
-chia status                 # = ray status: phải thấy 4 node, resource chipyard/verilator_run/opencode_creds
+chia up $CL -y              # bật head + 2 worker (cluster nhỏ để thử; cluster thật: chia-up-blocks.py)
+chia status                 # = ray status: phải thấy 3 node, resource verilator_run/opencode_creds
 chia list nodes             # = ray list nodes
 chia up --add $CL -y        # sau khi sửa yaml: chỉ tạo worker mới hoặc đã chết, giữ worker đang chạy
 chia down $CL -y            # tắt worker rồi tắt head (giải phóng ~20 GB RAM)
@@ -78,11 +79,9 @@ chia down $CL -y            # tắt worker rồi tắt head (giải phóng ~20 G
 - Dashboard: <http://127.0.0.1:8265>. Tab Jobs có log, tab Cluster cho biết task chạy ở
   container nào.
 - Muốn vào xem bên trong một container: `docker exec -it chia-sim-$USER-0 bash`.
-- **Mọi thay đổi bên trong container sẽ mất khi `chia down`**, kể cả RTL do agent sửa.
-  Muốn trả Chipyard về bản gốc mà không tắt cả cluster:
+- **Mọi thay đổi bên trong container sẽ mất khi `chia down`**, kể cả file agent sửa, trừ thư mục mount từ host
+  (cluster theo khối mount `WORK_DIR`). Tạo lại một container mà không tắt cả cluster:
   `docker rm -f chia-sim-$USER-0 && chia up --add $CL -y`.
-- Máy có 23 GB RAM thì chỉ nên để **1** worker chipyard: mỗi lần build RocketConfig tốn
-  12–16 GB.
 
 ## 3. Chạy job
 
@@ -106,9 +105,9 @@ chia job stop exp1 --kill-tracked-pids                   # dừng job và giết
 ```python
 from chia.base.ChiaFunction import ChiaFunction, get
 
-@ChiaFunction(resources={"chipyard": 1})          # chỉ chạy ở container có "chipyard"
+@ChiaFunction(resources={"sim": 1})               # chỉ chạy ở container có "sim"
 def compile_program(src: str) -> bytes:
-    ...                                           # code này chạy BÊN TRONG container chipyard
+    ...                                           # code này chạy BÊN TRONG container sim
     return elf_bytes
 ```
 
@@ -124,24 +123,27 @@ Bốn cách gọi:
 Node là **method của class** (đa số node có sẵn) thì phải truyền `self` tường minh:
 
 ```python
-cb = ChiselBuildNode("/home/ray/chipyard", "RocketConfig")
-ref = cb.build.chia_remote(cb)        # chú ý: truyền cb
+class Sim:
+    @ChiaFunction(resources={"verilator_run": 1})
+    def run(self, binary: bytes, elf: bytes) -> str: ...
+
+sim = Sim()
+ref = sim.run.chia_remote(sim, binary, elf)        # chú ý: truyền sim
 ```
 
 **Nối node thành đồ thị**: truyền thẳng `ObjectRef` vào node sau, không cần `get()`. Ray
 tự chờ input sẵn sàng, còn các nhánh độc lập thì chạy song song:
 
 ```python
-bin_ref   = compile_program.chia_remote(src)        # chạy song song...
-build_ref = cb.build.chia_remote(cb)                # ...với cái này
-res = get(sim.run.chia_remote(sim, build_ref, bin_ref, "t.riscv", "/home/ray"))
+elf_ref   = compile_program.chia_remote(src)        # chạy song song...
+build_ref = build_sim.chia_remote(rtl)              # ...với cái này
+res = get(sim.run.chia_remote(sim, build_ref, elf_ref))
 ```
 
 **Chạy nhiều task song song rồi gom kết quả** (fan-out/fan-in):
 
 ```python
-refs = [sim.run.chia_remote(sim, build_ref, elf, f"t{i}.riscv", "/home/ray")
-        for i, elf in enumerate(elfs)]
+refs = [sim.run.chia_remote(sim, build_ref, elf) for elf in elfs]
 results = get(refs)                   # get() nhận cả list
 ```
 
@@ -161,8 +163,8 @@ Công cụ nâng cao:
 
 **Quy tắc vàng:** truyền **dữ liệu** (str, bytes, dataclass) giữa các node, không truyền
 **đường dẫn file**. Ngay trên một máy, mỗi container có filesystem riêng: file mà node
-chạy trong container chipyard tạo ra sẽ không có trong container verilator. Các node có
-sẵn đều tuân theo quy tắc này, ví dụ `BuildArtifact` chứa nguyên bytes của simulator.
+chạy trong container sim tạo ra sẽ không có trong container verilator. Ngoại lệ: thư mục mount
+chung từ host (`flow/` dùng `WORK_DIR`, mount cùng đường dẫn vào mọi khối, nên truyền đường dẫn dưới đó được).
 
 ## 5. Resources và `cluster-local.yaml`
 
@@ -185,7 +187,7 @@ Cách nghĩ về resource:
   `{"verilator_run": 4}` (4 slot trong 1 container) hoặc `num_workers: 4` (4 container),
   rồi chạy `chia up --add`.
 - **Phân số để dùng chung:** các LLM node yêu cầu `opencode_creds: 0.01`, nên một container
-  `{"opencode_creds": 1}` chạy được tới 100 prompt song song. Ngược lại, `chipyard: 1`
+  `{"opencode_creds": 1}` chạy được tới 100 prompt song song. Ngược lại, `sim: 1`
   chiếm trọn container.
 - **Thêm loại worker mới:** thêm một node type mới, ví dụ Claude Code (mục 6). Chạy
   `chia up --add`, rồi `chia status` để thấy resource mới.
@@ -193,8 +195,6 @@ Cách nghĩ về resource:
 
 | Node / LLM | Resource cần |
 |---|---|
-| `ChiselBuildNode.build`, `BashTool` trong tutorial | `chipyard` |
-| `VerilatorRunNode.run` | `verilator_run` |
 | `OpenCodeLLM` / `ClaudeCodeLLM` / `CodexLLM` / `CopilotLLM` / `AntigravityLLM` | `opencode_creds` / `claude_creds` / `codex_creds` / `copilot_creds` / `antigravity_creds` |
 | `OpenAILLM` / `OpenRouterLLM` / `GroqLLM` / `FireworksLLM` / `NvidiaLLM` | `openai_creds` / `openrouter_creds` / `groq_creds` / `fireworks_creds` / `nvidia_nim_creds` |
 | `BedrockLLM` / `VertexGeminiLLM` / `OllamaLLM` / `VLLMLLM` | `bedrock_creds` / `vertex_creds` / `ollama_creds` / `vllm_creds` |
@@ -202,13 +202,13 @@ Cách nghĩ về resource:
 Muốn xem node yêu cầu resource gì, đọc dòng `@ChiaFunction(resources=...)` trong
 `~/work/chia/chia/...`.
 
-**Tool đang chạy vẫn giữ resource.** `BashTool(task_options={"resources": {"chipyard": 1}})`
-chiếm slot chipyard duy nhất. Phải gọi `bash.stop()` trước khi build, nếu không build sẽ
-chờ mãi.
+**Tool đang chạy vẫn giữ resource.** `BashTool(task_options={"resources": {"sim": 1}})`
+chiếm slot sim duy nhất. Phải gọi `bash.stop()` trước khi chạy task khác cần `sim`, nếu không
+task đó sẽ chờ mãi.
 
 Muốn giữ lại chỉnh sửa trong container, chọn một trong hai cách:
 - Cho agent chạy `git diff > /tmp/x.patch`, rồi đọc patch về qua một node.
-- Mount thư mục host vào container: `run_options: ["-v /var/home/<user>/cy-work:/home/ray/work:z"]`.
+- Mount thư mục host vào container: `run_options: ["-v /var/home/<user>/work:/home/ray/work:z"]`.
   `:z` là cần thiết vì SELinux trên Bazzite.
 
 ## 6. Agent: LLM + ChiaTool
@@ -223,12 +223,11 @@ print(resp.result, resp.success)       # QueryResult: result, returncode, stderr
 ```
 
 - `timeout_seconds` mặc định là **600 giây cho mỗi lần thử**, thử tối đa `retries=3`
-  lần. Ở step 4 Hello World, agent tự build thử nên vượt 600 giây hai lần. Hãy tăng
-  timeout, hoặc dặn agent "đừng tự build".
+  lần. Agent tự build thử thì dễ vượt mức này: hãy tăng timeout, hoặc dặn agent "đừng tự build".
 - Gọi LLM qua API (không qua CLI agent): `OpenAILLM`, `OpenRouterLLM`, `OllamaLLM`,...
   trong `chia/models/openai_providers.py` và `ollama.py`. Các lớp này cũng nhận `tools=`.
 
-**Đổi sang Claude Code.** Đăng nhập `claude` trên host một lần (setup-bazzite mục 6),
+**Đổi sang Claude Code.** Đăng nhập `claude` trên host một lần ([install.md](install.md) bước 9),
 rồi thêm node type sau vào yaml:
 
 ```yaml
@@ -257,10 +256,10 @@ Trong loop dùng `from chia.models.claude import ClaudeCodeLLM` và
 
 ```python
 from chia.base.tools.BashTool import BashTool
-bash = BashTool("chipyard_bash", "/home/ray/chipyard",        # name, work_dir
+bash = BashTool("sim_bash", "/home/ray/work",                 # name, work_dir
                 timeout_seconds=120,                          # giới hạn MỖI lệnh
-                task_options={"resources": {"chipyard": 1}})
-resp = get(llm.prompt.chia_remote(llm, "Dùng chipyard_bash để ...", tools=[bash]))
+                task_options={"resources": {"sim": 1}})
+resp = get(llm.prompt.chia_remote(llm, "Dùng sim_bash để ...", tools=[bash]))
 bash.stop()
 ```
 
@@ -268,11 +267,10 @@ Tự viết tool:
 
 ```python
 from chia.base.tools.ChiaTool import ChiaTool
-from chia.chipyard.verilator_run_node import VerilatorRunNode
 
 class SimTool(ChiaTool):
-    def setup(self, build_artifact, binaries):
-        self.build_artifact, self.binaries = build_artifact, binaries
+    def setup(self, sim_binary, binaries):
+        self.sim_binary, self.binaries = sim_binary, binaries
         self.mcp.add_tool(self.run_test, name=f"{self.name}_run_test")
 
     def run_test(self, test_name: str) -> str:
@@ -281,11 +279,10 @@ class SimTool(ChiaTool):
         Args:
             test_name: một trong các tên test có sẵn.
         """
-        sim = VerilatorRunNode()
+        sim = Sim()                       # node tự viết ở mục 4
         # Tool gọi lại node: dùng chia_remote_blocking để trả giá trị thật cho agent.
-        r = sim.run.chia_remote_blocking(sim, self.build_artifact, self.binaries[test_name],
-                                         f"{test_name}.riscv", "/home/ray")
-        return r.log[-4000:]
+        log = sim.run.chia_remote_blocking(sim, self.sim_binary, self.binaries[test_name])
+        return log[-4000:]
 ```
 
 - **Docstring và type hint là "giao diện"** mà agent đọc, nên viết rõ ràng.
@@ -299,17 +296,13 @@ class SimTool(ChiaTool):
 
 | Module | Node | Việc |
 |---|---|---|
-| `chia.chipyard.chisel_build_node` | `ChiselBuildNode(chipyard_path, config, target=BuildTarget.VERILATOR, make_jobs=32, timeout_seconds=600, ...)` → `.build()` → `BuildArtifact` (`success`, `stdout`, `stderr`, bytes simulator) | Elaborate Chisel và build simulator Verilator. **Build lỗi không raise**, phải kiểm tra `success` |
-| `chia.chipyard.verilator_run_node` | `VerilatorRunNode().run(artifact, elf_bytes, name, work_dir, plusargs={}, timeout_cycles=None, capture_waveform=False, ...)` → `RunResult` (`log`, `out`, `returncode`, `success`) | Chạy ELF trên simulator. `log` là stdout chương trình, `out` là trace lệnh và `printf` của RTL |
-| `chia.chipyard.riscv_build_node` | `RiscvBuildNode` | Biên dịch chương trình RISC-V |
-| `chia.chipyard.spike_build_node`, `cosim_node`, `torture_run_node`, `riscv_dv_gen_node`, `riscv_objdump_node`, `firemarshal_node`, `macrocompiler`, `chipyard_hammer`, `circt` | ... | Spike golden model, co-sim, riscv-torture/riscv-dv, objdump, FireMarshal, SRAM macro, Hammer, CIRCT |
 | `chia.simulators.gem5`, `chia.simulators.champsim` | `Gem5Node`, ChampSim | Mô phỏng kiến trúc (image `chia-gem5`, `chia-champsim`) |
 | `chia.vlsi.hammer`, `chia.vlsi.sram_cacti` | `HammerNode`, CACTI | Luồng VLSI, đặc tả SRAM |
 | `chia.github` | `GithubIssuesNode`, `GithubPullsNode` | Đọc issue/PR (cần `GITHUB_TOKEN`) |
 | `chia.database` | `SQLiteNode`, `PostgresNode` | Lưu kết quả thí nghiệm |
 
-Với 23 GB RAM, `make_jobs=32` mặc định vẫn build được RocketConfig. Nếu bị OOM, giảm
-xuống: `ChiselBuildNode(..., make_jobs=8)`. Chữ ký đầy đủ nằm trong docstring của
+Gói CHIA còn các node `chia.chipyard.*` (build Chisel, chạy ELF trên simulator Chipyard, Spike, FireMarshal...); repo
+không dùng từ 19/12/2026. `flow/` tự viết task của mình (`flow/tasks_*.py`). Chữ ký đầy đủ nằm trong docstring của
 `~/work/chia/chia/<module>.py`. Các case study thật nằm trong `~/work/chia/examples/`.
 
 ## 8. Cache và bypass
@@ -372,4 +365,4 @@ Loop mẫu cũ `examples/rtl_agent_loop.py` (chưa chạy bao giờ) đã xoá k
 
 ## 11. Lỗi hay gặp
 
-Xem [troubleshooting.md](troubleshooting.md) mục 3 và 4.
+Xem [troubleshooting.md](troubleshooting.md) mục 2 và 3.

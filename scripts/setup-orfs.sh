@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Chép OpenROAD-flow-scripts từ image chia-orfs ra host (mặc định ~/tools/OpenROAD-flow-scripts)
-# để sửa tay được, giống fork Chipyard. Khối `asic` mount thư mục này đè lên
+# để sửa tay được. Khối `asic` mount thư mục này đè lên
 # /OpenROAD-flow-scripts trong container, nên flow, design và cả binary đều lấy từ host.
 #
 # Chép từ chính image (thay vì git clone) để script flow khớp đúng phiên bản OpenROAD/Yosys đã build.

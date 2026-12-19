@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Bật cluster CHIA theo khối từ configs/cluster-blocks.template.yaml.
 
-Mặc định bật sim + verilator + claude. Tuỳ chọn:
+Mặc định bật sim + verilator + claude. Khối sim chạy image chia-litex (Verilator 5.020; từ 19/12/2026 repo bỏ Chipyard,
+người dùng chốt). Tuỳ chọn:
   --fpga        bật khối vivado
   --asic        bật khối asic (cần image chia-orfs:latest)
   --litex       bật khối litex (cần image chia-litex:latest và ~/tools/litex từ scripts/setup-litex.sh); cùng --fpga
@@ -9,10 +10,6 @@ Mặc định bật sim + verilator + claude. Tuỳ chọn:
   --no-claude   tắt khối claude
   --antigravity bật khối antigravity (agent Gemini qua CLI agy; cần image chia-antigravity:latest và đăng nhập agy
                 trong ~/.gemini, xem flow/README.md mục "Agent Gemini"); flow dùng nó với `agent --agent antigravity`
-  --no-chipyard máy không có Chipyard: khối `sim` (flow dùng cho lint, build sim, GLS ASIC) chạy image chia-litex
-                (chỉ cần Verilator của image, bản 5.020) thay cho chia-chisel-build + Chipyard, bỏ resource `chipyard`;
-                bỏ env.sh và mount Chipyard ở mọi khối. Bật mặc định khi CHIA_NO_CHIPYARD=1 (đặt trong ~/.bashrc
-                của máy đó). Không dùng được flow fpga/ của Chipyard và blocks_smoke.py phần build RocketConfig.
   --verilator-slots N   số slot verilator_run (mặc định 1): N sim chạy song song trong 1 container
   ASIC_MEM=20g  (biến môi trường) giới hạn RAM của container asic, mặc định 12g
   WORK_DIR=...  (biến môi trường) thư mục làm việc chung của mọi khối, mặc định ~/chia_demo
@@ -35,11 +32,9 @@ import yaml
 REPO = Path(__file__).resolve().parent.parent
 TEMPLATE = REPO / "configs" / "cluster-blocks.template.yaml"
 DEFAULTS = {
-    "CHIPYARD_FORK": str(Path.home() / "tools" / "chipyard"),
     "ORFS_DIR": str(Path.home() / "tools" / "OpenROAD-flow-scripts"),
     "XILINX_DIR": str(Path.home() / "tools" / "Xilinx"),
     "VIVADO_VERSION": "2025.1",
-    "JVM_CACHE": str(Path.home() / "chia_cache" / "jvm"),
     "ASIC_MEM": "12g",
     "WORK_DIR": str(Path.home() / "chia_demo"),
     "LITEX_DIR": str(Path.home() / "tools" / "litex"),
@@ -60,25 +55,7 @@ def image_exists(image: str) -> bool:
     return subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode == 0
 
 
-NO_CHIPYARD_IMAGE = "chia-litex:latest"
-
-
-def drop_chipyard(cfg: dict) -> None:
-    """Chế độ --no-chipyard. Flow chỉ cần Verilator ở resource `sim` (sim_build, asic_gls), nên khối sim chạy image
-    chia-litex (Verilator trong /usr/local/bin, cùng Python/Ray với chia-chisel-build) và chỉ mount WORK_DIR. Các khối
-    khác bỏ `source ${CHIPYARD_FORK}/env.sh`, mount Chipyard và cache JVM (sbt chỉ chạy khi build Chipyard). Bỏ resource `chipyard` (không còn Chipyard để build)."""
-    nodes = cfg["available_node_types"]
-    cy = nodes["sim"]
-    cy["resources"] = {"sim": 1}
-    cy["worker_setup_commands"] = ["export PATH=/usr/local/bin:/home/ray/anaconda3/bin:$PATH"]
-    cy["docker"]["image"] = NO_CHIPYARD_IMAGE
-    cy["docker"]["run_options"] = ["--shm-size=4gb", "-v ${WORK_DIR}:${WORK_DIR}:z"]
-    for node in nodes.values():
-        d = node["docker"]
-        d["run_options"] = [o for o in d.get("run_options", []) if "${CHIPYARD_FORK}" not in o and "${JVM_CACHE}" not in o]
-        if "worker_setup_commands" in node:
-            node["worker_setup_commands"] = [c.replace("source ${CHIPYARD_FORK}/env.sh && ", "")
-                                             for c in node["worker_setup_commands"]]
+SIM_IMAGE = "chia-litex:latest"     # khối sim (và khối litex): Verilator 5.020, cùng Python/Ray với chia-chisel-build
 
 
 def main() -> None:
@@ -88,8 +65,6 @@ def main() -> None:
     ap.add_argument("--litex", action="store_true", help="bật khối litex (SoC builder LiteX)")
     ap.add_argument("--no-claude", action="store_true", help="tắt khối claude")
     ap.add_argument("--antigravity", action="store_true", help="bật khối antigravity (agent Gemini qua agy)")
-    ap.add_argument("--no-chipyard", action="store_true", default=os.environ.get("CHIA_NO_CHIPYARD") == "1",
-                    help="không dùng Chipyard: khối sim chạy image chia-litex (mặc định theo CHIA_NO_CHIPYARD=1)")
     ap.add_argument("--verilator-slots", type=int, default=1, help="số slot verilator_run (mặc định 1)")
     ap.add_argument("--out", default="cluster.gen.yaml", help="file config sinh ra (mặc định ./cluster.gen.yaml)")
     ap.add_argument("--dry-run", action="store_true", help="không chạy chia up")
@@ -112,27 +87,17 @@ def main() -> None:
 
     for k, v in DEFAULTS.items():
         os.environ.setdefault(k, v)
-    # Bazzite: /home là symlink tới /var/home. setup-chipyard.sh dựng Chipyard theo đường dẫn
-    # thật (/var/home/...), và env.sh/conda env ghi cứng đường dẫn đó, nên mount cũng phải dùng nó.
-    for k in ("CHIPYARD_FORK", "ORFS_DIR", "XILINX_DIR", "JVM_CACHE", "WORK_DIR", "LITEX_DIR"):
+    # Bazzite: /home là symlink tới /var/home. Công cụ ghi cứng đường dẫn thật lúc cài (settings64.sh của Vivado, venv
+    # của LiteX), nên mount cũng phải dùng đường dẫn thật.
+    for k in ("ORFS_DIR", "XILINX_DIR", "WORK_DIR", "LITEX_DIR"):
         os.environ[k] = os.path.realpath(os.environ[k])
-    # Tạo trước thư mục cache, nếu không docker tạo chúng với chủ root và container không ghi được.
-    for sub in () if args.no_chipyard else ("coursier", "sbt", "ivy2"):
-        (Path(os.environ["JVM_CACHE"]) / sub).mkdir(parents=True, exist_ok=True)
+    # Tạo trước WORK_DIR, nếu không docker tạo nó với chủ root và container không ghi được.
     Path(os.environ["WORK_DIR"]).mkdir(parents=True, exist_ok=True)
     if not os.environ.get("THIS_MACHINE"):
         os.environ["THIS_MACHINE"] = detect_ip() or fail("không dò được IP, hãy export THIS_MACHINE")
 
-    fork = Path(os.environ["CHIPYARD_FORK"])
-    if args.no_chipyard:
-        if not args.dry_run and not image_exists(NO_CHIPYARD_IMAGE):
-            fail(f"--no-chipyard cần image {NO_CHIPYARD_IMAGE}: "
-                 "docker build -t chia-litex:latest -f docker/litex-ray.Dockerfile docker")
-    elif not fork.is_absolute():
-        fail(f"CHIPYARD_FORK phải là đường dẫn tuyệt đối: {fork}")
-    elif not (fork / "env.sh").is_file():
-        fail(f"{fork}/env.sh không có: Chipyard chưa dựng xong (scripts/setup-chipyard.sh), "
-             "hoặc máy không dùng Chipyard thì thêm --no-chipyard")
+    if not args.dry_run and not image_exists(SIM_IMAGE):
+        fail(f"khối sim cần image {SIM_IMAGE}: docker build -t chia-litex:latest -f docker/litex-ray.Dockerfile docker")
 
     enabled = {"sim": True, "verilator": True, "claude": not args.no_claude, "antigravity": args.antigravity,
                "vivado": args.fpga, "asic": args.asic, "litex": args.litex}
@@ -142,12 +107,10 @@ def main() -> None:
         if not settings.is_file():
             fail(f"không thấy {settings}: kiểm VIVADO_VERSION")
     if args.asic:
-        if not image_exists("chia-orfs:latest"):
+        if not args.dry_run and not image_exists("chia-orfs:latest"):
             fail("chưa có image chia-orfs:latest: docker build -t chia-orfs:latest -f docker/orfs-ray.Dockerfile docker")
         if not (Path(os.environ["ORFS_DIR"]) / "env.sh").is_file():
             fail(f"{os.environ['ORFS_DIR']}/env.sh không có: chạy scripts/setup-orfs.sh")
-    if args.litex and not args.dry_run and not image_exists("chia-litex:latest"):
-        fail("chưa có image chia-litex:latest: docker build -t chia-litex:latest -f docker/litex-ray.Dockerfile docker")
     if args.litex and not (Path(os.environ["LITEX_DIR"]) / "LITEX_TAG").is_file():
         fail(f"{os.environ['LITEX_DIR']} chưa dựng xong (thiếu LITEX_TAG): chạy scripts/setup-litex.sh --verify")
     if enabled["claude"] and not (Path.home() / ".claude/.claude.json").is_file():
@@ -169,8 +132,6 @@ def main() -> None:
     if args.verilator_slots < 1:
         fail("--verilator-slots phải >= 1")
     cfg["available_node_types"]["verilator"]["resources"]["verilator_run"] = args.verilator_slots
-    if args.no_chipyard:
-        drop_chipyard(cfg)
     if args.litex and args.fpga:
         # Vivado đọc tcl do LiteX sinh, tcl trỏ tới Verilog CPU trong ${LITEX_DIR}/pythondata-cpu-*: mount chỉ đọc vào
         # khối vivado, cùng đường dẫn thật (khối vivado dùng label=disable nên không cần :z).
@@ -178,14 +139,12 @@ def main() -> None:
 
     header = (f"# SINH TỰ ĐỘNG bởi scripts/chia-up-blocks.py từ {TEMPLATE.name}. Đừng sửa tay.\n"
               f"# Khối bật: {', '.join(n for n, on in enabled.items() if on)}\n"
-              f"# CHIPYARD_FORK={'(không dùng, --no-chipyard)' if args.no_chipyard else fork}  ORFS_DIR={os.environ['ORFS_DIR']}  VIVADO_VERSION={os.environ['VIVADO_VERSION']}"
-              f"  JVM_CACHE={'(không dùng)' if args.no_chipyard else os.environ['JVM_CACHE']}  LITEX_DIR={os.environ['LITEX_DIR']}\n"
+              f"# ORFS_DIR={os.environ['ORFS_DIR']}  VIVADO_VERSION={os.environ['VIVADO_VERSION']}  LITEX_DIR={os.environ['LITEX_DIR']}\n"
               f"# ASIC_MEM={os.environ['ASIC_MEM']}  verilator_run={args.verilator_slots}  WORK_DIR={os.environ['WORK_DIR']}\n")
     body = yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True, width=1000)
     # CHIA không thay ${VAR} trong worker_setup_commands (chỉ trong run_options), nên tự thay
     # các biến của template ở đây. ${THIS_MACHINE}, ${USER} để CHIA thay như các config khác.
-    for k in ("CHIPYARD_FORK", "ORFS_DIR", "XILINX_DIR", "VIVADO_VERSION", "JVM_CACHE", "ASIC_MEM", "WORK_DIR",
-              "LITEX_DIR"):
+    for k in ("ORFS_DIR", "XILINX_DIR", "VIVADO_VERSION", "ASIC_MEM", "WORK_DIR", "LITEX_DIR"):
         body = body.replace("${" + k + "}", os.environ[k])
     out = Path(args.out)
     out.write_text(header + body)

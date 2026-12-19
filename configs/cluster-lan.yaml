@@ -1,8 +1,8 @@
 # CHIA cluster across two machines that can reach each other directly
 # (same LAN, or both on a kernel-mode Tailscale/WireGuard network).
 #
-#   HEAD   = this Bazzite machine: Ray head + driver + 1 Chipyard + 1 Verilator + OpenCode
-#   REMOTE = the remote worker:    1 Chipyard + 2 Verilator (only needs Docker + sshd)
+#   HEAD   = this Bazzite machine: Ray head + driver + 1 Verilator + OpenCode
+#   REMOTE = the remote worker:    2 Verilator (only needs Docker + sshd)
 #
 # Before `chia up` (see docs/multi-machine.md):
 #   export HEAD_IP=192.168.1.3          # head IP that the remote can reach
@@ -11,10 +11,9 @@
 #   bash scripts/check-remote-worker.sh "$REMOTE_USER@$REMOTE_IP"
 #   chia up configs/cluster-lan.yaml -y
 #
-# Each Chipyard worker gets a machine-specific resource (cy_head / cy_remote) on
-# top of "chipyard". Containers do not share files, so a loop that edits RTL
-# with a BashTool and then builds must pin both to the same worker. See
-# docs/multi-machine.md, section 7.1.
+# Containers on different machines do not share files: a loop whose tasks pass files to each other must pin them
+# to one machine or use a shared directory (docs/multi-machine.md, section 7.1). Not run yet. Until 19/12/2026 this
+# template also had one Chipyard worker per machine; the repo dropped Chipyard (user decision).
 
 cluster_name: lan
 
@@ -30,18 +29,6 @@ auth:
 
 available_node_types:
     # ---------------- head machine ----------------
-    chipyard_head:
-        resources: {"chipyard": 1, "cy_head": 1}
-        num_workers: 1
-        compatible_ips: ["${HEAD_IP}"]
-        worker_setup_commands: ["source /home/ray/chipyard/env.sh"]
-        docker:
-            image: "ghcr.io/ucb-bar/chia-chisel-build:latest"
-            container_name: "chia-chipyard-${USER}"
-            run_options:
-                - --shm-size=10.24gb
-            pull_timeout: 7200
-
     verilator_head:
         resources: {"verilator_run": 1}
         num_workers: 1
@@ -63,18 +50,6 @@ available_node_types:
             container_name: "chia-opencode-${USER}"
 
     # ---------------- remote machine ----------------
-    chipyard_remote:
-        resources: {"chipyard": 1, "cy_remote": 1}
-        num_workers: 1
-        compatible_ips: ["${REMOTE_IP}"]
-        worker_setup_commands: ["source /home/ray/chipyard/env.sh"]
-        docker:
-            image: "ghcr.io/ucb-bar/chia-chisel-build:latest"
-            container_name: "chia-chipyard-${USER}"
-            run_options:
-                - --shm-size=10.24gb
-            pull_timeout: 7200
-
     verilator_remote:
         resources: {"verilator_run": 1}
         num_workers: 2                       # two containers, -0 and -1

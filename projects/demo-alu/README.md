@@ -43,7 +43,7 @@ Mỗi việc là một task CHIA (`@ChiaFunction(resources=...)`), chạy trên 
 
 | Task | Khối (resource) | Công cụ |
 |---|---|---|
-| `sim_build` | `sim` | lint `verilator --lint-only -Wall` trên RTL + Verilator build testbench (5.022 của Chipyard; 5.020 của image `chia-litex` khi `--no-chipyard`) |
+| `sim_build` | `sim` | lint `verilator --lint-only -Wall` trên RTL + Verilator build testbench (5.020 của image `chia-litex`; trước 08/12/2026 là 5.022 của Chipyard) |
 | `sim_run` | `verilator` (`verilator_run`) | chạy binary `Vtb`, coverage, VCD |
 | `fpga_sim` (chỉ pha 2, lọc sớm), `fpga` | `vivado` | xsim + UNISIM; Vivado synth → P&R → bitstream, methodology, công suất SAIF, mô phỏng gate-level netlist sau route (`tb_gls.v`) |
 | `asic_synth` … `asic_finish` (6 task, lần lượt) | `asic` | ORFS tới GDS + ảnh layout; finish chuẩn bị luôn model cell cho GLS (Yosys từ `.lib`) |
