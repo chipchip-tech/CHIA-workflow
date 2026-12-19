@@ -1,0 +1,59 @@
+# project.yaml - KHUNG SoC LiteX để tự điền (19/12/2026). Chạy được ngay với giá trị mẫu: VexRiscv minimal, boot thẻ SD,
+# một GPIO và một khối RTL mẫu (soc/ip/my_ip.v qua soc/my_ip_ext.py). Mục nào đánh TODO là chỗ thường phải sửa.
+# Tham khảo đủ khoá: flow/README.md (mục "SoC sinh bằng framework" và "Khối thêm theo danh sách"); mẫu đầy đủ ngoại vi:
+# projects/periph-soc. Đổi tên project: đổi tên thư mục (git mv projects/my-soc projects/<tên>), không cần sửa file này.
+title: My LiteX SoC                          # TODO: tên hiện trên trang trạng thái
+steps: [gen, sim, fpga, asic]                # bỏ fpga hoặc asic nếu chưa cần; gen và sim bắt buộc với SoC
+clocks: [{port: clk, period_ns: 10}]         # TODO: clock chính (10 ns = 100 MHz)
+
+soc:
+  framework: litex
+  cpu: vexriscv                              # TODO: vexriscv | picorv32 (đã chạy thật); CPU khác LiteX có thể sinh được
+  cpu_variant: minimal                       #       nhưng chưa thử. VexRiscv: minimal | lite | standard
+  rom_kib: 1                                 # boot thẻ SD: ROM chỉ chứa boot ROM (khoảng 850 byte)
+  sram_kib: 8                                # TODO: phải chứa firmware + .bss + stack; ASIC: mỗi 2 KiB là 1 macro
+  boot: sdcard                               # rom | spiflash | sdcard
+  sd_sector: 64
+  sdcard_mhz: 12.5
+  uart_baud: 1000000
+  identifier: false
+  firmware: fw                               # "fw": firmware mẫu của kit; tự viết thì chép flow/kit/soc/fw sang soc/fw
+  done: "CHIA FW DONE"                       # chuỗi firmware in khi xong, testbench thấy thì PASS
+  max_cycles: 6000000                        # TODO: tăng khi firmware lớn (đọc thẻ khoảng 434 chu kỳ/byte, boot 2 lần)
+  # TODO: khối thêm. Loại có sẵn: gpio, spi, i2c, pwm, timer, uart (flow có model testbench và hàm kiểm sẵn), ext (RTL
+  # tự viết, cần file soc/<tên>.py có hàm extend(soc)). Bỏ dòng nào thì xoá dòng đó.
+  blocks:
+    - {type: gpio, name: led, width: 4}      # cổng led_o[3:0], led_i[3:0]; firmware kit in "led test: ok"
+    # - {type: spi, freq_mhz: 10}            # spi0_clk, spi0_cs_n, spi0_mosi, spi0_miso
+    # - {type: i2c}                          # i2c0_scl, i2c0_sda_o, i2c0_sda_i
+    # - {type: pwm}                          # pwm0
+    # - {type: timer}                        # timer1
+    # - {type: uart, baud: 1000000}          # uart1_tx, uart1_rx
+    - {type: ext, file: my_ip_ext.py}        # TODO: khối RTL của bạn (mẫu: cộng 2 số 32 bit qua CSR)
+
+sim:
+  # Dòng bắt buộc trong log. Dòng "<tên> test: ok" của gpio/spi/i2c/timer/uart flow tự thêm. Khối ext: firmware tự viết
+  # phép kiểm, in "<tên> test: ok" rồi thêm dòng đó vào đây.
+  pass_patterns: ["TB: mid-run reset done", "cpu test: ok", "sram test: ok", "timer test: ok", "uart_rx test: ok",
+                  "^RESULT: PASS"]
+  fail_patterns: ["test: FAIL", "BOOT FA"]
+  gls_timeout_s: 3600
+
+fpga:
+  part: xc7a100tcsg324-1                     # TODO: part Vivado (out-of-context, không cần board)
+  board: Arty A7-100T (out-of-context)
+
+asic:
+  config_extra: ["export SYNTH_MEMORY_MAX_BITS = 65536", "export MAX_REPAIR_ANTENNAS_ITER_DRT = 12",
+                 "export SETUP_SLACK_MARGIN = 2.0"]
+  stage_timeout_s: 28800
+  place_density: 0.5
+  sram_macro: sky130_sram_2kbyte_1rw1r_32x512_8   # SRAM thành macro ở ASIC; xoá dòng này thì SRAM thành flip-flop
+
+agent:
+  # TODO: mô tả SoC bằng tiếng Anh cho agent (CPU, bộ nhớ, ngoại vi, khối RTL của bạn).
+  description: >-
+    a LiteX SoC: VexRiscv CPU (minimal variant), 1 KiB boot ROM that copies the firmware from a microSD card into the
+    8 KiB SRAM, UART at 1 Mbaud, timer0, a 4-bit GPIO and a custom 32-bit adder block on CSRs, clock 100 MHz.
+  fw_keep: [cpu_test, sram_test, timer_test, uart_rx_test]
+  priority: [area, power]                    # TODO: thứ tự ưu tiên khi chấm FPGA/ASIC: timing | area | power
