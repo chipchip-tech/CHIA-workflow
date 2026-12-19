@@ -14,21 +14,20 @@ framework co-design phần cứng/phần mềm của UC Berkeley, chạy trên R
 ## Máy của người dùng (head)
 
 Máy Bazzite của người quản lý: [`docs/head-bazzite.md`](docs/head-bazzite.md) (OS, phần cứng, `chia_env`, `~/tools`
-trên ổ USB, không dùng Chipyard với `CHIA_NO_CHIPYARD=1`, không `git push` được). Đọc trước khi đưa lệnh cho người dùng.
+trên ổ USB, không `git push` được). Đọc trước khi đưa lệnh cho người dùng.
 
 ## Đã kiểm chứng và chưa
 
 | Phần | Trạng thái |
 |---|---|
-| `docs/install.md` bước 1–11 | Chạy thật: lần đầu 10/2026, cài lại từ đầu 14/11/2026 (Chipyard 1.15.0, 8 lần chạy bước Chipyard, lỗi ghi ở `docs/troubleshooting.md`), LiteX 01/12/2026 |
+| `docs/install.md` bước 1–10 | Chạy thật: lần đầu 10/2026, cài lại từ đầu 14/11/2026, LiteX 01/12/2026. Viết lại 19/12/2026 khi bỏ Chipyard (bỏ bước dựng Chipyard và Hello World, đánh số lại): bước 5 mới (cluster nhỏ không Chipyard) chưa chạy thật |
 | Cluster theo khối (6 khối) | Chạy thật: `blocks_smoke.py` và `litex_smoke.py --fpga` ra `KẾT QUẢ: OK`; `chia-up-blocks.py --down` gỡ sạch (`docs/cluster-blocks.md`) |
 | `flow/` + `projects/demo-alu` | Chạy thật baseline, agent, board (chi tiết `flow/CLAUDE.md`, `projects/demo-alu/CLAUDE.md`) |
 | `soc.blocks` (ngoại vi gắn từ YAML, 18/12/2026) | Thử trong sandbox: gen + Sim PASS với `projects/periph-soc`, thử ngược từng model; chưa chạy FPGA/ASIC trên cluster |
 | Agent Gemini (`--agent antigravity`, khối `antigravity`, 19/12/2026) | Thử trong sandbox với `agy` giả (thành công, lỗi đăng nhập, hết giờ); chưa build image, chưa chạy `agy` thật |
-| Chế độ `--no-chipyard` (khối `sim` chạy `chia-litex`) + `~/tools` trên ổ USB | Chạy thật 08/12/2026: `blocks_smoke.py` OK, baseline `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS `KẾT QUẢ: OK`, số trùng bản Chipyard (`docs/head-bazzite.md`) |
+| Khối `sim` chạy `chia-litex` (không Chipyard) + `~/tools` trên ổ USB | Chạy thật 08/12/2026 qua cờ `--no-chipyard`: `blocks_smoke.py` OK, baseline `demo-alu/NoCG` đủ Sim → FPGA → ASIC → GLS `KẾT QUẢ: OK` (`docs/head-bazzite.md`). Từ 19/12/2026 là cấu hình duy nhất (repo bỏ Chipyard, người dùng chốt); `chia-up-blocks.py` mới sinh cấu hình trùng bản đó (dry-run), chưa `chia up` thật |
 | `litex-soc-mini` trên board Arty A7-100T (Rev E) | Chạy thật 09/12/2026: lệnh `board`, nạp flash từ host, `board_uart.py` PASS (`projects/litex-soc-mini/README.md`, nhánh `demo`; máy cắm board: `docs/head-bazzite.md`) |
 | Boot từ thẻ SD (`soc.boot: sdcard`, Pmod MicroSD ở JD, `scripts/sdcard_write.sh`) | Chạy thật 10/12/2026: baseline, `board` `KẾT QUẢ: OK`, board thật boot từ thẻ PASS, agent `--rounds 2` OK (`projects/litex-soc-mini/README.md`, `REPORT.md` mục 4–6) |
-| Flow `fpga/` của Chipyard (Arty, Rocket) | Chạy thật 14/11/2026 (`docs/cluster-blocks.md` mục 4); cần board file Digilent và `--net=host` |
 | `scripts/setup-sky130-corners.sh` | Chưa chạy (sandbox không tải được PDK); cú pháp ciel 3.3.0 đã đối chiếu |
 | Nhiều máy: `cluster-lan.yaml`, `prepare-remote-worker.sh`, `check-remote-worker.sh`, Tailscale | Chưa chạy |
 | Phần linger trong `check-bazzite-env.sh` | Chưa chạy (thêm sau lần chạy script) |
@@ -48,17 +47,14 @@ mục "Khi bị chặn".
 - Tên container thực tế là `container_name` + `-<chỉ số>`. `DockerConfig.pull_before_run: false` để dùng image tự build.
 - Ray kiểm Python của worker khớp head tới **bản vá**. Ray đặt `OMP_NUM_THREADS=1` trong task nên `nproc` trả 1: truyền
   số luồng rõ ràng (`flow/` làm cho ORFS từ 04/12/2026; số thời gian ASIC trước đó là 1 luồng).
-- `ChiselBuildNode(chipyard_path, config, ...)` chỉ `cd <path>/sims/verilator && make`; lỗi thì **không raise** mà trả
-  `BuildArtifact(success=False)`; mặc định `clean=True` xoá cả `chipyard.jar`. `BashTool(..., timeout_seconds=120)` giữ
-  resource tới khi `.stop()`.
+- `BashTool(..., timeout_seconds=120)` giữ resource tới khi `.stop()`.
 - Profiler bật thì ObjectRef truyền thẳng sang task khác đến nơi dưới dạng `_ProfiledResult`: `get()` rồi truyền giá trị.
 - Cache (`_chia_tag`) chỉ phân biệt theo tag, chỉ ghi khi `get()`; actor cache lưu pickle nên luôn
   `chia job submit --working-dir .` từ đúng thư mục project.
 - `chia job logs -f` có thể ngắt mà job vẫn chạy; `Ctrl+C` không dừng job: `chia job stop <id>`.
-- Chipyard 1.15.0 so với 1.10.0: `WithNBigCores` sang package `freechips.rocketchip.rocket`, `RocketConfig` dùng
-  `WithNHugeCores`; `AbstractConfig` thêm scratchpad 64 KiB (bỏ bằng `testchipip.soc.WithNoScratchpads`); `tests/` build
-  bằng CMake; `build-setup.sh` có bước 10 (CIRCT), bước 1 thoát nếu `.conda-env` đã có. Image Chipyard của CHIA dùng nhánh
-  `chia_artifact` (= 1.14.0 + vá CHIA), Ubuntu 22.04.
+- Repo bỏ Chipyard từ 19/12/2026 (người dùng chốt): không còn `setup-chipyard.sh`, cờ `--no-chipyard`, mount Chipyard;
+  `soc.framework`/`sim.kind` không còn giá trị `chipyard`. Ghi chú kỹ thuật Chipyard cũ (1.15.0 so với 1.10.0,
+  `ChiselBuildNode`) nằm trong lịch sử git của file này.
 
 ## Quy ước làm việc
 
@@ -98,14 +94,10 @@ mục "Khi bị chặn".
 - Project cũ: `project/ascon-secureboot` (RoCC Ascon-Hash256, secure boot; xong M1–M4), `project/rocket-fmax` (Fmax
   RocketTile), `project/minsoc-fmax` (Fmax `MinimalSoCConfig`; kết quả agent trong fork, nhánh `minsoc-fmax/agent`),
   `project/soc-fmax` (xong 06/11/2026, lịch sử git tách riêng), `project/soc-fmax-sky130` (Chipyard 1.15.0, SoC trên
-  sky130hd tới place, fakeram). Trừ `soc-fmax-sky130`, đều viết cho Chipyard 1.10.0: mã Scala có thể không build trên
-  1.15.0. Khi quay lại thì `git merge origin/setup` và chuyển sang 1.15.0 trước. Các file Chipyard dùng chung cũ
-  (`MinimalSoCConfig`, `install-chipyard-config.sh`, `fakeram_sky130.py`) đã xoá khỏi `setup` 06/12/2026, còn ở
-  `project/soc-fmax-sky130`.
+  sky130hd tới place, fakeram). Đều viết cho Chipyard; từ 19/12/2026 repo bỏ Chipyard nên các nhánh này chỉ còn là lưu
+  trữ, không chạy lại được với cluster hiện tại.
 
 ## Việc tiếp theo (gợi ý)
 
 1. Mở project mới theo **Quy ước nhánh**, dùng `flow/` (khung `flow/new.py`, ví dụ `projects/demo-alu/`).
-2. Chuyển `project/ascon-secureboot`, `project/rocket-fmax` sang Chipyard 1.15.0 khi quay lại (máy head đã bỏ Chipyard 08/12/2026: phải dựng lại
-   theo `docs/install.md` bước 6 và bỏ `CHIA_NO_CHIPYARD`).
-3. Khi có máy thứ hai: làm theo `docs/multi-machine.md`, kiểm chứng `cluster-lan.yaml`.
+2. Khi có máy thứ hai: làm theo `docs/multi-machine.md`, kiểm chứng `cluster-lan.yaml`.

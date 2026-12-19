@@ -39,9 +39,9 @@ rồi `CHIA FW DONE`. Gate Sim: đủ 3 dòng kiểm + `RESULT: PASS`, không c�
 | Bước | Khối | Việc |
 |---|---|---|
 | gen | litex | LiteX dựng SoC, biên dịch thư viện phần mềm (không BIOS), make firmware → ảnh flash `rtl/litex_soc_flash.init`, make boot ROM → ROM, Verilog + `.init` vào `rtl/` |
-| sim | chipyard → verilator | lint, Verilator, testbench UART tới `CHIA FW DONE`; coverage line/branch toàn SoC |
+| sim | sim → verilator | lint, Verilator, testbench UART tới `CHIA FW DONE`; coverage line/branch toàn SoC |
 | fpga | vivado | out-of-context `xc7a100tcsg324-1`, 100 MHz, SAIF + GLS bằng testbench UART trên netlist |
-| asic | asic (GLS ở chipyard) | ORFS sky130hd, boot ROM thành logic, SRAM là 2 macro OpenRAM (mục dưới), utilization 40 %, density 0,5, mỗi bước make tối đa 8 giờ; DRC (deck precheck) ‖ LVS (macro hộp đen) ‖ STA ‖ GLS |
+| asic | asic (GLS ở sim) | ORFS sky130hd, boot ROM thành logic, SRAM là 2 macro OpenRAM (mục dưới), utilization 40 %, density 0,5, mỗi bước make tối đa 8 giờ; DRC (deck precheck) ‖ LVS (macro hộp đen) ‖ STA ‖ GLS |
 
 ## Macro SRAM ở ASIC
 

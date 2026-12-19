@@ -251,7 +251,7 @@ soc:
 - CPU dùng được (13/12/2026, đối chiếu máy head): `scripts/setup-litex.sh` cài LiteX cấu hình `standard`, chỉ có gói
   `pythondata-cpu-` lm32, minerva, mor1kx, naxriscv, sentinel, serv, veer_eh1, vexiiriscv, vexriscv, vexriscv-smp.
   PicoRV32, Ibex, CV32E40P, Rocket, CVA6... bị cấu hình `standard` bỏ: đặt `cpu: picorv32` thì gen báo lỗi, phải cài
-  thêm gói (`docs/install.md` mục 8). PicoRV32 (13/12/2026): đã cài trên máy head; project `projects/picorv32-soc` (nhánh `demo`:
+  thêm gói (`docs/install.md` mục 7). PicoRV32 (13/12/2026): đã cài trên máy head; project `projects/picorv32-soc` (nhánh `demo`:
   `cpu_variant: standard`, ROM 8 KiB, SRAM 16 KiB = 8 macro, boot thẻ SD, firmware kit không sửa) chạy thật baseline 14/12/2026
   `KẾT QUẢ: OK` (Sim 1 586 273 chu kỳ, FPGA WNS 2,062 ns, ASIC die 6,1 mm², LVS 2 giờ). Đã chạy thật trên cluster:
   VexRiscv (`minimal`, `standard`), PicoRV32 (`standard`); đổi CPU trong VexRiscv bằng `cpu_variant` (`minimal`,
@@ -361,7 +361,7 @@ soc:
     (thường và viết hoa: netlist CDL bị viết hoa), chèn trước `align`; chân của macro bên layout không có trong LEF
     (body toàn cục `VNB` do deck đặt) bị bỏ. Hai phía đều là circuit "abstract" nên KLayout ghép chân theo tên.
   - GLS ASIC: thêm model Verilog của macro (bản chép tắt `VERBOSE`).
-- Agent cho SoC: xem Bước 3. Chưa có: sweep FPGA cho SoC (từ chối project SoC), `soc.framework: chipyard`. Sweep ASIC
+- Agent cho SoC: xem Bước 3. Chưa có: sweep FPGA cho SoC (từ chối project SoC). Sweep ASIC
   chạy được với SoC (lấy RTL từ baseline).
 - Board (06/12/2026, lệnh `board`; chạy thật trên cluster với litex-soc-mini, `KẾT QUẢ: OK`; nạp board Arty A7 Rev E thật 09/12/2026, UART PASS): SoC LiteX boot từ SPI
   flash lên Arty A7-100T. Bước FPGA của baseline/agent vẫn out-of-context; `flow/board.py` gen lại SoC từ `project.yaml`
@@ -421,7 +421,7 @@ soc:
 | Timing âm | 10 ns quá nhanh cho khối | tăng `period_ns` trong `clocks` |
 
 Project có vỏ board riêng (`fpga/build.tcl`, `fpga_top.v`, tb riêng) thì chạy chế độ `board` như demo ALU (mục "Quy ước
-nguồn khi project tự viết file"). **SoC Chipyard: chưa hỗ trợ** (phần B, làm sau).
+nguồn khi project tự viết file"). SoC chỉ sinh bằng LiteX (repo bỏ Chipyard từ 19/12/2026).
 
 ## Lệnh
 
@@ -516,7 +516,7 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
 | `steps` | `[sim, fpga, asic]`; `sim` bắt buộc, `fpga`/`asic` tắt được |
 | `rtl`, `include_dirs` | file RTL theo thứ tự đọc (mặc định `rtl/*.v`, `rtl/*.sv`; header `.svh/.vh` được `include từ `include_dirs`, mặc định `["rtl"]`) |
 | `clocks` | `[{port: clk, period_ns: 10}]`; clock đầu là clock chính (SDC, XDC, chu kỳ FPGA mặc định). Mới hỗ trợ một clock |
-| `sim.kind` | `"verilator"` (testbench Verilog/SV tự kiểm). `"chipyard"` (SoC Chisel, chương trình RISC-V) **chưa làm** |
+| `sim.kind` | `"verilator"` (testbench Verilog/SV tự kiểm), loại duy nhất |
 | `sim.tb`, `sim.tb_top`, `sim.dut_instance` | testbench (mặc định `sim/tb_<dut>.v/.sv`), module top (mặc định `tb_<dut>`), instance DUT (tự dò) |
 | `sim.pass_patterns`, `sim.fail_patterns` | regex: mọi mẫu pass phải có, không mẫu fail nào được có trong log; không khai báo thì dùng dòng `RESULT: PASS` |
 | `sim.lint` | `errors` (mặc định: lỗi lint mới chặn, cảnh báo ghi lại), `strict` (-Wall sạch, demo ALU), `false` |
@@ -589,4 +589,4 @@ Bảng dưới ghi tên trường theo dạng `bảng.khoá`:
   RTL + wrapper + model macro PASS, file sinh đúng, baseline giả `KẾT QUẢ: OK`, DRC precheck + lọc trong macro trên GDS
   tổng hợp, LVS hộp đen (đúng thì khớp, chập net thì không). Chưa chạy trên cluster (synth/floorplan/route với macro,
   `write_cdl`, GLS netlist thật chưa thử được vì sandbox không có OpenROAD).
-- Chưa có: nhiều clock, `soc.framework: chipyard`, `flow.sweep` trên cluster. Bước `mem` tự sinh macro bằng OpenRAM.
+- Chưa có: nhiều clock, `flow.sweep` trên cluster. Bước `mem` tự sinh macro bằng OpenRAM.

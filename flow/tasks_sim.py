@@ -22,7 +22,7 @@ FCOV_MISS_RE = re.compile(r"^FCOV_MISS: (.*)$", re.M)
 @ChiaFunction(resources={"sim": 1})
 @timed
 def sim_build(run_dir: str, cfg: dict) -> dict:
-    """Build testbench bằng Verilator của khối sim (Chipyard đã nạp env.sh, hoặc image chia-litex khi --no-chipyard). Gate lint: RTL của DUT (rtl/*.v,
+    """Build testbench bằng Verilator của khối sim (image chia-litex). Gate lint: RTL của DUT (rtl/*.v,
     cố định) phải sạch với -Wall (cảnh báo nào cũng là lỗi)."""
     sim = os.path.join(run_dir, "sim")
     _, ver, _ = sh("verilator --version", sim)

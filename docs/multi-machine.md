@@ -30,7 +30,6 @@ Mục lục:
 HEAD (Bazzite, 192.168.1.3)                    REMOTE (192.168.1.20)
  ├─ conda chia_env + Ray head (:6379)            ├─ sshd
  ├─ driver: chia job submit ...                  ├─ Docker
- ├─ container chipyard  {chipyard, cy_head}      ├─ container chipyard    {chipyard, cy_remote}
  ├─ container verilator {verilator_run}          ├─ container verilator-0 {verilator_run}
  └─ container opencode  {opencode_creds}         └─ container verilator-1 {verilator_run}
           │  ▲                                             │  ▲
@@ -76,9 +75,9 @@ Script làm 5 việc. Bạn cũng có thể tự làm bằng tay:
    - Bazzite: rebase sang `bazzite-dx`, rồi `ujust dx-group` (giống bước 1 của setup-bazzite).
 3. Cài `rsync` nếu chưa có.
 4. Mở firewall cho IP của head (mục 3).
-5. Pull trước `chia-chisel-build` và `chia-verilator-run`. Không bắt buộc, nhưng image rất lớn.
+5. Pull trước `chia-verilator-run`. Không bắt buộc, nhưng image lớn.
 
-Phần cứng gợi ý cho remote: x86_64, ≥ 16 GB RAM cho mỗi worker Chipyard, ≥ 120 GB ổ trống.
+Phần cứng gợi ý cho remote: x86_64, ≥ 16 GB RAM, ≥ 120 GB ổ trống (worker ASIC/Vivado cần nhiều RAM nhất).
 
 ## 3. Mạng và firewall (cả hai chiều)
 
@@ -140,18 +139,10 @@ chia up $CL -y
 chia status
 ```
 
-`chia status` phải có **7 node** đang chạy (Active): Ray head, 3 container trên head và
-3 container trên remote. Ở phần Resources phải thấy `chipyard: 2`, `cy_head: 1`,
-`cy_remote: 1` và `verilator_run: 3`.
-
-Kiểm tra nhanh bằng hello-world. Step 2 dùng resource `chipyard` và `verilator_run`, nên
-Ray có thể xếp task sang remote. Mở dashboard <http://127.0.0.1:8265> → Cluster để xem
-task chạy ở node nào.
-
-```bash
-cd ~/chia-hello-world
-chia job submit --working-dir . -- python hello-world-s2.py
-```
+`chia status` phải có **5 node** đang chạy (Active): Ray head, 2 container trên head và
+2 container trên remote. Ở phần Resources phải thấy `verilator_run: 3`. Mở dashboard
+<http://127.0.0.1:8265> → Cluster để xem task chạy ở node nào. (Trước 19/12/2026 mục này kiểm bằng Hello World của CHIA,
+cần Chipyard; repo đã bỏ Chipyard.)
 
 **Mở rộng khi cluster đang chạy:** sửa yaml (tăng `num_workers`, thêm node type, thêm
 IP), rồi chạy:
@@ -168,7 +159,7 @@ chia down $CL -y
 
 ### Thêm máy thứ ba, thứ tư...
 
-Làm mục 2–5 cho máy mới. Sau đó sao chép khối `chipyard_remote` và `verilator_remote`
+Làm mục 2–5 cho máy mới. Sau đó sao chép khối `verilator_remote`
 trong yaml, đổi `compatible_ips` sang IP mới và thêm entry vào `auth.overrides` nếu user
 khác. Nếu nhiều máy giống nhau, có thể gộp vào một node type:
 
@@ -191,48 +182,44 @@ cần chú ý.
 
 ### 7.1. Ghim tool và build vào cùng một worker
 
-Agent sửa RTL qua `BashTool` trong container chipyard **A**. Nếu bước build sau đó rơi
-vào container chipyard **B** (máy khác), bản build sẽ không có thay đổi. Vì vậy
-`cluster-lan.yaml` gán cho mỗi container chipyard một resource riêng theo máy
-(`cy_head`, `cy_remote`). Ghim cả tool lẫn build bằng resource đó:
+Agent sửa file qua `BashTool` trong container **A**. Nếu bước build sau đó rơi vào container **B** (máy khác), bản build
+sẽ không có thay đổi. Cách sửa: thêm vào mỗi container một resource riêng theo máy (ví dụ `vr_head`, `vr_remote`, khai
+trong `resources` của node type) rồi ghim cả tool lẫn build bằng resource đó:
 
 ```python
-pin = {"chipyard": 1, "cy_remote": 0.01}
-bash = BashTool("chipyard_bash", "/home/ray/chipyard", task_options={"resources": pin})
+pin = {"sim": 1, "vr_remote": 0.01}
+bash = BashTool("sim_bash", "/home/ray/work", task_options={"resources": pin})
 resp = get(llm.prompt.chia_remote(llm, prompt, tools=[bash]))
-bash.stop()                                            # nhả slot chipyard
-art_ref = cb.build.options(resources=pin).chia_remote(cb)
+bash.stop()                                            # nhả slot sim
+build_ref = build_sim.options(resources=pin).chia_remote(rtl)
 ```
 
-Hai điểm khác cũng phải để ý:
-- Task không ghim (ví dụ `compile_program` với `{"chipyard": 1}`) có thể chạy ở bất kỳ
-  container chipyard nào. Không sao, miễn là task đó trả về dữ liệu chứ không để lại
-  file.
-- Chạy song song N agent: mỗi agent ghim vào một container riêng (`cy_head`,
-  `cy_remote`,...), mỗi container có nhánh sửa RTL riêng của nó.
+`flow/` tránh chuyện này bằng thư mục chung `WORK_DIR` mount vào mọi khối của một máy; nhiều máy thì cần thư mục chung
+qua mạng (NFS...) hoặc ghim như trên, chưa làm. Hai điểm khác cũng phải để ý:
+- Task không ghim có thể chạy ở bất kỳ container nào cùng resource. Không sao, miễn là task đó trả về dữ liệu chứ không
+  để lại file.
+- Chạy song song N agent: mỗi agent ghim vào một container riêng, mỗi container có bản sửa riêng của nó.
 
 ### 7.2. Rải task để tận dụng mọi máy
 
 ```python
 # 3 slot verilator_run (1 ở head, 2 ở remote) -> 3 simulator chạy cùng lúc
-refs = [sim.run.chia_remote(sim, build_ref, elf, f"t{i}.riscv", "/home/ray")
-        for i, elf in enumerate(elfs)]
+refs = [sim.run.chia_remote(sim, build_ref, elf) for elf in elfs]
 results = get(refs)
 
 # ép rải đều ra các node thay vì dồn vào node gần nhất
 ref = run_synthesis.options(scheduling_strategy="SPREAD").chia_remote(design)
 ```
 
-Khi so sánh nhiều cấu hình, mỗi máy có 1 chipyard nên 2 lần build chạy song song:
+Khi so sánh nhiều cấu hình, mỗi máy có 1 slot build thì N lần build chạy song song trên N máy:
 
 ```python
-builds = {cfg: ChiselBuildNode("/home/ray/chipyard", cfg) for cfg in ["RocketConfig", "TinyRocketConfig"]}
-refs = {cfg: n.build.chia_remote(n) for cfg, n in builds.items()}   # Ray xếp mỗi build vào một container chipyard
+refs = {cfg: build_sim.chia_remote(cfg) for cfg in ["cfg_a", "cfg_b"]}   # Ray xếp mỗi build vào một máy còn slot
 ```
 
 ### 7.3. Dữ liệu đi qua mạng
 
-- Ray chuyển object giữa các máy (ví dụ `BuildArtifact` chứa simulator vài chục MB).
+- Ray chuyển object giữa các máy (ví dụ binary simulator vài chục MB).
   Trong LAN thì nhanh. Qua Tailscale hay Internet thì nên giữ build và simulate trên
   cùng một máy, bằng cách ghim cả hai qua resource riêng. Ví dụ đổi verilator remote
   thành `{"verilator_run": 1, "vr_remote": 1}` rồi chạy
@@ -293,4 +280,4 @@ cần lưu ý trên Bazzite:
 
 ## 10. Lỗi hay gặp
 
-Xem [troubleshooting.md](troubleshooting.md) mục 5.
+Xem [troubleshooting.md](troubleshooting.md) mục 4.

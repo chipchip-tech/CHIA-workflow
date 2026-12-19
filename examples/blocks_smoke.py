@@ -1,20 +1,18 @@
 """Kiểm tra các khối của configs/cluster-blocks.template.yaml đang bật.
 
-  sim        môi trường fork + build Verilator qua ChiselBuildNode; cluster bật --no-chipyard thì chỉ kiểm Verilator
+  sim        Verilator của image chia-litex (`verilator --version`)
   vivado     `vivado -version`            (chỉ khi bật --fpga)
   asic       `openroad -version`, `yosys -V` (chỉ khi bật --asic)
 
 Khối nào không có trong cluster thì bỏ qua. Chạy từ thư mục chứa file này:
-  chia job submit --working-dir . -- python blocks_smoke.py [--config RocketConfig] [--clean]
---clean: `make clean` trước khi build, tức build lại từ đầu (lâu hơn nhiều).
+  chia job submit --working-dir . -- python blocks_smoke.py
+Từ 19/12/2026 repo bỏ Chipyard: không còn phần build RocketConfig bằng ChiselBuildNode (bản cũ trong lịch sử git).
 """
-import argparse
 import os
 import subprocess
 
 import ray
 from chia.base.ChiaFunction import ChiaFunction, get
-from chia.chipyard.chisel_build_node import BuildTarget, ChiselBuildNode
 
 
 def _run(cmd: list[str]) -> str:
@@ -22,16 +20,9 @@ def _run(cmd: list[str]) -> str:
     return (p.stdout + p.stderr).strip().splitlines()[0] if p.returncode == 0 else f"LỖI ({p.returncode}): {p.stderr[-300:]}"
 
 
-def _env() -> dict:
-    d = {k: os.environ.get(k) for k in ("RISCV", "CONDA_PREFIX")}
-    d["verilator"] = os.popen("which verilator").read().strip()
-    d["verilator_version"] = os.popen("verilator --version 2>&1").read().strip()
-    return d
-
-
 @ChiaFunction(resources={"sim": 1})
 def probe_sim() -> dict:
-    return _env()
+    return {"verilator": os.popen("which verilator").read().strip(), "version": _run(["verilator", "--version"])}
 
 
 @ChiaFunction(resources={"vivado": 1})
@@ -47,33 +38,15 @@ def probe_asic() -> dict:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default="RocketConfig")
-    ap.add_argument("--clean", action="store_true")
-    ap.add_argument("--no-build", action="store_true", help="chỉ kiểm môi trường, không build")
-    args = ap.parse_args()
-
     ray.init(address="auto", ignore_reinit_error=True)
     res = ray.cluster_resources()
     ok = True
 
-    env = get(probe_sim.chia_remote())
-    print("[sim] env:", env)
-    fork = os.path.dirname(os.path.dirname(env["RISCV"] or "")) if env["RISCV"] else None
-    if not env["RISCV"] and env["verilator"]:
-        print("[sim] không có Chipyard (chia-up-blocks.py --no-chipyard): chỉ dùng Verilator của image, bỏ qua build")
-    elif not (fork and env["verilator"]):
-        print("[sim] LỖI: worker chưa nạp env.sh của fork")
+    sim = get(probe_sim.chia_remote())
+    print("[sim]", sim)
+    if not sim["verilator"]:
+        print("[sim] LỖI: khối sim không có verilator (image chia-litex?)")
         ok = False
-    elif not args.no_build:
-        node = ChiselBuildNode(fork, args.config, target=BuildTarget.VERILATOR,
-                               make_jobs=16, timeout_seconds=7200, clean=args.clean)
-        art = get(node.build.options(resources={"chipyard": 1}).chia_remote(node))
-        print(f"[sim] build {args.config} (clean={args.clean}): SUCCESS={art.success}")
-        if not art.success:
-            print((art.stdout + art.stderr)[-3000:])
-            ok = False
-
     if res.get("vivado"):
         print("[vivado]", get(probe_vivado.chia_remote()))
     else:

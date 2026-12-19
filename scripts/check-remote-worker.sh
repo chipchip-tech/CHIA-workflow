@@ -56,7 +56,7 @@ cpus=$(remote 'nproc')
 docker_root=$(remote "docker info -f '{{.DockerRootDir}}'")
 free_gb=$(remote "df -BG --output=avail ${docker_root:-/var} | tail -1 | tr -dc '0-9'")
 echo "         CPUs: ${cpus:-?}  RAM: ${mem_gb:-?}G  free at ${docker_root:-/var}: ${free_gb:-?}G"
-[ "${mem_gb:-0}" -ge 16 ] && ok "RAM >= 16G" || warn "RAM ${mem_gb:-?}G (a Chipyard worker needs ~16G to build RocketConfig)"
+[ "${mem_gb:-0}" -ge 16 ] && ok "RAM >= 16G" || warn "RAM ${mem_gb:-?}G (ASIC/Vivado workers need ~16G)"
 [ "${free_gb:-0}" -ge 120 ] && ok "disk >= 120G free" || warn "disk ${free_gb:-?}G free (chia-chisel-build is large)"
 
 echo "== Network"

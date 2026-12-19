@@ -23,7 +23,7 @@ import yaml
 DECL = "project.yaml"
 KIT = Path(__file__).resolve().parent / "kit"
 STEPS = ("gen", "sim", "fpga", "asic")
-SOC_FRAMEWORKS = ("litex", "chipyard")
+SOC_FRAMEWORKS = ("litex",)
 
 
 def _load_blocks_kit():
@@ -63,7 +63,7 @@ DEFAULTS = {
     "include_dirs": ["rtl"],            # thư mục `include (file .svh/.vh để ở đây)
     "clocks": [{"port": "clk", "period_ns": 10.0}],   # clock đầu tiên là clock chính (FPGA, ASIC)
     "soc": {                            # SoC sinh bằng framework (bước gen); framework None: project RTL viết tay
-        "framework": None,              # "litex"; "chipyard": chưa làm
+        "framework": None,              # "litex"
         "cpu": "vexriscv",              # mặc định giống litex_sim: VexRiscv, ROM 128 KiB (BIOS), SRAM 8 KiB, UART, timer
         "cpu_variant": None,            # None: biến thể mặc định của CPU (VexRiscv: standard)
         "rom_kib": 128,
@@ -97,7 +97,7 @@ DEFAULTS = {
                                         # chia_blocks_check(report) (kit soc/fw/main.c đã gọi). Agent không đổi được.
     },
     "sim": {
-        "kind": "verilator",            # "verilator": testbench Verilog/SV tự kiểm; "chipyard": chưa làm
+        "kind": "verilator",            # "verilator": testbench Verilog/SV tự kiểm (loại duy nhất)
         "tb": None,                     # testbench (mặc định sim/tb_<dut>.v hoặc .sv); flow tự sinh sim/run_sim.sh nếu thiếu
         "tb_top": None,                 # module top của testbench (mặc định tb_<dut>)
         "dut_instance": None,           # tên instance của DUT trong testbench (mặc định tự dò)
@@ -385,8 +385,6 @@ class Project:
             err.append(f"steps phải gồm sim và thuộc {STEPS} (đang là {c['steps']})")
         if soc is not None and soc not in SOC_FRAMEWORKS:
             err.append(f"soc.framework phải là một trong {SOC_FRAMEWORKS} (đang là {soc!r})")
-        elif soc == "chipyard":
-            err.append("soc.framework=chipyard chưa làm (mới có litex)")
         elif soc:
             if "gen" not in c["steps"]:
                 err.append("project SoC (soc.framework) phải có bước gen trong steps")
@@ -430,7 +428,7 @@ class Project:
         if t["ratio"] < 0 or not 0 <= t["max_loss_pct"] <= 50:
             err.append("agent.tradeoff: ratio >= 0 (0 = tắt), 0 <= max_loss_pct <= 50")
         if c["sim"]["kind"] != "verilator":
-            err.append(f"sim.kind={c['sim']['kind']!r} chưa hỗ trợ (mới có 'verilator'; 'chipyard' là việc sau)")
+            err.append(f"sim.kind={c['sim']['kind']!r} không hỗ trợ (chỉ có 'verilator')")
         if "fpga" in c["steps"] and not c["fpga"]["part"]:
             err.append("bật fpga nhưng thiếu fpga.part")
         if not c["rtl"] and not soc:

@@ -1,7 +1,7 @@
 # Máy head của người quản lý (Bazzite)
 
 Cấu hình riêng của máy chạy repo này hằng ngày. Người khác làm theo [install.md](install.md) thì không cần file này;
-máy khác cách làm có thể khác (ví dụ vẫn dựng Chipyard, không dùng ổ ngoài).
+máy khác cách làm có thể khác (ví dụ không dùng ổ ngoài).
 
 ## Máy
 
@@ -9,7 +9,7 @@ máy khác cách làm có thể khác (ví dụ vẫn dựng Chipyard, không d�
   dùng `realpath`). IP LAN đổi theo mạng; `THIS_MACHINE` tự dò.
 - 20 CPU, 23 GB RAM (dưới 32 GB khuyến nghị nhưng đủ), 1 GPU NVIDIA. Ổ trong NVMe 475 GB, còn khoảng 196 GB trống ở
   `/var/home` (08/12/2026).
-- Đã xong [install.md](install.md) bước 1–11: docker không sudo, sshd, SSH không mật khẩu, linger, Miniforge
+- Đã xong [install.md](install.md) bước 1–10 (đánh số từ 19/12/2026): docker không sudo, sshd, SSH không mật khẩu, linger, Miniforge
   `~/miniforge3`, `chia_env` (Python 3.10.19, Ray 2.54.0, `chialoops` 2.0.1, `PYTHONNOUSERSITE=1`). Lệnh `chia`,
   `chia-up-blocks.py`, `flow/run.py` phải chạy trong `chia_env` (env `base` không có `chia`).
 - `~/CHIA-workflow` là bản `git clone`, cập nhật bằng `git pull`. Người dùng **không `git push` được** (GitHub đăng nhập
@@ -19,11 +19,10 @@ máy khác cách làm có thể khác (ví dụ vẫn dựng Chipyard, không d�
 
 ## Không dùng Chipyard (từ 08/12/2026)
 
-`~/.bashrc` có `export CHIA_NO_CHIPYARD=1`, nên `chia-up-blocks.py` luôn chạy chế độ `--no-chipyard`
-([cluster-blocks.md](cluster-blocks.md) mục 7): khối `sim` chạy image `chia-litex` (Verilator 5.020), không mount hay
-`source` gì của Chipyard. Chipyard (`~/tools/chipyard`, 27 GB) và cache JVM (`~/chia_cache/jvm`, cả thư mục `~/chia_cache`) đã xoá; chế độ này không tạo lại chúng. Muốn dùng lại
-Chipyard (flow `fpga/` của Chipyard, các nhánh `project/*` cũ) thì dựng lại theo [install.md](install.md) bước 6 và bỏ
-biến này.
+Máy này bỏ Chipyard từ 08/12/2026 (lúc đó qua `export CHIA_NO_CHIPYARD=1` trong `~/.bashrc` và cờ `--no-chipyard`);
+từ 19/12/2026 cả repo bỏ Chipyard, `chia-up-blocks.py` không còn cờ đó nên dòng `CHIA_NO_CHIPYARD` trong `~/.bashrc` xoá
+được (để lại cũng không sao). Khối `sim` chạy image `chia-litex` (Verilator 5.020). Chipyard (`~/tools/chipyard`, 27 GB)
+và cache JVM (`~/chia_cache`) đã xoá. Các nhánh `project/*` cũ viết cho Chipyard không chạy lại được trên máy này.
 
 ## `~/tools` trên ổ USB
 

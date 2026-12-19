@@ -70,7 +70,7 @@ if [ -n "$free_gb" ]; then
     [ "$free_gb" -ge 150 ] && ok "/var free: ${free_gb}G" || warn "/var free: ${free_gb}G (chia-chisel-build is large; 150G+ recommended)"
 fi
 mem_gb=$(awk '/MemTotal/ {print int($2/1024/1024)}' /proc/meminfo)
-[ "$mem_gb" -ge 32 ] && ok "RAM: ${mem_gb}G" || warn "RAM: ${mem_gb}G (32G+ recommended for Chipyard builds)"
+[ "$mem_gb" -ge 32 ] && ok "RAM: ${mem_gb}G" || warn "RAM: ${mem_gb}G (32G+ recommended for ASIC runs)"
 
 echo
 if [ "$fails" -eq 0 ]; then echo "All required checks passed."; else echo "$fails required check(s) failed."; fi

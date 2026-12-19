@@ -1,11 +1,11 @@
 # Image cho khối `litex`: công cụ hệ thống mà LiteX cần (Verilator, GCC RISC-V, thư viện của litex_sim), làm worker CHIA.
 # Bản thân LiteX KHÔNG nằm trong image: nó ở ~/tools/litex trên host (mã nguồn + venv), dựng bằng scripts/setup-litex.sh
-# và mount vào khối litex (cùng đường dẫn thật), giống Chipyard và ORFS.
+# và mount vào khối litex (cùng đường dẫn thật), giống ORFS. Image này cũng chạy khối `sim` (Verilator cho flow/).
 #
 # Build (từ thư mục gốc repo; khoảng 10-20 phút, phần lớn là compile Verilator):
 #   docker build -t chia-litex:latest -f docker/litex-ray.Dockerfile docker
 #
-# Dựng FROM image của khối chipyard/vivado (`chia-chisel-build`), nên Ray và Python của worker giống hệt khối đó (khớp
+# Dựng FROM image của khối vivado (`chia-chisel-build`), nên Ray và Python của worker giống hệt khối đó (khớp
 # head tới bản vá). venv của LiteX trên host tạo từ Python này (/home/ray/anaconda3), nên chỉ chạy được trong image
 # chia-chisel-build hoặc image dựng từ nó.
 #

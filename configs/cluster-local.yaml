@@ -1,5 +1,7 @@
-# CHIA cluster on a single Bazzite machine: head + Chipyard + Verilator + OpenCode.
-# This is the config verified end-to-end with the hello-world tutorial (steps 1-4).
+# CHIA cluster on a single Bazzite machine: head + Verilator + OpenCode. Smallest cluster to check that CHIA,
+# Docker, SSH and Ray work (docs/install.md step 5: `chia up`, `chia status`, `chia down`).
+# Until 19/12/2026 this config also had a Chipyard worker for CHIA's hello-world tutorial; the repo dropped Chipyard
+# (user decision), the old version is in git history.
 #
 # Before `chia up`:
 #   loginctl enable-linger $USER          # once; see docs/install.md step 2
@@ -16,18 +18,6 @@ auth:
     # ssh_private_key: ~/.ssh/id_ed25519   # only if the key is not in ssh-agent
 
 available_node_types:
-    hello_chipyard:
-        resources: {"chipyard": 1}
-        num_workers: 1
-        compatible_ips: ["${THIS_MACHINE}"]
-        worker_setup_commands: ["source /home/ray/chipyard/env.sh"]
-        docker:
-            image: "ghcr.io/ucb-bar/chia-chisel-build:latest"
-            container_name: "chia-chipyard-${USER}"
-            run_options:
-                - --shm-size=10.24gb
-            pull_timeout: 7200   # chia-chisel-build is large
-
     hello_verilator:
         resources: {"verilator_run": 1}
         num_workers: 1

@@ -38,13 +38,13 @@ def tool_of(step: str, cfg: dict) -> str:
     soc = cfg.get("soc") or {}
     if step == "gen":
         mem = f"ROM {soc.get('rom_kib')} KiB · SRAM {soc.get('sram_kib')} KiB"
-        fw = {"litex": "LiteX", "chipyard": "Chipyard"}.get(soc.get("framework"), soc.get("framework"))
+        fw = {"litex": "LiteX"}.get(soc.get("framework"), soc.get("framework"))
         return f"{fw} · {soc.get('cpu')} · {mem}"
     if step == "sim":
         s = cfg.get("sim", {})
         if soc.get("framework"):
             return "Verilator · SoC firmware over UART" if soc_fw(cfg) else "Verilator · SoC boot over UART"
-        return "Verilator · " + ("Chipyard SoC" if s.get("kind") == "chipyard" else "self-checking testbench")
+        return "Verilator · self-checking testbench"
     if step == "integrate":
         it = (cfg.get("agent") or {}).get("integrate") or {}
         q = it.get("asic_quick", True) and "asic" in (cfg.get("steps") or [])

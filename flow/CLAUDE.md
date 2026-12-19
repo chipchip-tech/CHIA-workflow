@@ -17,7 +17,8 @@ sandbox: `cfg` 3 project trùng từng khoá bản Python, `EXP_SIG` của hàm 
 bằng `true` khi có yêu cầu (code ss chỉ báo cáo setup vẫn giữ).
 **Khối `sim` (08/12/2026):** resource `chipyard` của `sim_build`/`asic_gls` đổi tên thành `sim` (máy dùng Chipyard: khối
 `sim` giữ thêm resource `chipyard`; `--no-chipyard`: image `chia-litex`, chỉ `sim`). Chạy thật baseline `demo-alu/NoCG`
-ở chế độ `--no-chipyard`, số trùng bản Chipyard. Trang status hiện nhãn `chipyard` cho lần chạy cũ.
+ở chế độ `--no-chipyard`, số trùng bản Chipyard. Trang status hiện nhãn `chipyard` cho lần chạy cũ (giữ lại khi bỏ Chipyard
+19/12/2026 để trang của lần chạy cũ vẫn đọc được).
 **Lệnh `board` cho project RTL (09/12/2026, chạy thật trên cluster và board với demo-alu/NoCG):** `fpga.board_dir` (vỏ board của
 project, chỉ để nạp thử, người dùng chốt: bản FPGA gốc của baseline/agent giữ nguyên; cluster `board-20261209-132940` OK, nạp JTAG lên Arty Rev E, bấm nút PASS); `build.tcl` của kit dùng chung SoC
 và RTL (báo cáo SPI chỉ khi có cổng `qspi_cs`, `.mcs` chỉ bitstream khi không có firmware, `synth_opts.tcl`), thêm
@@ -40,4 +41,10 @@ chạy lại baseline (agent không so mục `agent` với baseline).
 **Khối thêm theo danh sách `soc.blocks` (18/12/2026, người dùng yêu cầu và duyệt thiết kế qua phỏng vấn, mở băng `flow/` cho việc này; thử trong sandbox, chưa chạy trên cluster):** khoá `soc.blocks` gắn GPIO, SPI master, I2C bitbang, PWM, timer phụ, UART phụ và nhiều IP `ext` (`kit/soc/litex_blocks.py`). Chân tách vào/ra, không tristate (người dùng chốt). Testbench sinh có model cho từng khối; firmware kit gọi `chia_blocks_check()` (header `generated/chia_blocks.h`), flow tự thêm `^<tên> test: ok` vào pass_patterns; PWM do testbench đo duty. Agent không đổi được khoá; lệnh `board` báo lỗi khi có khối có chân. Project mẫu `projects/periph-soc` (chỉ ở `demo`): gen + Sim PASS 2 372 917 chu kỳ, làm hỏng từng model thì đúng khối đó FAIL; `litex-soc-mini`, `ascon-soc` chạy lại trùng số cũ. Ba lỗi lộ ra khi thử và đã sửa: `$finish` của Verilator không dừng ngay nên testbench in cả FAIL lẫn PASS; khai `type` lạ làm `project.py` crash thay vì báo lỗi; mục `ext` không có tên làm bước sinh header crash.
 
 **Agent Gemini qua Antigravity (19/12/2026, người dùng yêu cầu; thử trong sandbox với `agy` giả, chưa chạy thật):** `python flow/run.py <project> agent --agent antigravity`: hàm `agent_session_agy` (lớp `AntigravityLLM` của CHIA 2.0.1, resource `antigravity_creds`, khối `antigravity` bật bằng `chia-up-blocks.py --antigravity`, image `docker/antigravity-ray.Dockerfile` chưa build thử). Prompt/phạm vi/luật chấm giữ nguyên; prompt > 100 KB thì trỏ `agent/TASK.md` (agy nhận prompt qua argv). `AntigravityLLM` nuốt TimeoutExpired nên hết giờ nhận ra bằng thời gian chạy. Trang trạng thái lấy nhãn agent từ `agent.json` (`agent_label`, `agent_block`).
+
+**Bỏ Chipyard khỏi repo (19/12/2026, người dùng chốt và duyệt danh sách file):** xoá `scripts/setup-chipyard.sh`, `tests/`;
+`chia-up-blocks.py` không còn `--no-chipyard`, `CHIPYARD_FORK`, `JVM_CACHE` (khối `sim` luôn chạy `chia-litex`); `project.py`
+bỏ giá trị `chipyard` của `soc.framework`/`sim.kind`; `blocks_smoke.py` chỉ kiểm Verilator. Code chạy (`tasks_*`, agent) không
+đổi vì `flow/` đã chỉ dùng resource `sim` từ 08/12/2026. Dry-run: cấu hình sinh ra trùng bản `--no-chipyard` cũ (chỉ khác
+`pull_timeout` và biến timeout của sbt). Ghi chép lịch sử nhắc Chipyard giữ nguyên (người dùng chốt).
 

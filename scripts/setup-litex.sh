@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dựng LiteX trên host (mặc định ~/tools/litex) để khối `litex` (và khối vivado, chỉ đọc) mount vào, giống Chipyard và ORFS.
+# Dựng LiteX trên host (mặc định ~/tools/litex) để khối `litex` (và khối vivado, chỉ đọc) mount vào, giống ORFS.
 #
 # Chạy trong container của image chia-litex (bằng UID của host, nên file trên host sửa/xoá được):
 #   1. venv `<LITEX_DIR>/.venv` tạo từ Python của image (/home/ray/anaconda3, cùng Python với Ray worker), + meson, ninja

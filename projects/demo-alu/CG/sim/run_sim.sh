@@ -9,7 +9,7 @@
 # ghi build/coverage.dat và in dòng FCOV. Vòng mô phỏng ở sim_main.cpp (cố định).
 # Log ở build/sim.log. Thoát 0 khi dòng RESULT là PASS.
 # SIM=iverilog để chạy bằng Icarus Verilog thay cho Verilator.
-# BUILD_ONLY=1: chỉ build (khối chipyard của CHIA). SKIP_BUILD=1: chỉ chạy binary đã build (khối verilator).
+# BUILD_ONLY=1: chỉ build (khối sim của CHIA). SKIP_BUILD=1: chỉ chạy binary đã build (khối verilator).
 set -euo pipefail
 cd "$(dirname "$0")"
 DUT=CG_alu

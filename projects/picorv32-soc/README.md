@@ -19,7 +19,7 @@ nâng giá trị này. ROM chỉ chứa boot ROM nên phần còn lại là số
 
 ## Chuẩn bị
 
-Gói `pythondata-cpu-picorv32` không có trong LiteX cấu hình `standard`: cài thêm theo `docs/install.md` mục 8 (máy head đã
+Gói `pythondata-cpu-picorv32` không có trong LiteX cấu hình `standard`: cài thêm theo `docs/install.md` mục 7 (máy head đã
 cài 13/12/2026, SHA `f41d93dc42195872548b359d1fbb4594d25d7211`), rồi bật lại cluster.
 
 ## Lệnh
